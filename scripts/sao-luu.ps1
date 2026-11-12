@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # scripts/sao-luu.ps1 — Script Sao Lưu Tự Động CSDL & Thư Mục Ảnh (SRS Mục 10.4)
 # Lịch chạy đề xuất: 02:00 mỗi ngày (Windows Task Scheduler / pg-boss job sao-luu)
 # Quy tắc giữ bản sao lưu: 14 bản ngày, 8 bản tuần (Chủ nhật), 6 bản tháng (ngày 01)
@@ -58,3 +58,4 @@ Get-ChildItem "$ThuMucNgoaiMayChu\thang\*.dump" | Sort-Object LastWriteTime -Des
 Remove-Item -Path "$DuongDanTam" -Force -ErrorAction SilentlyContinue
 
 Write-Host "Hoan tat sao luu thanh cong tai: $DuongDanNgay"
+

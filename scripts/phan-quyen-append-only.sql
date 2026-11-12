@@ -57,3 +57,4 @@ DROP TRIGGER IF EXISTS trg_append_only_cong_no_ncc ON public.cong_no_ncc;
 CREATE TRIGGER trg_append_only_cong_no_ncc
 BEFORE UPDATE OR DELETE ON public.cong_no_ncc
 FOR EACH ROW EXECUTE FUNCTION public.chan_sua_xoa_so_cai();
+

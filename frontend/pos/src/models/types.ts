@@ -1,0 +1,259 @@
+import type {
+  GiamGiaTayInput,
+  KhuyenMaiApDung,
+  TinhTienHoaDonKetQua,
+} from '@sieuthi/shared';
+
+export type TrangThaiDongBo = 'CHO_GUI' | 'DANG_GUI' | 'DA_GUI' | 'LOI';
+
+export type PhuongThucThanhToan = 'TIEN_MAT' | 'CHUYEN_KHOAN';
+
+export type LoaiHangPos = 'THUONG' | 'CAN_KY' | 'COMBO' | 'DICH_VU';
+
+export interface SanPhamPos {
+  id: string;
+  maHang: string;
+  tenHang: string;
+  tenKhongDau: string;
+  maVach: string | null;
+  loaiHang: LoaiHangPos;
+  donViCoSo: string;
+  nhomHangId: string;
+  trangThai: string;
+  daXoa: boolean;
+  giaCombo: number | null;
+  capNhatLuc: string;
+}
+
+export interface DonViPos {
+  id: string;
+  hangHoaId: string;
+  maDV: string;
+  tenDV: string;
+  heSoQuyDoi: number;
+  maVach: string | null;
+  giaBan: number;
+  laCoSo: boolean;
+  capNhatLuc: string;
+}
+
+export interface KhuyenMaiPos {
+  id: string;
+  maKm: string;
+  tenKm: string;
+  loai: 'GIAM_PHAN_TRAM' | 'GIAM_SO_TIEN' | 'HA_GIA' | 'COMBO' | 'GIAM_THEO_HOA_DON';
+  mucGiam: number;
+  mucGiamToiDa: number | null;
+  ngayBd: string;
+  ngayKt: string;
+  apDungTheoLo: boolean;
+  hangHoaId: string | null;
+  loHangId: string | null;
+  trangThai: string;
+  daXoa: boolean;
+}
+
+export interface CauHinhPos {
+  nhom: string;
+  tenThamSo: string;
+  giaTri: string;
+  kieu: string;
+}
+
+export interface MucVoucherPos {
+  id: string;
+  maMuc: string;
+  soDiemCan: number;
+  soTienGiam: number;
+  kichHoat: boolean;
+}
+
+export interface BanChupDanhMucPos {
+  capNhatDen: string;
+  hangHoa: SanPhamPos[];
+  donVi: DonViPos[];
+  khuyenMai: KhuyenMaiPos[];
+  cauHinh: CauHinhPos[];
+  mucVoucher: MucVoucherPos[];
+}
+
+export interface DongGioHang {
+  dongId: string;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  loaiHang: LoaiHangPos;
+  donViId: string;
+  tenDonVi: string;
+  heSoQuyDoi: number;
+  soLuong: number;
+  donGia: number;
+  khuyenMaiList: KhuyenMaiApDung[];
+  giamTay?: GiamGiaTayInput;
+  choPhepDuoiGiaVon?: boolean;
+}
+
+export interface ThongTinKhachPos {
+  id?: string;
+  maKh?: string;
+  soDienThoai: string;
+  hoTen?: string | null;
+  diemHienCo: number;
+  duDiemDoiVoucher: boolean;
+  thongBao?: string;
+  cacMucDoiDuoc: MucVoucherPos[];
+}
+
+export interface GiuDiemDangChon {
+  giuDiemId: string;
+  mucVoucherId: string;
+  maMuc: string;
+  soDiemCan: number;
+  soTienGiam: number;
+  hetHan: string;
+}
+
+export interface DonLuuTam {
+  id: string;
+  tenDon: string;
+  taoLuc: string;
+  capNhatLuc: string;
+  dong: DongGioHang[];
+  khachHang?: ThongTinKhachPos | null;
+  giuDiem?: GiuDiemDangChon | null;
+  giamTayHoaDon?: GiamGiaTayInput | null;
+  xTokenDuyet?: string | null;
+}
+
+export interface ThanhToanItemPayload {
+  phuongThuc: PhuongThucThanhToan;
+  soTien: number;
+  qrId?: string;
+  tienKhachDua?: number;
+}
+
+export interface TaoHoaDonPayload {
+  id: string;
+  maMay: string;
+  caId: string;
+  thoiGian: string;
+  laDongBoOffline: boolean;
+  khachHang?: {
+    soDienThoai: string;
+    hoTen?: string;
+  };
+  dong: Array<{
+    hangHoaId: string;
+    donViId: string;
+    soLuong: number;
+    donGia: number;
+    khuyenMaiId?: string;
+  }>;
+  giamTay?: GiamGiaTayInput[];
+  mucVoucherId?: string;
+  giuDiemId?: string;
+  thanhToan: ThanhToanItemPayload[];
+}
+
+export interface HangDoiHoaDon {
+  uuid: string;
+  maHdTam: string;
+  payload: TaoHoaDonPayload;
+  xTokenDuyet?: string | null;
+  soTienPhaiTra: number;
+  tenKhach?: string | null;
+  trangThai: TrangThaiDongBo;
+  soLanThu: number;
+  lanThuTiepTheoLuc: number;
+  loiCuoi?: string | null;
+  taoLuc: string;
+}
+
+export interface KiemKeNhapItem {
+  id: string;
+  phieuKiemKeId: string;
+  hangHoaId: string;
+  loHangId?: string;
+  slThucTe: number;
+  thoiGianDem: string;
+  daDongBo: boolean;
+}
+
+export interface NhatKyPosItem {
+  id: string;
+  loai: 'XOA_MON' | 'HUY_DON_LUU_TAM' | 'IN_LAI';
+  hangHoaId?: string;
+  soLuong?: number;
+  nguoiThucHien: string;
+  thoiGian: string;
+  lyDo?: string;
+  mayId: string;
+  daDongBo: boolean;
+}
+
+export interface ThongTinNguoiDungPos {
+  id: string;
+  maTk: string;
+  hoTen: string;
+  tenDangNhap: string;
+  vaiTroMa: string;
+  chiNhanhId: string;
+  quyen: string[];
+}
+
+export interface CaLamViecPos {
+  id: string;
+  mayId: string;
+  thoiGianMo: string;
+  quyDauCa: number;
+  trangThai: 'DANG_MO' | 'CHO_XAC_NHAN' | 'DA_KET';
+}
+
+export interface KetQuaQrPos {
+  id: string;
+  maQR: string;
+  noiDungCK: string;
+  soTien: number;
+  trangThai: 'CHO_THANH_TOAN' | 'XAC_NHAN_TU_DONG' | 'XAC_NHAN_TAY' | 'HET_HAN' | 'DA_HUY';
+  thoiGianHetHan: string;
+  maGiaoDich?: string | null;
+  tuDong?: boolean;
+}
+
+export interface DuLieuInHoaDon {
+  maHd: string;
+  thoiGian: string;
+  banInLai: boolean;
+  laOffline: boolean;
+  tenNhanVien: string;
+  tenKhachHang?: string | null;
+  dongHang: Array<{
+    tenHang: string;
+    tenDonVi: string;
+    soLuong: number;
+    donGia: number;
+    thanhTien: number;
+  }>;
+  tongTienHang: number;
+  tienGiam: number;
+  tienGiamVoucher: number;
+  soTienPhaiTra: number;
+  thanhToan: Array<{
+    phuongThuc: PhuongThucThanhToan;
+    soTien: number;
+    tienKhachDua?: number;
+    tienThoiLai?: number;
+  }>;
+  thongTinDiem?: {
+    diemTich: number;
+    diemDaDung: number;
+    tongDiem: number;
+    thongBaoDoiDiem?: string;
+  } | null;
+}
+
+export interface KetQuaTinhGioHang {
+  chiTiet: TinhTienHoaDonKetQua;
+  coGiamTay: boolean;
+}
+

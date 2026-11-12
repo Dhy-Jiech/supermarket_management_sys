@@ -349,6 +349,14 @@ export class KhachHangService {
     nguoiThucHienId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // Khóa dòng giu_diem (FOR UPDATE) để chống 2 worker hoàn điểm trùng cùng 1 bản ghi
+      await tx.$queryRaw`
+        SELECT id, trang_thai
+        FROM giu_diem
+        WHERE id = ${giuId}::uuid
+        FOR UPDATE;
+      `;
+
       const giu = await tx.giuDiem.findUnique({
         where: { id: giuId },
         include: { khach_hang: true, muc_voucher: true },

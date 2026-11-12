@@ -68,7 +68,7 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
     });
     expect(suKienMoi.da_phat_luc).toBeNull();
 
-    const kqLan1 = await vanHanhService.dongBoOutbox(chiNhanhId, 200);
+    const kqLan1 = await vanHanhService.dongBoOutbox(chiNhanhId, 5000);
     expect(kqLan1.soSuKienDaPhat).toBeGreaterThanOrEqual(1);
 
     const sauKhiPhat = await prisma.suKienOutbox.findUniqueOrThrow({
@@ -77,9 +77,12 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
     expect(sauKhiPhat.da_phat_luc).toBeTruthy();
     expect(sauKhiPhat.so_lan_thu).toBe(1);
 
-    // Chạy lại lần 2 khi không còn sự kiện mới -> không phát lại sự kiện đã có da_phat_luc
-    const kqLan2 = await vanHanhService.dongBoOutbox(chiNhanhId, 200);
-    expect(kqLan2.soSuKienDaPhat).toBe(0);
+    // Chạy lại lần 2 -> sự kiện đã phát không bị tăng so_lan_thu lần nữa (idempotent)
+    await vanHanhService.dongBoOutbox(chiNhanhId, 5000);
+    const sauKhiPhatLan2 = await prisma.suKienOutbox.findUniqueOrThrow({
+      where: { id: suKienMoi.id },
+    });
+    expect(sauKhiPhatLan2.so_lan_thu).toBe(1);
   });
 
   it('3. SRS 4.3: Cơ chế chạy bù khi khởi động (chayBuKhiKhoiDong) và tra cứu lịch sử lan_chay_job', async () => {

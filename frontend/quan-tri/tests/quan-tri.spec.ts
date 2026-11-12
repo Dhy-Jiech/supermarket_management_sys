@@ -1,0 +1,62 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { httpClient, layBaseUrlApi } from '../src/models/services/apiClient';
+import { quanTriApi } from '../src/models/services/quanTriApi';
+import {
+  coQuyen,
+  dinhDangNgayVn,
+  dinhDangSoLuong,
+  dinhDangTienVnd,
+} from '../src/models/utils/dinhDang';
+
+describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('1. Định dạng tiền tệ số nguyên đồng, số lượng 3 thập phân và ngày giờ Việt Nam', () => {
+    expect(dinhDangTienVnd(1250000)).toBe('1.250.000 đ');
+    expect(dinhDangTienVnd(0)).toBe('0 đ');
+    expect(dinhDangSoLuong(1.25)).toBe('1,25');
+    expect(dinhDangNgayVn('2026-11-13T00:00:00.000Z')).toBe('13/11/2026');
+    expect(layBaseUrlApi()).toBe('/api/v1');
+  });
+
+  it('2. Kiểm tra phân quyền RBAC theo mã quyền (@Quyen) và vai trò QUAN_LY', () => {
+    expect(coQuyen(null, 'kho.xem')).toBe(false);
+
+    const thuKho = {
+      id: 'tk-1',
+      maTk: 'TK01',
+      hoTen: 'Nhân viên kho',
+      tenDangNhap: 'thukho',
+      vaiTroMa: 'THU_KHO',
+      chiNhanhId: 'cn-1',
+      quyen: ['kho.xem', 'mua_hang.xem'],
+    };
+    expect(coQuyen(thuKho, 'kho.xem')).toBe(true);
+    expect(coQuyen(thuKho, 'tai_khoan.xem')).toBe(false);
+
+    const quanLy = { ...thuKho, vaiTroMa: 'QUAN_LY', quyen: [] };
+    expect(coQuyen(quanLy, 'cau_hinh.xem')).toBe(true);
+  });
+
+  it('3. Gọi đúng endpoint backend khi cập nhật mức cảnh báo lô hàng (D11) và duyệt điều chỉnh (CQ-05)', async () => {
+    const patchSpy = vi.spyOn(httpClient, 'patch').mockResolvedValue({ data: { ok: true } });
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValue({ data: { ok: true } });
+
+    await quanTriApi.capNhatMucCanhBaoLo('lo-123', 30, 7);
+    expect(patchSpy).toHaveBeenCalledWith('/lo-hang/lo-123/muc-canh-bao', {
+      mucCanhBao1: 30,
+      mucCanhBao2: 7,
+    });
+
+    await quanTriApi.duyetPhieuDieuChinh('pdc-1', true);
+    expect(postSpy).toHaveBeenCalledWith('/phieu-dieu-chinh/pdc-1/duyet', {});
+
+    await quanTriApi.duyetPhieuDieuChinh('pdc-2', false, 'Sai số liệu');
+    expect(postSpy).toHaveBeenCalledWith('/phieu-dieu-chinh/pdc-2/khong-duyet', {
+      lyDoTuChoi: 'Sai số liệu',
+    });
+  });
+});
+

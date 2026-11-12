@@ -1,0 +1,98 @@
+import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck } from 'lucide-react';
+import type { CaLamViecPos, HangDoiHoaDon, ThongTinNguoiDungPos } from '../../models/types';
+
+interface ThanhTrenPosProps {
+  nguoiDung: ThongTinNguoiDungPos;
+  mayId: string;
+  caHienTai: CaLamViecPos | null;
+  laOffline: boolean;
+  tongSanPhamCache: number;
+  danhSachChoDongBo: HangDoiHoaDon[];
+  onMoHangDoi: () => void;
+  onMoCaHoacKetCa: () => void;
+  onDongBoDanhMuc: () => void;
+  onDangXuat: () => void;
+}
+
+export function ThanhTrenPos({
+  nguoiDung,
+  mayId,
+  caHienTai,
+  laOffline,
+  tongSanPhamCache,
+  danhSachChoDongBo,
+  onMoHangDoi,
+  onMoCaHoacKetCa,
+  onDongBoDanhMuc,
+  onDangXuat,
+}: ThanhTrenPosProps) {
+  const soHoaDonCho = danhSachChoDongBo.length;
+  const coLoi = danhSachChoDongBo.some((h) => h.trangThai === 'LOI');
+
+  return (
+    <header className="pos-topbar">
+      <div className="pos-topbar-left">
+        <span className="pos-brand">Siêu Thị Mini Bình An</span>
+        <span className="pos-badge pos-badge-neutral">Máy: {mayId}</span>
+        <span className="pos-badge pos-badge-neutral">
+          Thu ngân: {nguoiDung.hoTen}
+        </span>
+        <span className="pos-badge pos-badge-neutral tabular-nums">
+          Kho cache: {tongSanPhamCache.toLocaleString('vi-VN')} mã
+        </span>
+      </div>
+
+      <div className="pos-topbar-right">
+        <span
+          className={`pos-badge ${laOffline ? 'pos-badge-offline' : 'pos-badge-online'}`}
+          role="status"
+          aria-live="polite"
+        >
+          {laOffline ? <WifiOff size={14} /> : <Wifi size={14} />}
+          {laOffline ? 'Mất kết nối (Offline)' : 'Đang trực tuyến'}
+        </span>
+
+        {soHoaDonCho > 0 && (
+          <button
+            type="button"
+            className={`btn ${coLoi ? 'btn-danger' : 'btn-ghost-dark'}`}
+            onClick={onMoHangDoi}
+          >
+            Hàng đợi: {soHoaDonCho} đơn
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-ghost-dark"
+          onClick={onDongBoDanhMuc}
+          disabled={laOffline}
+          title="Cập nhật danh mục & giá từ máy chủ"
+        >
+          <RefreshCw size={14} />
+          Tải giá
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost-dark"
+          onClick={onMoCaHoacKetCa}
+        >
+          <ClipboardCheck size={14} />
+          {caHienTai ? 'Kết ca' : 'Mở ca'}
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost-dark"
+          onClick={onDangXuat}
+          aria-label="Đăng xuất"
+        >
+          <LogOut size={14} />
+          Thoát
+        </button>
+      </div>
+    </header>
+  );
+}
+

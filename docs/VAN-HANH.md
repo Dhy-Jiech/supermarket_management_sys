@@ -60,3 +60,4 @@
    - Kịch bản thực hiện `pg_dump -Fc`, sao chép sang ổ cứng gắn ngoài hoặc thư mục đồng bộ đám mây (`E:\SaoLuuNgoaiMayChu\sieuthi_mini`), giữ xoay vòng **14 bản ngày, 8 bản tuần, 6 bản tháng**.
 2. **Thử nghiệm khôi phục định kỳ mỗi tháng:**
    - Chạy `scripts/khoi-phuc.ps1 -DuongDanTepDump "E:\SaoLuuNgoaiMayChu\sieuthi_mini\ngay\sieuthi_mini_YYYYMMDD.dump"` để kiểm tra tính toàn vẹn của bản sao lưu trên CSDL thử nghiệm `sieuthi_mini_khoiphuc_thu`.
+

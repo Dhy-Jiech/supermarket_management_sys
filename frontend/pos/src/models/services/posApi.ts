@@ -1,0 +1,186 @@
+import type {
+  BanChupDanhMucPos,
+  CaLamViecPos,
+  KetQuaQrPos,
+  NhatKyPosItem,
+  TaoHoaDonPayload,
+  ThongTinKhachPos,
+  ThongTinNguoiDungPos,
+} from '../types';
+import { goiApi } from './apiClient';
+
+export interface KetQuaDangNhap {
+  accessToken: string;
+  refreshToken: string;
+  nguoiDung: ThongTinNguoiDungPos;
+}
+
+export interface KetQuaSucKhoe {
+  trangThai: string;
+  thoiGian: string;
+  phienBanApi: string;
+  phienBanToiThieuPos: string;
+  csdl: string;
+}
+
+export interface KetQuaGiuDiem {
+  id: string;
+  khach_hang_id: string;
+  muc_voucher_id: string;
+  hoa_don_id: string;
+  so_diem: number;
+  het_han: string;
+  trang_thai: string;
+  soDuDiemSauKhiGiu: number;
+}
+
+export const posApi = {
+  kiemTraSucKhoe(): Promise<KetQuaSucKhoe> {
+    return goiApi<KetQuaSucKhoe>('/suc-khoe', { congKhai: true, timeoutMs: 3500 });
+  },
+
+  dangNhap(tenDangNhap: string, matKhau: string): Promise<KetQuaDangNhap> {
+    return goiApi<KetQuaDangNhap>('/auth/dang-nhap', {
+      method: 'POST',
+      congKhai: true,
+      body: { tenDangNhap, matKhau },
+    });
+  },
+
+  duyetPin(maPin: string): Promise<{ tokenDuyet: string; hetHanSauGiay: number }> {
+    return goiApi('/auth/duyet-pin', {
+      method: 'POST',
+      body: { maPin },
+    });
+  },
+
+  layDanhMucPos(capNhatSau?: string): Promise<BanChupDanhMucPos> {
+    const query = capNhatSau ? `?capNhatSau=${encodeURIComponent(capNhatSau)}` : '';
+    return goiApi<BanChupDanhMucPos>(`/pos/danh-muc${query}`);
+  },
+
+  layCaHienTai(): Promise<CaLamViecPos | null> {
+    return goiApi<CaLamViecPos | null>('/ca-lam-viec/hien-tai');
+  },
+
+  moCa(quyDauCa: number, mayId: string): Promise<CaLamViecPos> {
+    return goiApi<CaLamViecPos>('/ca-lam-viec/mo', {
+      method: 'POST',
+      body: { quyDauCa, mayId },
+    });
+  },
+
+  ketCa(
+    caId: string,
+    tienDem: { tienMat: number; chuyenKhoan?: number },
+  ): Promise<Record<string, unknown>> {
+    return goiApi(`/ca-lam-viec/${caId}/ket-ca`, {
+      method: 'POST',
+      body: { tienDem },
+    });
+  },
+
+  giaiTrinhCa(
+    caId: string,
+    dong: Array<{ dongDoiSoatId: string; lyDo: string }>,
+  ): Promise<Record<string, unknown>> {
+    return goiApi(`/ca-lam-viec/${caId}/giai-trinh`, {
+      method: 'POST',
+      body: { dong },
+    });
+  },
+
+  chotHoaDon(
+    payload: TaoHoaDonPayload,
+    idempotencyKey: string,
+    xTokenDuyet?: string | null,
+  ): Promise<Record<string, unknown>> {
+    return goiApi('/hoa-don', {
+      method: 'POST',
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+        ...(xTokenDuyet ? { 'X-Token-Duyet': xTokenDuyet } : {}),
+      },
+      body: payload,
+    });
+  },
+
+  inLaiHoaDon(hoaDonId: string): Promise<Record<string, unknown>> {
+    return goiApi(`/hoa-don/${hoaDonId}/in-lai`, {
+      method: 'POST',
+    });
+  },
+
+  guiSuKienPos(
+    danhSach: Array<Omit<NhatKyPosItem, 'id' | 'daDongBo'>>,
+  ): Promise<{ soSuKienDaGhi: number }> {
+    return goiApi('/nhat-ky/su-kien-pos', {
+      method: 'POST',
+      body: { suKien: danhSach },
+    });
+  },
+
+  taoQrThanhToan(
+    soTien: number,
+    mayId: string,
+    thamChieuHoaDon: string,
+    idempotencyKey: string,
+  ): Promise<KetQuaQrPos> {
+    return goiApi<KetQuaQrPos>('/thanh-toan/qr', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: { soTien, mayId, thamChieuHoaDon },
+    });
+  },
+
+  layTrangThaiQr(qrId: string): Promise<KetQuaQrPos> {
+    return goiApi<KetQuaQrPos>(`/thanh-toan/qr/${qrId}`);
+  },
+
+  xacNhanTayQr(qrId: string, lyDo: string): Promise<KetQuaQrPos> {
+    return goiApi<KetQuaQrPos>(`/thanh-toan/qr/${qrId}/xac-nhan-tay`, {
+      method: 'POST',
+      body: { lyDo },
+    });
+  },
+
+  huyQr(qrId: string): Promise<KetQuaQrPos> {
+    return goiApi<KetQuaQrPos>(`/thanh-toan/qr/${qrId}/huy`, {
+      method: 'POST',
+    });
+  },
+
+  traCuuKhachTheoSdt(soDienThoai: string): Promise<ThongTinKhachPos> {
+    return goiApi<ThongTinKhachPos>(
+      `/khach-hang/tra-sdt/${encodeURIComponent(soDienThoai)}`,
+    );
+  },
+
+  dangKyKhachHang(
+    soDienThoai: string,
+    hoTen?: string,
+  ): Promise<{ id: string; ma_kh: string; so_dien_thoai: string; ho_ten: string | null; diem_hien_co: number }> {
+    return goiApi('/khach-hang', {
+      method: 'POST',
+      body: { soDienThoai, hoTen, dongY: true },
+    });
+  },
+
+  giuDiemVoucher(
+    khachHangId: string,
+    mucVoucherId: string,
+    hoaDonId: string,
+  ): Promise<KetQuaGiuDiem> {
+    return goiApi<KetQuaGiuDiem>(`/khach-hang/${khachHangId}/giu-diem`, {
+      method: 'POST',
+      body: { mucVoucherId, hoaDonId },
+    });
+  },
+
+  huyGiuDiem(giuId: string): Promise<Record<string, unknown>> {
+    return goiApi(`/khach-hang/giu-diem/${giuId}/huy`, {
+      method: 'POST',
+    });
+  },
+};
+

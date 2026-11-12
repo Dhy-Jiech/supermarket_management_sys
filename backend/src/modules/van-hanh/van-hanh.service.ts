@@ -80,17 +80,23 @@ export class VanHanhService {
    * Đọc các dòng chưa phát (da_phat_luc IS NULL), đẩy thông báo qua RealtimeGateway và đánh dấu da_phat_luc.
    * Xử lý idempotent để an toàn khi khởi động lại sau mất điện.
    */
-  async dongBoOutbox(chiNhanhId?: string, gioiHan = 100) {
+  async dongBoOutbox(chiNhanhId?: string, gioiHan = 1000) {
     const danhSachChuaPhat = await this.prisma.suKienOutbox.findMany({
       where: {
         da_phat_luc: null,
         ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
       },
       orderBy: { tao_luc: 'asc' },
-      take: Math.min(500, Math.max(1, gioiHan)),
+      take: Math.min(5000, Math.max(1, gioiHan)),
     });
 
-    let soSuKienDaPhat = 0;
+    if (danhSachChuaPhat.length === 0) {
+      return {
+        soSuKienDaPhat: 0,
+        thoiGianChay: new Date().toISOString(),
+      };
+    }
+
     for (const sk of danhSachChuaPhat) {
       const noiDung: any = sk.noi_dung || {};
 
@@ -131,19 +137,22 @@ export class VanHanhService {
           );
           break;
       }
-
-      await this.prisma.suKienOutbox.update({
-        where: { id: sk.id },
-        data: {
-          da_phat_luc: new Date(),
-          so_lan_thu: { increment: 1 },
-        },
-      });
-      soSuKienDaPhat++;
     }
 
+    const ids = danhSachChuaPhat.map((sk) => sk.id);
+    const capNhat = await this.prisma.suKienOutbox.updateMany({
+      where: {
+        id: { in: ids },
+        da_phat_luc: null,
+      },
+      data: {
+        da_phat_luc: new Date(),
+        so_lan_thu: { increment: 1 },
+      },
+    });
+
     return {
-      soSuKienDaPhat,
+      soSuKienDaPhat: capNhat.count,
       thoiGianChay: new Date().toISOString(),
     };
   }

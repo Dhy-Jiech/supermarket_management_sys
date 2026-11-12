@@ -32,3 +32,4 @@ ingress:
 
   # 4. Mặc định từ chối mọi yêu cầu không khớp
   - service: http_status:404
+

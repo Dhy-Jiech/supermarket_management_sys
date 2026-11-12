@@ -32,3 +32,4 @@ export class GhiNhanSaoLuuDto {
   @IsString()
   thongBaoLoi?: string;
 }
+

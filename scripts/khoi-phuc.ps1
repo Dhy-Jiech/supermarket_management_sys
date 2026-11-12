@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # scripts/khoi-phuc.ps1 — Script Khôi Phục & Thử Nghiệm Khôi Phục Hàng Tháng (SRS 10.4)
 # Lưu ý: Trước khi chạy trên CSDL thật, bắt buộc tạo 1 bản sao lưu mới.
 # ==============================================================================
@@ -31,3 +31,4 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Khoi phuc thanh cong vao CSDL: $DbNameDich"
+

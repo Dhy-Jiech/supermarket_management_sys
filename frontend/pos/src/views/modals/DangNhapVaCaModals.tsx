@@ -1,0 +1,363 @@
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, Lock, LogIn, Wallet, X } from 'lucide-react';
+import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
+import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
+
+export const DangNhapView: React.FC = () => {
+  const { dangNhap, dangTai, loi, mayId } = useAuthCaStore();
+  const [tenDangNhap, setTenDangNhap] = useState('');
+  const [matKhau, setMatKhau] = useState('');
+  const [maMay, setMaMay] = useState(mayId || 'POS-01');
+
+  const xuLySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenDangNhap.trim() || !matKhau) return;
+    await dangNhap(tenDangNhap.trim(), matKhau, maMay.trim() || 'POS-01');
+  };
+
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: '#0f172a',
+        padding: 16,
+      }}
+    >
+      <form
+        onSubmit={xuLySubmit}
+        className="pos-modal"
+        style={{ maxWidth: 400 }}
+        aria-label="Đăng nhập POS"
+      >
+        <div className="pos-modal-header">
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>POS Siêu Thị Mini</div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>Đăng nhập quầy thu ngân</div>
+          </div>
+          <Lock size={18} color="#0d7a5f" />
+        </div>
+        <div className="pos-modal-body">
+          {loi && (
+            <div
+              className="pos-alert-bar pos-alert-error"
+              style={{ borderRadius: 6, marginBottom: 12 }}
+            >
+              {loi}
+            </div>
+          )}
+          <div className="pos-field">
+            <label htmlFor="pos-login-user">Tên đăng nhập</label>
+            <input
+              id="pos-login-user"
+              type="text"
+              className="pos-input"
+              autoFocus
+              value={tenDangNhap}
+              onChange={(e) => setTenDangNhap(e.target.value)}
+              placeholder="Ví dụ: thungan01"
+            />
+          </div>
+          <div className="pos-field">
+            <label htmlFor="pos-login-pass">Mật khẩu</label>
+            <input
+              id="pos-login-pass"
+              type="password"
+              className="pos-input"
+              value={matKhau}
+              onChange={(e) => setMatKhau(e.target.value)}
+              placeholder="Nhập mật khẩu..."
+            />
+          </div>
+          <div className="pos-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="pos-login-may">Mã máy quầy (X-May-Id)</label>
+            <input
+              id="pos-login-may"
+              type="text"
+              className="pos-input"
+              value={maMay}
+              onChange={(e) => setMaMay(e.target.value)}
+              placeholder="POS-01"
+            />
+          </div>
+        </div>
+        <div className="pos-modal-footer">
+          <button
+            type="submit"
+            className="btn btn-primary"
+            style={{ width: '100%', height: 42 }}
+            disabled={dangTai || !tenDangNhap.trim() || !matKhau}
+          >
+            <LogIn size={16} /> {dangTai ? 'Đang đăng nhập...' : 'Đăng nhập & Vào quầy'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+interface MoCaModalProps {
+  mayId: string;
+}
+
+export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
+  const { moCa, dangTai, loi, dangXuat } = useAuthCaStore();
+  const [quyDauCa, setQuyDauCa] = useState('500000');
+
+  const xuLyMoCa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const soTien = Number(quyDauCa.replace(/[^0-9]/g, ''));
+    if (!Number.isFinite(soTien) || soTien < 0) return;
+    await moCa(soTien);
+  };
+
+  return (
+    <div className="pos-modal-backdrop" role="dialog" aria-modal="true" aria-label="Mở ca làm việc">
+      <form onSubmit={xuLyMoCa} className="pos-modal" style={{ maxWidth: 420 }}>
+        <div className="pos-modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+            <Wallet size={18} color="#0d7a5f" />
+            Mở ca làm việc ({mayId})
+          </div>
+        </div>
+        <div className="pos-modal-body">
+          <p style={{ marginTop: 0, fontSize: 13, color: '#475569' }}>
+            Quầy chưa có ca đang mở. Vui lòng kiểm đếm quỹ tiền mặt đầu ca trước khi bán hàng (FR-CA-01).
+          </p>
+          {loi && (
+            <div
+              className="pos-alert-bar pos-alert-error"
+              style={{ borderRadius: 6, marginBottom: 12 }}
+            >
+              {loi}
+            </div>
+          )}
+          <div className="pos-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="pos-quy-dau-ca">Quỹ đầu ca (đồng)</label>
+            <input
+              id="pos-quy-dau-ca"
+              type="number"
+              min={0}
+              step={1000}
+              autoFocus
+              className="pos-input tabular-nums"
+              value={quyDauCa}
+              onChange={(e) => setQuyDauCa(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="pos-modal-footer">
+          <button type="button" className="btn" onClick={dangXuat}>
+            Đăng xuất
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={dangTai}>
+            {dangTai ? 'Đang mở ca...' : 'Xác nhận mở ca'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+interface KetCaModalProps {
+  onDong: () => void;
+}
+
+export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
+  const { ketCa, giaiTrinhCa, ketQuaKetCa, dongKetQuaKetCa, dangTai, loi } = useAuthCaStore();
+  const [tienMatDem, setTienMatDem] = useState('');
+  const [chuyenKhoanDem, setChuyenKhoanDem] = useState('');
+  const [lyDoMap, setLyDoMap] = useState<Record<string, string>>({});
+
+  const xuLyKetCa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const tienMat = Number(tienMatDem.replace(/[^0-9]/g, ''));
+    if (!Number.isFinite(tienMat) || tienMat < 0) return;
+    const ck = chuyenKhoanDem.trim()
+      ? Number(chuyenKhoanDem.replace(/[^0-9]/g, ''))
+      : undefined;
+    await ketCa({ tienMat, chuyenKhoan: ck });
+  };
+
+  const dongVuotNguong = ketQuaKetCa?.dongDoiSoat.filter((d) => d.vuotNguong) ?? [];
+
+  const xuLyGiaiTrinh = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = dongVuotNguong.map((d) => ({
+      dongDoiSoatId: d.id,
+      lyDo: (lyDoMap[d.id] || '').trim(),
+    }));
+    if (payload.some((x) => !x.lyDo)) return;
+    const ok = await giaiTrinhCa(payload);
+    if (ok) {
+      dongKetQuaKetCa();
+      onDong();
+    }
+  };
+
+  const xuLyDong = () => {
+    dongKetQuaKetCa();
+    onDong();
+  };
+
+  return (
+    <div className="pos-modal-backdrop" role="dialog" aria-modal="true" aria-label="Kết ca làm việc">
+      <div className="pos-modal" style={{ maxWidth: 540 }}>
+        <div className="pos-modal-header">
+          <span style={{ fontWeight: 700 }}>Kết ca (Kiểm đếm mù — Blind Close)</span>
+          <button type="button" className="btn" onClick={xuLyDong} aria-label="Đóng">
+            <X size={15} />
+          </button>
+        </div>
+
+        {!ketQuaKetCa ? (
+          <form onSubmit={xuLyKetCa}>
+            <div className="pos-modal-body">
+              <p style={{ marginTop: 0, fontSize: 13, color: '#475569' }}>
+                Nhập chính xác số tiền thực tế đếm được trong ngăn kéo (hệ thống ẩn số liệu sổ sách cho đến khi bạn xác nhận).
+              </p>
+              {loi && (
+                <div
+                  className="pos-alert-bar pos-alert-error"
+                  style={{ borderRadius: 6, marginBottom: 12 }}
+                >
+                  {loi}
+                </div>
+              )}
+              <div className="pos-field">
+                <label htmlFor="ket-ca-tien-mat">Tiền mặt thực tế đếm được (đồng) *</label>
+                <input
+                  id="ket-ca-tien-mat"
+                  type="number"
+                  min={0}
+                  required
+                  autoFocus
+                  className="pos-input tabular-nums"
+                  value={tienMatDem}
+                  onChange={(e) => setTienMatDem(e.target.value)}
+                  placeholder="Ví dụ: 2500000"
+                />
+              </div>
+              <div className="pos-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="ket-ca-ck">Chuyển khoản đối soát thêm (tùy chọn)</label>
+                <input
+                  id="ket-ca-ck"
+                  type="number"
+                  min={0}
+                  className="pos-input tabular-nums"
+                  value={chuyenKhoanDem}
+                  onChange={(e) => setChuyenKhoanDem(e.target.value)}
+                  placeholder="Để trống nếu dùng mặc định hệ thống"
+                />
+              </div>
+            </div>
+            <div className="pos-modal-footer">
+              <button type="button" className="btn" onClick={xuLyDong}>
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={dangTai || tienMatDem.trim() === ''}
+              >
+                {dangTai ? 'Đang đối soát...' : 'Xác nhận kết ca'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={xuLyGiaiTrinh}>
+            <div className="pos-modal-body">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  marginBottom: 12,
+                  color: dongVuotNguong.length > 0 ? '#b45309' : '#0d7a5f',
+                  fontWeight: 700,
+                }}
+              >
+                {dongVuotNguong.length > 0 ? (
+                  <>
+                    <AlertTriangle size={18} /> Có chênh lệch vượt ngưỡng — cần giải trình
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={18} /> Kết ca thành công — khớp sổ sách
+                  </>
+                )}
+              </div>
+
+              <table className="pos-table" style={{ marginBottom: 12 }}>
+                <thead>
+                  <tr>
+                    <th>Phương thức</th>
+                    <th style={{ textAlign: 'right' }}>Hệ thống</th>
+                    <th style={{ textAlign: 'right' }}>Thực tế</th>
+                    <th style={{ textAlign: 'right' }}>Chênh lệch</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ketQuaKetCa.dongDoiSoat.map((d) => (
+                    <tr key={d.id}>
+                      <td>{d.phuongThuc}</td>
+                      <td className="so-tien" style={{ textAlign: 'right' }}>
+                        {dinhDangTienVnd(d.tienHeThong)}
+                      </td>
+                      <td className="so-tien" style={{ textAlign: 'right' }}>
+                        {dinhDangTienVnd(d.tienThucTe)}
+                      </td>
+                      <td
+                        className="so-tien"
+                        style={{
+                          textAlign: 'right',
+                          color: d.vuotNguong ? '#dc2626' : '#0f172a',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {dinhDangTienVnd(d.chenhLech)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {dongVuotNguong.map((d) => (
+                <div key={d.id} className="pos-field">
+                  <label htmlFor={`giai-trinh-${d.id}`}>
+                    Lý do chênh lệch ({d.phuongThuc}) *
+                  </label>
+                  <input
+                    id={`giai-trinh-${d.id}`}
+                    type="text"
+                    required
+                    className="pos-input"
+                    placeholder="Nhập lý do chi tiết..."
+                    value={lyDoMap[d.id] ?? ''}
+                    onChange={(e) =>
+                      setLyDoMap((prev) => ({ ...prev, [d.id]: e.target.value }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="pos-modal-footer">
+              {dongVuotNguong.length > 0 ? (
+                <button type="submit" className="btn btn-primary" disabled={dangTai}>
+                  {dangTai ? 'Đang gửi...' : 'Gửi giải trình'}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={xuLyDong}>
+                  Hoàn tất
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
