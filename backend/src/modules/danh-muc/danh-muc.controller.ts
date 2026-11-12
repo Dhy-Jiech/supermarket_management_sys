@@ -1,0 +1,161 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { DanhMucService } from './danh-muc.service';
+import {
+  TaoNhomHangDto,
+  CapNhatNhomHangDto,
+  TaoHangHoaDto,
+  CapNhatHangHoaDto,
+  DoiGiaDonViDto,
+  XacNhanNhapExcelDto,
+} from './dto/danh-muc.dto';
+import { LoaiHang } from '@prisma/client';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
+import { GhiNhatKy } from '../../common/decorators/nhat-ky.decorator';
+import { NguoiDungHienTai, ThongTinNguoiDung } from '../../common/decorators/nguoi-dung-hien-tai.decorator';
+import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
+
+@Controller()
+@UseGuards(JwtAuthGuard, QuyenGuard)
+@UseInterceptors(NhatKyInterceptor)
+export class DanhMucController {
+  constructor(private readonly danhMucService: DanhMucService) {}
+
+  // 1. Nhóm hàng (FR-DM-01)
+  @Get('nhom-hang')
+  layDanhSachNhom(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.danhMucService.layDanhSachNhom(nguoiDung.chiNhanhId);
+  }
+
+  @Post('nhom-hang')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('TAO_NHOM_HANG', 'NHOM_HANG')
+  taoNhom(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoNhomHangDto,
+  ) {
+    return this.danhMucService.taoNhom(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Patch('nhom-hang/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('CAP_NHAT_NHOM_HANG', 'NHOM_HANG')
+  capNhatNhom(@Param('id') id: string, @Body() dto: CapNhatNhomHangDto) {
+    return this.danhMucService.capNhatNhom(id, dto);
+  }
+
+  // 2. Hàng hóa (FR-DM-02, FR-DM-05)
+  @Get('hang-hoa')
+  layDanhSachHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuKhoa') tuKhoa?: string,
+    @Query('nhomHangId') nhomHangId?: string,
+    @Query('loaiHang') loaiHang?: LoaiHang,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
+  ) {
+    return this.danhMucService.layDanhSachHang(
+      nguoiDung.chiNhanhId,
+      tuKhoa,
+      nhomHangId,
+      loaiHang,
+      skip ? parseInt(skip, 10) : 0,
+      take ? parseInt(take, 10) : 50,
+    );
+  }
+
+  @Get('hang-hoa/quet-ma-vach/:maVach')
+  quetMaVach(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('maVach') maVach: string,
+  ) {
+    return this.danhMucService.quetMaVach(nguoiDung.chiNhanhId, maVach);
+  }
+
+  @Get('hang-hoa/:id')
+  layChiTietHang(@Param('id') id: string) {
+    return this.danhMucService.layChiTietHang(id);
+  }
+
+  @Post('hang-hoa')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('TAO_HANG_HOA', 'HANG_HOA')
+  taoHangHoa(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoHangHoaDto,
+  ) {
+    return this.danhMucService.taoHangHoa(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Patch('hang-hoa/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('CAP_NHAT_HANG_HOA', 'HANG_HOA')
+  capNhatHangHoa(@Param('id') id: string, @Body() dto: CapNhatHangHoaDto) {
+    return this.danhMucService.capNhatHangHoa(id, dto);
+  }
+
+  // 3. Đổi giá bán (FR-DM-04)
+  @Post('don-vi-quy-doi/:id/doi-gia')
+  @Quyen('gia.sua')
+  @GhiNhatKy('DOI_GIA_DON_VI', 'DON_VI_QUY_DOI')
+  doiGiaDonVi(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: DoiGiaDonViDto,
+  ) {
+    return this.danhMucService.doiGiaDonVi(id, nguoiDung.id, dto);
+  }
+
+  // 4. Nhập Excel 2 bước (FR-DM-08)
+  @Post('danh-muc/nhap-excel/kiem-tra')
+  @Quyen('danh_muc.ghi')
+  @UseInterceptors(FileInterceptor('file'))
+  kiemTraExcel(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Vui lòng chọn file Excel (.xlsx hoặc .xls)',
+      });
+    }
+    return this.danhMucService.kiemTraExcel(nguoiDung.chiNhanhId, file.buffer);
+  }
+
+  @Post('danh-muc/nhap-excel/xac-nhan')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('NHAP_EXCEL_DANH_MUC', 'HANG_HOA')
+  xacNhanNhapExcel(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: XacNhanNhapExcelDto,
+  ) {
+    return this.danhMucService.xacNhanNhapExcel(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+}

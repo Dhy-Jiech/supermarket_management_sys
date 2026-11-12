@@ -1,0 +1,185 @@
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  IsBoolean,
+  IsEnum,
+  IsArray,
+  ValidateNested,
+  Min,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { LoaiHang, KieuKiemKe } from '@prisma/client';
+
+export class TaoNhomHangDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Mã nhóm hàng không được để trống' })
+  maNhom: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Tên nhóm hàng không được để trống' })
+  tenNhom: string;
+
+  @IsOptional()
+  @IsString()
+  moTa?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  batBuocLo?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  batBuocHanDung?: boolean;
+
+  @IsOptional()
+  @IsEnum(KieuKiemKe)
+  kieuKiemKe?: KieuKiemKe;
+
+  @IsOptional()
+  @IsNumber()
+  mucCanhBao1?: number;
+
+  @IsOptional()
+  @IsNumber()
+  mucCanhBao2?: number;
+
+  @IsOptional()
+  @IsNumber()
+  chuKyKiemKe?: number;
+}
+
+export class CapNhatNhomHangDto {
+  @IsOptional()
+  @IsString()
+  tenNhom?: string;
+
+  @IsOptional()
+  @IsString()
+  moTa?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  batBuocLo?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  batBuocHanDung?: boolean;
+
+  @IsOptional()
+  @IsEnum(KieuKiemKe)
+  kieuKiemKe?: KieuKiemKe;
+
+  @IsOptional()
+  @IsNumber()
+  mucCanhBao1?: number;
+
+  @IsOptional()
+  @IsNumber()
+  mucCanhBao2?: number;
+}
+
+export class DonViQuyDoiDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Mã đơn vị không được để trống' })
+  maDv: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Tên đơn vị không được để trống' })
+  tenDv: string;
+
+  @IsNumber()
+  @Min(0.001, { message: 'Hệ số quy đổi phải lớn hơn 0' })
+  heSoQuyDoi: number;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Mã vạch đơn vị quy đổi không được để trống' })
+  maVach: string;
+
+  @IsNumber()
+  @Min(0, { message: 'Giá bán đơn vị quy đổi không được âm' })
+  giaBan: number;
+}
+
+export class TaoHangHoaDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Mã hàng hóa không được để trống' })
+  maHang: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Tên hàng hóa không được để trống' })
+  tenHang: string;
+
+  @IsOptional()
+  @IsString()
+  maVach?: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Nhóm hàng ID không được để trống' })
+  nhomHangId: string;
+
+  @IsEnum(LoaiHang, { message: 'Loại hàng không hợp lệ' })
+  loaiHang: LoaiHang;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Đơn vị cơ sở không được để trống' })
+  donViCoSo: string;
+
+  @IsNumber()
+  @Min(0, { message: 'Giá bán đơn vị cơ sở không được âm' })
+  giaBan: number; // Đơn giá niêm yết cơ sở
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Tồn tối thiểu không được âm' })
+  tonToiThieu?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DonViQuyDoiDto)
+  donViQuyDoiList?: DonViQuyDoiDto[];
+}
+
+export class CapNhatHangHoaDto {
+  @IsOptional()
+  @IsString()
+  tenHang?: string;
+
+  @IsOptional()
+  @IsString()
+  maVach?: string;
+
+  @IsOptional()
+  @IsString()
+  nhomHangId?: string;
+
+  @IsOptional()
+  @IsEnum(LoaiHang)
+  loaiHang?: LoaiHang;
+
+  @IsOptional()
+  @IsNumber()
+  tonToiThieu?: number;
+
+  @IsOptional()
+  @IsString()
+  trangThai?: string;
+}
+
+export class DoiGiaDonViDto {
+  @IsNumber()
+  @Min(0, { message: 'Giá bán mới không được âm' })
+  giaBanMoi: number;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Lý do đổi giá không được để trống' })
+  lyDo: string;
+}
+
+export class XacNhanNhapExcelDto {
+  @IsArray()
+  @IsNotEmpty({ message: 'Danh sách dòng nhập không được rỗng' })
+  danhSachDong: any[];
+}

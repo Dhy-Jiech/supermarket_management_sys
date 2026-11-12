@@ -1,0 +1,82 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { KhuyenMaiService } from './khuyen-mai.service';
+import {
+  TaoKhuyenMaiDto,
+  CapNhatKhuyenMaiDto,
+  TaoComboDto,
+} from './dto/khuyen-mai.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
+import { GhiNhatKy } from '../../common/decorators/nhat-ky.decorator';
+import { NguoiDungHienTai, ThongTinNguoiDung } from '../../common/decorators/nguoi-dung-hien-tai.decorator';
+import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
+
+@Controller()
+@UseGuards(JwtAuthGuard, QuyenGuard)
+@UseInterceptors(NhatKyInterceptor)
+export class KhuyenMaiController {
+  constructor(private readonly khuyenMaiService: KhuyenMaiService) {}
+
+  // 1. Khuyến mãi (FR-DM-07)
+  @Get('khuyen-mai')
+  layDanhSachKhuyenMai(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('dangHoatDong') dangHoatDong?: string,
+  ) {
+    return this.khuyenMaiService.layDanhSachKhuyenMai(
+      nguoiDung.chiNhanhId,
+      dangHoatDong === 'true',
+    );
+  }
+
+  @Post('khuyen-mai')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('TAO_KHUYEN_MAI', 'KHUYEN_MAI')
+  taoKhuyenMai(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoKhuyenMaiDto,
+  ) {
+    return this.khuyenMaiService.taoKhuyenMai(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Patch('khuyen-mai/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('CAP_NHAT_KHUYEN_MAI', 'KHUYEN_MAI')
+  capNhatKhuyenMai(
+    @Param('id') id: string,
+    @Body() dto: CapNhatKhuyenMaiDto,
+  ) {
+    return this.khuyenMaiService.capNhatKhuyenMai(id, dto);
+  }
+
+  // 2. Combo (FR-DM-06)
+  @Get('combo')
+  layDanhSachCombo(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.khuyenMaiService.layDanhSachCombo(nguoiDung.chiNhanhId);
+  }
+
+  @Post('combo')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('TAO_COMBO', 'COMBO')
+  taoCombo(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoComboDto,
+  ) {
+    return this.khuyenMaiService.taoCombo(nguoiDung.hoTen, dto);
+  }
+}
