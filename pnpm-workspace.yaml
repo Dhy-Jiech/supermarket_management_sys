@@ -1,7 +1,7 @@
 packages:
   - 'packages/*'
-  - 'server'
-  - 'apps/*'
+  - 'backend'
+  - 'frontend/*'
 allowBuilds:
   '@nestjs/core': true
   '@prisma/client': true

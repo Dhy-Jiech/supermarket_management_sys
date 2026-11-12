@@ -42,7 +42,7 @@ jobs:
         run: pnpm install
 
       - name: Generate Prisma Client
-        run: pnpm --filter server run prisma:generate
+        run: pnpm --filter backend run prisma:generate
         env:
           DATABASE_URL: postgresql://postgres:postgres123@localhost:5432/sieuthi_mini?schema=public
 
