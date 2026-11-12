@@ -1,0 +1,34 @@
+# ==============================================================================
+# scripts/cloudflared-config.yml — Cấu hình Cloudflare Tunnel & Access (SRS 10.3, D02)
+# Nguyên tắc bảo mật:
+# 1. Backend chỉ nghe trên 127.0.0.1:3000 (không mở cổng trên router).
+# 2. Chỉ công khai duy nhất đường dẫn /api/v1/webhook/sepay để nhận biến động SePay.
+# 3. Toàn bộ đường dẫn quản trị (Dashboard & REST API / WebSocket) bắt buộc
+#    đặt sau chính sách xác thực Cloudflare Access (Zero Trust).
+# ==============================================================================
+
+tunnel: "<THAY_UUID_CLOUDFLARE_TUNNEL_CUA_CUA_HANG>"
+credentials-file: "C:\\Users\\Administrator\\.cloudflared\\<THAY_UUID_CLOUDFLARE_TUNNEL>.json"
+
+ingress:
+  # 1. Route công khai riêng cho Webhook SePay (xác thực bằng Apikey hằng thời gian tại Backend - SRS 8.2)
+  - hostname: "quanly.sieuthiminibinhan.vn"
+    path: "^/api/v1/webhook/sepay$"
+    service: "http://127.0.0.1:3000"
+    originRequest:
+      noTLSVerify: true
+      connectTimeout: 10s
+
+  # 2. Route API & WebSocket (/ws) phục vụ Dashboard Quản lý từ xa (đặt sau Cloudflare Access)
+  - hostname: "quanly.sieuthiminibinhan.vn"
+    path: "^/(api|ws)(/.*)?$"
+    service: "http://127.0.0.1:3000"
+    originRequest:
+      httpHostHeader: "quanly.sieuthiminibinhan.vn"
+
+  # 3. Route giao diện Web Quản trị (apps/quan-tri)
+  - hostname: "quanly.sieuthiminibinhan.vn"
+    service: "http://127.0.0.1:5174"
+
+  # 4. Mặc định từ chối mọi yêu cầu không khớp
+  - service: http_status:404

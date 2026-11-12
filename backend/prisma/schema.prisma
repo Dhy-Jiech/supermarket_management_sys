@@ -116,6 +116,7 @@ enum LoaiCanhBao {
   GIAM_TAY
   GIAO_DICH_KHONG_KHOP
   BO_SUNG_SAU_KET_CA
+  LECH_DIEM
 }
 
 enum LoaiBienDongTon {
@@ -1186,7 +1187,6 @@ model HoaDon {
   thanh_toans       ThanhToan[]
   phieu_doi_tras    PhieuDoiTra[]
   lich_su_diems     LichSuDiem[]
-  giu_diems         GiuDiem[]
 
   @@index([ca_id])
   @@index([thoi_gian])
@@ -1432,8 +1432,8 @@ model GiuDiem {
 
   khach_hang  KhachHang  @relation(fields: [khach_hang_id], references: [id])
   muc_voucher MucVoucher @relation(fields: [muc_voucher_id], references: [id])
-  hoa_don     HoaDon     @relation(fields: [hoa_don_id], references: [id])
 
+  @@index([hoa_don_id])
   @@map("giu_diem")
 }
 

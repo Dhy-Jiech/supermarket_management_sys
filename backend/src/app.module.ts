@@ -16,6 +16,8 @@ import { CaLamViecModule } from './modules/ca-lam-viec/ca-lam-viec.module';
 import { BanHangModule } from './modules/ban-hang/ban-hang.module';
 import { KiemKeModule } from './modules/kiem-ke/kiem-ke.module';
 import { BaoCaoModule } from './modules/bao-cao/bao-cao.module';
+import { KhachHangModule } from './modules/khach-hang/khach-hang.module';
+import { VanHanhModule } from './modules/van-hanh/van-hanh.module';
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { BaoCaoModule } from './modules/bao-cao/bao-cao.module';
     BanHangModule,
     KiemKeModule,
     BaoCaoModule,
+    KhachHangModule,
+    VanHanhModule,
   ],
   providers: [
     {

@@ -488,7 +488,14 @@ export class BanHangService {
         });
 
         if (khTimThay) {
-          khachHang = khTimThay;
+          // FR-KH-04: Khóa dòng khách hàng (FOR UPDATE) để chống tranh chấp điểm
+          const khKhoa: any[] = await tx.$queryRaw`
+            SELECT id, ma_kh, so_dien_thoai, ho_ten, diem_hien_co
+            FROM khach_hang
+            WHERE id = ${khTimThay.id}::uuid
+            FOR UPDATE;
+          `;
+          khachHang = khKhoa[0] || khTimThay;
         } else {
           const maKh = `KH-${sdtChuan.slice(-6)}-${Date.now().toString().slice(-4)}`;
           khachHang = await tx.khachHang.create({
@@ -503,6 +510,15 @@ export class BanHangService {
             },
           });
         }
+      }
+
+      // FR-KH-13 & UR-KH-17: Hóa đơn đồng bộ từ POS offline không được phép đổi điểm / dùng voucher
+      if (dto.laDongBoOffline && (dto.mucVoucherId || dto.giuDiemId)) {
+        throw new UnprocessableEntityException({
+          maLoi: 'KHONG_DU_DIEM',
+          thongDiep:
+            'Hóa đơn bán khi POS offline không được phép đổi điểm hoặc áp dụng voucher (FR-KH-13, UR-KH-17)',
+        });
       }
 
       let mucVoucherChon: {

@@ -1,0 +1,244 @@
+import { Injectable } from '@nestjs/common';
+import * as fs from 'fs';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { KhoService } from '../kho/kho.service';
+import { KiemKeService } from '../kiem-ke/kiem-ke.service';
+import { KhachHangService } from '../khach-hang/khach-hang.service';
+import { ThanhToanService } from '../thanh-toan/thanh-toan.service';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { GhiNhanSaoLuuDto } from './dto/van-hanh.dto';
+import { LoaiCanhBao } from '@prisma/client';
+
+@Injectable()
+export class VanHanhService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly khoService: KhoService,
+    private readonly kiemKeService: KiemKeService,
+    private readonly khachHangService: KhachHangService,
+    private readonly thanhToanService: ThanhToanService,
+    private readonly realtimeGateway: RealtimeGateway,
+  ) {}
+
+  /**
+   * GET /api/v1/suc-khoe (SRS 4.5 & NFR-12):
+   * - POS kiểm tra mỗi 5 giây; sau 3 lần lỗi liên tiếp coi là offline.
+   * - Kiểm tra kết nối CSDL PostgreSQL, hàng đợi su_kien_outbox tồn đọng và dung lượng ổ đĩa trống.
+   */
+  async kiemTraSucKhoe() {
+    let trangThaiCsdl = 'OK';
+    let hangDoiOutboxChuaPhat = 0;
+
+    try {
+      await this.prisma.$queryRaw`SELECT 1;`;
+      hangDoiOutboxChuaPhat = await this.prisma.suKienOutbox.count({
+        where: { da_phat_luc: null },
+      });
+    } catch {
+      trangThaiCsdl = 'LOI_KET_NOI';
+    }
+
+    let diaTrongMb = 0;
+    try {
+      const stat = fs.statfsSync(process.cwd());
+      diaTrongMb = Math.floor(
+        (Number(stat.bavail) * Number(stat.bsize)) / (1024 * 1024),
+      );
+    } catch {
+      diaTrongMb = -1;
+    }
+
+    const lanSaoLuuGanNhat = await this.prisma.lanChayJob.findFirst({
+      where: { ten_job: 'sao-luu' },
+      orderBy: { bat_dau_luc: 'desc' },
+    });
+
+    const trangThai =
+      trangThaiCsdl === 'OK' && (diaTrongMb === -1 || diaTrongMb > 500)
+        ? 'TOT'
+        : 'CANH_BAO';
+
+    return {
+      trangThai,
+      thoiGian: new Date().toISOString(),
+      phienBanApi: process.env.API_VERSION || '1.0.0',
+      phienBanToiThieuPos: process.env.MIN_POS_VERSION || '1.0.0',
+      csdl: trangThaiCsdl,
+      hangDoiOutboxChuaPhat,
+      diaTrongMb,
+      lanSaoLuuGanNhat: lanSaoLuuGanNhat
+        ? {
+            thoiGian: lanSaoLuuGanNhat.bat_dau_luc.toISOString(),
+            trangThai: lanSaoLuuGanNhat.trang_thai,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Worker đồng bộ su_kien_outbox (SRS 4.2 & 4.3 job dong-bo-outbox):
+   * Đọc các dòng chưa phát (da_phat_luc IS NULL), đẩy thông báo qua RealtimeGateway và đánh dấu da_phat_luc.
+   * Xử lý idempotent để an toàn khi khởi động lại sau mất điện.
+   */
+  async dongBoOutbox(chiNhanhId?: string, gioiHan = 100) {
+    const danhSachChuaPhat = await this.prisma.suKienOutbox.findMany({
+      where: {
+        da_phat_luc: null,
+        ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+      },
+      orderBy: { tao_luc: 'asc' },
+      take: Math.min(500, Math.max(1, gioiHan)),
+    });
+
+    let soSuKienDaPhat = 0;
+    for (const sk of danhSachChuaPhat) {
+      const noiDung: any = sk.noi_dung || {};
+
+      switch (sk.ten_su_kien) {
+        case 'CanDate':
+          this.realtimeGateway.phatCanhBaoQuanLy('canh-bao.can-date', noiDung);
+          break;
+        case 'TonThap':
+          this.realtimeGateway.phatCanhBaoQuanLy('canh-bao.ton-thap', noiDung);
+          break;
+        case 'DanhSachSoatHanDaLap':
+          this.realtimeGateway.server
+            ?.to('vai-tro:NHAN_VIEN')
+            .emit('soat-han.danh-sach-san-sang', noiDung);
+          break;
+        case 'CaDaKet':
+          if (noiDung.coChenhLechVuotNguong) {
+            this.realtimeGateway.phatCaChoXacNhan({
+              caId: noiDung.caId,
+              tongChenhLech: Number(noiDung.tongChenhLech || 0),
+            });
+          }
+          break;
+        case 'BanHangXong':
+        case 'DoiTraHoanTat':
+        case 'HoaDonDaHuy':
+        case 'DieuChinhDuocDuyet':
+        case 'HuyHangXacNhan':
+          this.realtimeGateway.phatCanhBaoQuanLy(
+            `su-kien.${sk.ten_su_kien}`,
+            noiDung,
+          );
+          break;
+        default:
+          this.realtimeGateway.phatCanhBaoQuanLy(
+            `outbox.${sk.ten_su_kien}`,
+            noiDung,
+          );
+          break;
+      }
+
+      await this.prisma.suKienOutbox.update({
+        where: { id: sk.id },
+        data: {
+          da_phat_luc: new Date(),
+          so_lan_thu: { increment: 1 },
+        },
+      });
+      soSuKienDaPhat++;
+    }
+
+    return {
+      soSuKienDaPhat,
+      thoiGianChay: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Chạy bù các job hàng ngày khi khởi động máy chủ nếu hôm nay chưa chạy (SRS 4.3):
+   * - Kiểm tra bảng lan_chay_job xem hôm nay đã có bản ghi THANH_CONG của 'quet-han-su-dung' chưa.
+   * - Nếu chưa chạy thì tự động chạy bù và lập danh sách soát hạn kệ trong ngày.
+   */
+  async chayBuKhiKhoiDong(chiNhanhId: string) {
+    const dauNgayHomNay = new Date();
+    dauNgayHomNay.setHours(0, 0, 0, 0);
+
+    const daChayQuetHanHomNay = await this.prisma.lanChayJob.findFirst({
+      where: {
+        ten_job: 'quet-han-su-dung',
+        trang_thai: 'THANH_CONG',
+        bat_dau_luc: { gte: dauNgayHomNay },
+      },
+    });
+
+    const cacJobDaChayBu: string[] = [];
+
+    if (!daChayQuetHanHomNay) {
+      await this.khoService.jobQuetHanSuDung(chiNhanhId);
+      cacJobDaChayBu.push('quet-han-su-dung');
+    }
+
+    // Luôn dọn các QR quá hạn và các bản ghi giữ điểm quá hạn 30 phút khi khởi động
+    await this.thanhToanService.chayJobHetHanQr();
+    await this.khachHangService.jobHoanDiemGiuQuaHan(chiNhanhId);
+    await this.dongBoOutbox(chiNhanhId);
+
+    return {
+      daChayBuQuetHan: !daChayQuetHanHomNay,
+      cacJobDaChayBu,
+      thoiGianKiemTra: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Ghi nhận kết quả chạy sao lưu pg_dump (SRS 4.3 job sao-luu & mục 10.4, NFR-13):
+   * - Nếu sao lưu lỗi (thanhCong = false), tạo cảnh báo cho quản lý để xử lý ngay.
+   */
+  async ghiNhanKetQuaSaoLuu(chiNhanhId: string, dto: GhiNhanSaoLuuDto) {
+    const batDauLuc = new Date();
+    const trangThai = dto.thanhCong ? 'THANH_CONG' : 'THAT_BAI';
+
+    const lanChay = await this.prisma.lanChayJob.create({
+      data: {
+        ten_job: 'sao-luu',
+        bat_dau_luc: batDauLuc,
+        ket_thuc_luc: new Date(),
+        trang_thai: trangThai,
+        ket_qua: {
+          thanhCong: dto.thanhCong,
+          duongDanTep: dto.duongDanTep ?? null,
+          kichThuocByte: dto.kichThuocByte ?? null,
+          thongBaoLoi: dto.thongBaoLoi ?? null,
+        },
+      },
+    });
+
+    let canhBaoLoi = null;
+    if (!dto.thanhCong) {
+      canhBaoLoi = await this.prisma.canhBao.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          loai: LoaiCanhBao.TON_THAP,
+          muc_do: 3,
+          noi_dung: `[SRS 10.4 - LỖI SAO LƯU CSDL] Tiến trình sao lưu pg_dump thất bại: ${dto.thongBaoLoi || 'Không rõ nguyên nhân'}. Vui lòng kiểm tra ổ đĩa sao lưu ngoài máy chủ ngay.`,
+        },
+      });
+      this.realtimeGateway.phatCanhBaoQuanLy('canh-bao.sao-luu-loi', {
+        canhBaoId: canhBaoLoi.id,
+        noiDung: canhBaoLoi.noi_dung,
+      });
+    }
+
+    return {
+      lanChayJob: lanChay,
+      canhBaoLoi,
+    };
+  }
+
+  /**
+   * Tra cứu lịch sử chạy các tác vụ nền (bảng lan_chay_job — NFR-13)
+   */
+  async layDanhSachLanChayJob(tenJob?: string, gioiHan = 50) {
+    return this.prisma.lanChayJob.findMany({
+      where: {
+        ...(tenJob ? { ten_job: tenJob } : {}),
+      },
+      orderBy: { bat_dau_luc: 'desc' },
+      take: Math.min(200, Math.max(1, Number(gioiHan))),
+    });
+  }
+}
