@@ -51,10 +51,11 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
+  SwaggerModule.setup('api/tai-lieu', app, document);
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
   console.log(`Ứng dụng Siêu thị Mini Backend đang chạy trên cổng ${port}`);
-  console.log(`Tài liệu OpenAPI Swagger sẵn sàng tại: http://localhost:${port}/api/docs`);
+  console.log(`Tài liệu OpenAPI Swagger sẵn sàng tại: http://localhost:${port}/api/docs và http://localhost:${port}/api/tai-lieu`);
 }
 bootstrap();

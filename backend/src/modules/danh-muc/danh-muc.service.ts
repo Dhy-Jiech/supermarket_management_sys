@@ -345,6 +345,20 @@ export class DanhMucService {
 
     const tenKhongDau = boDauTiengViet(dto.tenHang);
 
+    // CQ-03: Nếu không truyền tonToiThieu riêng, đọc mặc định từ cau_hinh (ton.nguong_an_toan_mac_dinh, mặc định 5)
+    let tonToiThieuVal = dto.tonToiThieu;
+    if (tonToiThieuVal === undefined || tonToiThieuVal === null) {
+      const chTon = await this.prisma.cauHinh.findUnique({
+        where: {
+          chi_nhanh_id_ten_tham_so: {
+            chi_nhanh_id: chiNhanhId,
+            ten_tham_so: 'ton.nguong_an_toan_mac_dinh',
+          },
+        },
+      });
+      tonToiThieuVal = chTon ? Number(chTon.gia_tri) : 5;
+    }
+
     return this.prisma.$transaction(async (tx) => {
       // 1. Tạo hàng hóa
       const hangMoi = await tx.hangHoa.create({
@@ -357,7 +371,7 @@ export class DanhMucService {
           nhom_hang_id: dto.nhomHangId,
           loai_hang: dto.loaiHang,
           don_vi_co_so: dto.donViCoSo,
-          ton_toi_thieu: dto.tonToiThieu ?? 0,
+          ton_toi_thieu: tonToiThieuVal,
           tao_boi: creatorName,
         },
       });
@@ -582,6 +596,17 @@ export class DanhMucService {
       });
     }
 
+    // Đọc ngưỡng tồn an toàn mặc định từ cau_hinh (CQ-03)
+    const chTon = await this.prisma.cauHinh.findUnique({
+      where: {
+        chi_nhanh_id_ten_tham_so: {
+          chi_nhanh_id: chiNhanhId,
+          ten_tham_so: 'ton.nguong_an_toan_mac_dinh',
+        },
+      },
+    });
+    const tonToiThieuMacDinh = chTon ? Number(chTon.gia_tri) : 5;
+
     return this.prisma.$transaction(async (tx) => {
       let soTaoMoi = 0;
       let soCapNhat = 0;
@@ -628,6 +653,7 @@ export class DanhMucService {
               nhom_hang_id: item.nhomHangId,
               don_vi_co_so: item.donViCoSo,
               loai_hang: item.loaiHang,
+              ton_toi_thieu: item.tonToiThieu ?? tonToiThieuMacDinh,
               tao_boi: creatorName,
             },
           });

@@ -1,0 +1,295 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Patch,
+  Body,
+  Param,
+  Query,
+  Headers,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import { MuaHangService } from './mua-hang.service';
+import {
+  TaoNhaCungCapDto,
+  CapNhatNhaCungCapDto,
+  GanHangHoaNccDto,
+  TaoDonDatHangDto,
+  CapNhatDonDatHangDto,
+  GuiDonDatHangDto,
+  YeuCauBoSungDonDto,
+  TaoPhieuNhanHangDto,
+  TaoPhieuTraHangDto,
+  GhiGiamCongNoDto,
+} from './dto/mua-hang.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
+import { GhiNhatKy } from '../../common/decorators/nhat-ky.decorator';
+import {
+  NguoiDungHienTai,
+  ThongTinNguoiDung,
+} from '../../common/decorators/nguoi-dung-hien-tai.decorator';
+import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
+
+@ApiTags('Mua Hàng & Công Nợ NCC (Giai đoạn 2)')
+@ApiBearerAuth()
+@Controller()
+@UseGuards(JwtAuthGuard, QuyenGuard)
+@UseInterceptors(NhatKyInterceptor)
+export class MuaHangController {
+  constructor(private readonly muaHangService: MuaHangService) {}
+
+  // 1. Nhà cung cấp (FR-MH-01)
+  @Get('nha-cung-cap')
+  @ApiOperation({ summary: 'FR-MH-01: Danh sách nhà cung cấp và mặt hàng cung ứng' })
+  layDanhSachNcc(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.muaHangService.layDanhSachNcc(nguoiDung.chiNhanhId);
+  }
+
+  @Post('nha-cung-cap')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('TAO_NHA_CUNG_CAP', 'NHA_CUNG_CAP')
+  @ApiOperation({ summary: 'FR-MH-01: Tạo nhà cung cấp mới' })
+  taoNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoNhaCungCapDto,
+  ) {
+    return this.muaHangService.taoNcc(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Patch('nha-cung-cap/:id')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('CAP_NHAT_NHA_CUNG_CAP', 'NHA_CUNG_CAP')
+  @ApiOperation({ summary: 'FR-MH-01: Cập nhật thông tin nhà cung cấp' })
+  capNhatNcc(@Param('id') id: string, @Body() dto: CapNhatNhaCungCapDto) {
+    return this.muaHangService.capNhatNcc(id, dto);
+  }
+
+  @Put('nha-cung-cap/:id/hang-hoa')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('GAN_HANG_HOA_NCC', 'NHA_CUNG_CAP')
+  @ApiOperation({
+    summary: 'FR-MH-01: Gán danh sách mặt hàng mà nhà cung cấp cung cấp',
+  })
+  ganHangHoaChoNcc(
+    @Param('id') id: string,
+    @Body() dto: GanHangHoaNccDto,
+  ) {
+    return this.muaHangService.ganHangHoaChoNcc(id, dto);
+  }
+
+  // 2. Đề xuất mua hàng & Lịch sử mua hàng (FR-MH-02, FR-MH-09, D10)
+  @Get('mua-hang/de-xuat')
+  @Quyen('mua_hang.ghi')
+  @ApiOperation({
+    summary: 'FR-MH-02 & D10: Đề xuất số lượng đặt mua cho hàng chạm ngưỡng tồn thấp',
+  })
+  layDeXuatMuaHang(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.muaHangService.layDeXuatDatHang(nguoiDung.chiNhanhId);
+  }
+
+  @Get('don-dat-hang/de-xuat')
+  @Quyen('mua_hang.ghi')
+  @ApiOperation({
+    summary: 'FR-MH-02 & D10: Đề xuất số lượng đặt mua (route alias)',
+  })
+  layDeXuatDatHang(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.muaHangService.layDeXuatDatHang(nguoiDung.chiNhanhId);
+  }
+
+  @Get('mua-hang/lich-su')
+  @Quyen('mua_hang.ghi')
+  @ApiOperation({
+    summary:
+      'FR-MH-09: Lịch sử nhập hàng, thời gian giao và mức tiêu thụ trung bình ngày/tuần',
+  })
+  layLichSuMuaHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('hangHoaId') hangHoaId?: string,
+  ) {
+    return this.muaHangService.layLichSuMuaHang(
+      nguoiDung.chiNhanhId,
+      hangHoaId,
+    );
+  }
+
+  // 3. Đơn đặt hàng (FR-MH-03, FR-MH-07, D12)
+  @Post('don-dat-hang')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('TAO_DON_DAT_HANG', 'DON_DAT_HANG')
+  @ApiOperation({ summary: 'FR-MH-03: Lập đơn đặt hàng nháp' })
+  taoDonDatHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoDonDatHangDto,
+  ) {
+    return this.muaHangService.taoDonDatHang(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Patch('don-dat-hang/:id')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('CAP_NHAT_DON_DAT_HANG', 'DON_DAT_HANG')
+  @ApiOperation({
+    summary: 'FR-MH-03: Sửa và xác nhận xem xét số lượng đặt của đơn đặt hàng nháp',
+  })
+  capNhatDonDatHang(
+    @Param('id') id: string,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: CapNhatDonDatHangDto,
+  ) {
+    return this.muaHangService.capNhatDonDatHang(id, nguoiDung.hoTen, dto);
+  }
+
+  @Post('don-dat-hang/:id/gui')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('GUI_DON_DAT_HANG', 'DON_DAT_HANG')
+  @ApiOperation({
+    summary:
+      'FR-MH-03 & D12: Gửi đơn đặt hàng cho NCC (kiểm tra da_xem_xet, sinh mẫu Zalo/PDF)',
+  })
+  guiDonDatHang(@Param('id') id: string, @Body() dto: GuiDonDatHangDto) {
+    return this.muaHangService.guiDonDatHang(id, dto);
+  }
+
+  @Post('don-dat-hang/:id/huy')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('HUY_DON_DAT_HANG', 'DON_DAT_HANG')
+  @ApiOperation({ summary: 'FR-MH-03: Hủy đơn đặt hàng khi chưa nhận hàng' })
+  huyDonDatHang(@Param('id') id: string) {
+    return this.muaHangService.huyDonDatHang(id);
+  }
+
+  @Post('don-dat-hang/:id/yeu-cau-bo-sung')
+  @Quyen('nhan_hang.ghi')
+  @GhiNhatKy('YEU_CAU_BO_SUNG_DON', 'DON_DAT_HANG')
+  @ApiOperation({
+    summary: 'FR-MH-07: Ghi nhận yêu cầu nhà cung cấp giao bổ sung khi còn thiếu/lỗi',
+  })
+  yeuCauBoSungDonHang(
+    @Param('id') id: string,
+    @Body() dto: YeuCauBoSungDonDto,
+  ) {
+    return this.muaHangService.yeuCauBoSungDonHang(id, dto);
+  }
+
+  // 4. Nhận hàng & Đối soát (FR-MH-04, FR-MH-05, D11, D13)
+  @Post('phieu-nhan-hang')
+  @Quyen('nhan_hang.ghi')
+  @GhiNhatKy('TAO_PHIEU_NHAN_HANG', 'PHIEU_NHAN_HANG')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Khóa chống tạo trùng chứng từ nhận hàng (Mục 8.1 SRS)',
+  })
+  @ApiOperation({
+    summary:
+      'FR-MH-04, D11, D13: Lập phiếu nhận hàng, kiểm tra lô/hạn, gắn mức cảnh báo tại lô, cộng tồn qua KhoService và ghi công nợ',
+  })
+  taoPhieuNhanHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoPhieuNhanHangDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.muaHangService.taoPhieuNhanHang(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.hoTen,
+      dto,
+      idempotencyKey,
+    );
+  }
+
+  @Get('phieu-nhan-hang/:id/doi-soat')
+  @Quyen('nhan_hang.ghi')
+  @ApiOperation({
+    summary: 'FR-MH-05: Đối soát dòng đặt và dòng nhận, phát hiện SAI_HANG',
+  })
+  doiSoatPhieuNhan(@Param('id') id: string) {
+    return this.muaHangService.doiSoatPhieuNhan(id);
+  }
+
+  // 5. Trả hàng (FR-MH-06)
+  @Post('phieu-tra-hang')
+  @Quyen('nhan_hang.ghi')
+  @GhiNhatKy('TAO_PHIEU_TRA_HANG', 'PHIEU_TRA_HANG')
+  @ApiOperation({
+    summary:
+      'FR-MH-06: Lập phiếu trả hàng NCC (hàng chưa vào tồn không trừ kho; hàng đã vào tồn trừ lô và giảm công nợ)',
+  })
+  taoPhieuTraHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoPhieuTraHangDto,
+  ) {
+    return this.muaHangService.taoPhieuTraHang(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Post('phieu-tra-hang/:id/xac-nhan')
+  @Quyen('nhan_hang.ghi')
+  @GhiNhatKy('XAC_NHAN_PHIEU_TRA_HANG', 'PHIEU_TRA_HANG')
+  @ApiOperation({
+    summary: 'FR-MH-06: Xác nhận hoàn tất phiếu trả hàng đang chờ duyệt',
+  })
+  xacNhanPhieuTraHang(
+    @Param('id') id: string,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+  ) {
+    return this.muaHangService.xacNhanPhieuTraHang(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.hoTen,
+    );
+  }
+
+  // 6. Công nợ NCC (FR-MH-08)
+  @Get('cong-no-ncc')
+  @Quyen('bao_cao.tai_chinh')
+  @ApiOperation({
+    summary: 'FR-MH-08: Tra cứu sổ cái công nợ nhà cung cấp (GHI_NO - GHI_GIAM)',
+  })
+  laySoCongNo(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('nccId') nccId?: string,
+  ) {
+    return this.muaHangService.laySoCongNo(nguoiDung.chiNhanhId, nccId);
+  }
+
+  @Get('cong-no-ncc/tong-hop')
+  @Quyen('bao_cao.tai_chinh')
+  @ApiOperation({
+    summary: 'FR-MH-08: Tổng hợp dư nợ hiện tại của toàn bộ nhà cung cấp',
+  })
+  layTongHopCongNo(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.muaHangService.layTongHopCongNo(nguoiDung.chiNhanhId);
+  }
+
+  @Post('cong-no-ncc/thanh-toan')
+  @Quyen('bao_cao.tai_chinh')
+  @GhiNhatKy('THANH_TOAN_CONG_NO', 'CONG_NO_NCC')
+  @ApiOperation({ summary: 'Ghi giảm công nợ khi thanh toán cho nhà cung cấp' })
+  thanhToanCongNo(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: GhiGiamCongNoDto,
+  ) {
+    return this.muaHangService.thanhToanCongNo(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+}

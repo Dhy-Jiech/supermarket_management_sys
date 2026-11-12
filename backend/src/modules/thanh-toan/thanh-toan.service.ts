@@ -1,0 +1,504 @@
+import {
+  Injectable,
+  Inject,
+  NotFoundException,
+  ConflictException,
+  UnprocessableEntityException,
+  UnauthorizedException,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import {
+  DICH_VU_THANH_TOAN_PORT,
+  DichVuThanhToan,
+  GiaoDichChuanHoa,
+} from '../../ports/dich-vu-thanh-toan.port';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { TaoQrDto, XacNhanTayQrDto } from './dto/thanh-toan.dto';
+import { TrangThaiQR, LoaiCanhBao } from '@prisma/client';
+import * as crypto from 'crypto';
+
+@Injectable()
+export class ThanhToanService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(DICH_VU_THANH_TOAN_PORT)
+    private readonly dichVuThanhToan: DichVuThanhToan,
+    private readonly realtimeGateway: RealtimeGateway,
+  ) {}
+
+  /**
+   * FR-TT-01: Tạo yêu cầu thanh toán QR động qua SePay / VietQR
+   */
+  async taoQr(
+    chiNhanhId: string,
+    nguoiTaoId: string,
+    idempotencyKey: string | undefined,
+    dto: TaoQrDto,
+  ) {
+    if (!idempotencyKey || !idempotencyKey.trim()) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Thiếu header Idempotency-Key bắt buộc khi tạo QR thanh toán',
+      });
+    }
+
+    const khoa = idempotencyKey.trim();
+    const phamVi = 'THANH_TOAN_QR';
+
+    const daXuLy = await this.prisma.khoaChongTrung.findUnique({
+      where: { khoa_pham_vi: { khoa, pham_vi: phamVi } },
+    });
+    if (daXuLy && daXuLy.ket_qua) {
+      return daXuLy.ket_qua;
+    }
+
+    // Đọc thời gian hiệu lực QR từ bảng cau_hinh (mặc định 15 phút)
+    const cauHinhPhut = await this.prisma.cauHinh.findUnique({
+      where: {
+        chi_nhanh_id_ten_tham_so: {
+          chi_nhanh_id: chiNhanhId,
+          ten_tham_so: 'qr.thoi_gian_hieu_luc_phut',
+        },
+      },
+    });
+    const soPhutHieuLuc = cauHinhPhut ? Number(cauHinhPhut.gia_tri) || 15 : 15;
+    const thoiGianHetHan = new Date(Date.now() + soPhutHieuLuc * 60 * 1000);
+
+    // Sinh nội dung chuyển khoản duy nhất: tiền tố ST + 6 ký tự ngẫu nhiên viết hoa (SRS FR-TT-01)
+    let noiDungCk = '';
+    for (let thu = 0; thu < 5; thu++) {
+      const ngauNhien = crypto.randomBytes(3).toString('hex').toUpperCase();
+      const ungVien = `ST${ngauNhien}`;
+      const tonTai = await this.prisma.chuyenKhoanQR.findUnique({
+        where: { noi_dung_ck: ungVien },
+      });
+      if (!tonTai) {
+        noiDungCk = ungVien;
+        break;
+      }
+    }
+    if (!noiDungCk) {
+      noiDungCk = `ST${Date.now().toString(36).toUpperCase()}`;
+    }
+
+    const soTienBigInt = BigInt(dto.soTien);
+    const { duongDanAnhQr } = await this.dichVuThanhToan.taoQRDong(
+      dto.soTien,
+      noiDungCk,
+    );
+
+    const ketQua = await this.prisma.$transaction(async (tx) => {
+      const banGhi = await tx.chuyenKhoanQR.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ma_qr: duongDanAnhQr,
+          noi_dung_ck: noiDungCk,
+          so_tien: soTienBigInt,
+          trang_thai_qr: TrangThaiQR.CHO_THANH_TOAN,
+          thoi_gian_het_han: thoiGianHetHan,
+          tu_dong: true,
+          may_id: dto.mayId,
+          tao_boi: nguoiTaoId,
+        },
+      });
+
+      const phanHoi = {
+        id: banGhi.id,
+        maQR: banGhi.ma_qr,
+        noiDungCK: banGhi.noi_dung_ck,
+        soTien: Number(banGhi.so_tien),
+        trangThai: banGhi.trang_thai_qr,
+        thoiGianHetHan: banGhi.thoi_gian_het_han.toISOString(),
+        mayId: banGhi.may_id,
+      };
+
+      await tx.khoaChongTrung.create({
+        data: {
+          khoa,
+          pham_vi: phamVi,
+          ket_qua: phanHoi,
+          het_han: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+
+      return phanHoi;
+    });
+
+    return ketQua;
+  }
+
+  /**
+   * FR-TT-02: Tra trạng thái mã QR (dùng khi POS kiểm tra lại sau khi nối mạng)
+   */
+  async layTrangThaiQr(chiNhanhId: string, id: string) {
+    const qr = await this.prisma.chuyenKhoanQR.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+    });
+    if (!qr) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy yêu cầu thanh toán QR',
+      });
+    }
+
+    // Tự động chuyển HET_HAN nếu quá hạn và vẫn đang CHO_THANH_TOAN
+    if (
+      qr.trang_thai_qr === TrangThaiQR.CHO_THANH_TOAN &&
+      qr.thoi_gian_het_han.getTime() < Date.now()
+    ) {
+      const daHetHan = await this.prisma.chuyenKhoanQR.update({
+        where: { id: qr.id },
+        data: {
+          trang_thai_qr: TrangThaiQR.HET_HAN,
+          phien_ban: { increment: 1 },
+        },
+      });
+      return this.chuanHoaQr(daHetHan);
+    }
+
+    return this.chuanHoaQr(qr);
+  }
+
+  /**
+   * FR-TT-03 & SRS 8.2: Xử lý Webhook từ SePay
+   */
+  async xuLyWebhookSepay(
+    authorizationHeader: string | undefined,
+    body: Record<string, unknown>,
+  ) {
+    let giaoDich: GiaoDichChuanHoa;
+    try {
+      giaoDich = this.dichVuThanhToan.xacThucWebhook(authorizationHeader, body);
+    } catch {
+      throw new UnauthorizedException({
+        maLoi: 'SAI_THONG_TIN',
+        thongDiep: 'Khóa xác thực Webhook SePay không hợp lệ',
+      });
+    }
+
+    return this.khopGiaoDichNganHang(giaoDich);
+  }
+
+  /**
+   * Thuật toán khớp giao dịch ngân hàng (dùng chung cho Webhook và Job đối soát định kỳ - SRS 8.2)
+   */
+  async khopGiaoDichNganHang(giaoDich: GiaoDichChuanHoa) {
+    // 1. Chỉ xét giao dịch loại tiền vào
+    if (giaoDich.loaiGiaoDich !== 'VAO') {
+      return { daXuLy: false, lyDo: 'BO_QUA_GIAO_DICH_RA' };
+    }
+
+    // Kiểm tra chống trùng theo ma_giao_dich
+    const daTonTai = await this.prisma.giaoDichNganHang.findUnique({
+      where: { ma_giao_dich: giaoDich.maGiaoDich },
+    });
+    if (daTonTai) {
+      return {
+        daXuLy: true,
+        trungLap: true,
+        trangThaiKhop: daTonTai.trang_thai_khop,
+        maGiaoDich: daTonTai.ma_giao_dich,
+      };
+    }
+
+    const noiDungChuan = giaoDich.noiDung.replace(/\s+/g, '').toUpperCase();
+    const hienTai = new Date();
+
+    // 2. Tìm các QR đang CHO_THANH_TOAN
+    const cacQrDangCho = await this.prisma.chuyenKhoanQR.findMany({
+      where: {
+        trang_thai_qr: TrangThaiQR.CHO_THANH_TOAN,
+      },
+      orderBy: { tao_luc: 'desc' },
+    });
+
+    const qrKhopNoiDung = cacQrDangCho.find((q) =>
+      noiDungChuan.includes(q.noi_dung_ck.replace(/\s+/g, '').toUpperCase()),
+    );
+
+    const soTienGiaoDichBigInt = BigInt(giaoDich.soTien);
+
+    // Kiểm tra khớp cả nội dung, chưa hết hạn và khớp đúng số tiền
+    const khopHopLe =
+      qrKhopNoiDung &&
+      qrKhopNoiDung.thoi_gian_het_han.getTime() >= hienTai.getTime() &&
+      qrKhopNoiDung.so_tien === soTienGiaoDichBigInt;
+
+    if (khopHopLe && qrKhopNoiDung) {
+      const ketQua = await this.prisma.$transaction(async (tx) => {
+        await tx.giaoDichNganHang.create({
+          data: {
+            ma_giao_dich: giaoDich.maGiaoDich,
+            thoi_gian: giaoDich.thoiGian,
+            so_tien: soTienGiaoDichBigInt,
+            noi_dung: giaoDich.noiDung,
+            trang_thai_khop: 'DA_KHOP',
+          },
+        });
+
+        const qrCapNhat = await tx.chuyenKhoanQR.update({
+          where: { id: qrKhopNoiDung.id },
+          data: {
+            trang_thai_qr: TrangThaiQR.XAC_NHAN_TU_DONG,
+            ma_giao_dich: giaoDich.maGiaoDich,
+            tu_dong: true,
+            phien_ban: { increment: 1 },
+          },
+        });
+
+        await tx.suKienOutbox.create({
+          data: {
+            chi_nhanh_id: qrCapNhat.chi_nhanh_id,
+            ten_su_kien: 'ThanhToanQRXacNhan',
+            noi_dung: {
+              chuyenKhoanQrId: qrCapNhat.id,
+              soTien: Number(qrCapNhat.so_tien),
+              maGiaoDich: giaoDich.maGiaoDich,
+              tuDong: true,
+              mayId: qrCapNhat.may_id,
+            },
+          },
+        });
+
+        return qrCapNhat;
+      });
+
+      // Phát thông báo realtime tới máy POS tạo QR
+      this.realtimeGateway.phatThanhToanQrXacNhan(ketQua.may_id, {
+        qrId: ketQua.id,
+        soTien: Number(ketQua.so_tien),
+        maGiaoDich: giaoDich.maGiaoDich,
+        tuDong: true,
+      });
+
+      return {
+        daXuLy: true,
+        trungLap: false,
+        trangThaiKhop: 'DA_KHOP',
+        qrId: ketQua.id,
+      };
+    }
+
+    // 4. Không khớp (sai số tiền, sai nội dung hoặc QR đã hết hạn): lưu KHONG_KHOP và tạo cảnh báo cho Quản lý
+    const chiNhanhMacDinh =
+      qrKhopNoiDung?.chi_nhanh_id ||
+      (await this.prisma.chiNhanh.findFirst({ select: { id: true } }))?.id;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.giaoDichNganHang.create({
+        data: {
+          ma_giao_dich: giaoDich.maGiaoDich,
+          thoi_gian: giaoDich.thoiGian,
+          so_tien: soTienGiaoDichBigInt,
+          noi_dung: giaoDich.noiDung,
+          trang_thai_khop: 'KHONG_KHOP',
+        },
+      });
+
+      if (chiNhanhMacDinh) {
+        let lyDoKhongKhop = 'Nội dung chuyển khoản không khớp với bất kỳ mã QR đang chờ nào';
+        if (qrKhopNoiDung) {
+          if (qrKhopNoiDung.thoi_gian_het_han.getTime() < hienTai.getTime()) {
+            lyDoKhongKhop = `Tiền về sau khi mã QR (${qrKhopNoiDung.noi_dung_ck}) đã hết hạn`;
+          } else if (qrKhopNoiDung.so_tien !== soTienGiaoDichBigInt) {
+            lyDoKhongKhop = `Sai số tiền cho mã QR (${qrKhopNoiDung.noi_dung_ck}): yêu cầu ${qrKhopNoiDung.so_tien.toString()} đ, thực nhận ${soTienGiaoDichBigInt.toString()} đ`;
+          }
+        }
+
+        await tx.canhBao.create({
+          data: {
+            chi_nhanh_id: chiNhanhMacDinh,
+            loai: LoaiCanhBao.GIAO_DICH_KHONG_KHOP,
+            muc_do: 1,
+            noi_dung: `[SePay] Giao dịch ${giaoDich.maGiaoDich} (${giaoDich.soTien.toString()} đ - "${giaoDich.noiDung}") không khớp: ${lyDoKhongKhop}`,
+          },
+        });
+      }
+    });
+
+    return {
+      daXuLy: true,
+      trungLap: false,
+      trangThaiKhop: 'KHONG_KHOP',
+    };
+  }
+
+  /**
+   * FR-TT-04: Nhân viên / Quản lý xác nhận tay QR (bắt buộc nhập lý do)
+   */
+  async xacNhanTayQr(
+    chiNhanhId: string,
+    nguoiXacNhanId: string,
+    id: string,
+    dto: XacNhanTayQrDto,
+  ) {
+    if (!dto.lyDo || !dto.lyDo.trim()) {
+      throw new UnprocessableEntityException({
+        maLoi: 'THIEU_LY_DO',
+        thongDiep: 'Bắt buộc nhập lý do khi xác nhận thanh toán QR bằng tay',
+      });
+    }
+
+    const qr = await this.prisma.chuyenKhoanQR.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+    });
+    if (!qr) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy yêu cầu thanh toán QR',
+      });
+    }
+
+    if (qr.trang_thai_qr !== TrangThaiQR.CHO_THANH_TOAN) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: `Chỉ có thể xác nhận tay mã QR đang ở trạng thái CHO_THANH_TOAN (hiện tại: ${qr.trang_thai_qr})`,
+      });
+    }
+
+    const capNhat = await this.prisma.$transaction(async (tx) => {
+      const banGhi = await tx.chuyenKhoanQR.update({
+        where: { id: qr.id },
+        data: {
+          trang_thai_qr: TrangThaiQR.XAC_NHAN_TAY,
+          tu_dong: false,
+          ly_do_xac_nhan_tay: dto.lyDo.trim(),
+          nguoi_xac_nhan_id: nguoiXacNhanId,
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiXacNhanId,
+          hanh_dong: 'XAC_NHAN_QR_TAY',
+          doi_tuong: 'chuyen_khoan_qr',
+          doi_tuong_id: qr.id,
+          gia_tri_truoc: { trangThaiQr: qr.trang_thai_qr },
+          gia_tri_sau: {
+            trangThaiQr: TrangThaiQR.XAC_NHAN_TAY,
+            tuDong: false,
+            soTien: Number(qr.so_tien),
+          },
+          ly_do: dto.lyDo.trim(),
+          may_id: qr.may_id,
+        },
+      });
+
+      await tx.suKienOutbox.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ten_su_kien: 'ThanhToanQRXacNhan',
+          noi_dung: {
+            chuyenKhoanQrId: banGhi.id,
+            soTien: Number(banGhi.so_tien),
+            maGiaoDich: null,
+            tuDong: false,
+            mayId: banGhi.may_id,
+          },
+        },
+      });
+
+      return banGhi;
+    });
+
+    this.realtimeGateway.phatThanhToanQrXacNhan(capNhat.may_id, {
+      qrId: capNhat.id,
+      soTien: Number(capNhat.so_tien),
+      maGiaoDich: null,
+      tuDong: false,
+    });
+
+    return this.chuanHoaQr(capNhat);
+  }
+
+  /**
+   * FR-TT-05: Hủy mã QR đang chờ thanh toán
+   */
+  async huyQr(chiNhanhId: string, id: string) {
+    const qr = await this.prisma.chuyenKhoanQR.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+    });
+    if (!qr) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy yêu cầu thanh toán QR',
+      });
+    }
+
+    if (qr.trang_thai_qr !== TrangThaiQR.CHO_THANH_TOAN) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: `Không thể hủy mã QR ở trạng thái ${qr.trang_thai_qr}`,
+      });
+    }
+
+    const capNhat = await this.prisma.chuyenKhoanQR.update({
+      where: { id: qr.id },
+      data: {
+        trang_thai_qr: TrangThaiQR.DA_HUY,
+        phien_ban: { increment: 1 },
+      },
+    });
+
+    return this.chuanHoaQr(capNhat);
+  }
+
+  /**
+   * FR-TT-05: Job quét và đánh dấu HET_HAN các mã QR quá thời gian hiệu lực
+   */
+  async chayJobHetHanQr() {
+    const batDau = new Date();
+    const ketQua = await this.prisma.chuyenKhoanQR.updateMany({
+      where: {
+        trang_thai_qr: TrangThaiQR.CHO_THANH_TOAN,
+        thoi_gian_het_han: { lt: batDau },
+      },
+      data: {
+        trang_thai_qr: TrangThaiQR.HET_HAN,
+      },
+    });
+
+    await this.prisma.lanChayJob.create({
+      data: {
+        ten_job: 'het-han-qr',
+        bat_dau_luc: batDau,
+        ket_thuc_luc: new Date(),
+        trang_thai: 'THANH_CONG',
+        ket_qua: { soQrHetHan: ketQua.count },
+      },
+    });
+
+    return { soQrHetHan: ketQua.count };
+  }
+
+  private chuanHoaQr(qr: {
+    id: string;
+    ma_qr: string;
+    noi_dung_ck: string;
+    so_tien: bigint;
+    trang_thai_qr: TrangThaiQR;
+    thoi_gian_het_han: Date;
+    ma_giao_dich: string | null;
+    tu_dong: boolean;
+    ly_do_xac_nhan_tay: string | null;
+    nguoi_xac_nhan_id: string | null;
+    may_id: string;
+  }) {
+    return {
+      id: qr.id,
+      maQR: qr.ma_qr,
+      noiDungCK: qr.noi_dung_ck,
+      soTien: Number(qr.so_tien),
+      trangThai: qr.trang_thai_qr,
+      thoiGianHetHan: qr.thoi_gian_het_han.toISOString(),
+      maGiaoDich: qr.ma_giao_dich,
+      tuDong: qr.tu_dong,
+      lyDoXacNhanTay: qr.ly_do_xac_nhan_tay,
+      nguoiXacNhanId: qr.nguoi_xac_nhan_id,
+      mayId: qr.may_id,
+    };
+  }
+}

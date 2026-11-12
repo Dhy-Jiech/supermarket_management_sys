@@ -9,3 +9,4 @@ export interface ThongTinNhatKyOptions {
 
 export const GhiNhatKy = (hanhDong: string, doiTuong: string) =>
   SetMetadata(NHAT_KY_KEY, { hanhDong, doiTuong });
+

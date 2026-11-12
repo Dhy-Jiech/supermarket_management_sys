@@ -8,3 +8,4 @@ import { KhuyenMaiService } from './khuyen-mai.service';
   exports: [KhuyenMaiService],
 })
 export class KhuyenMaiModule {}
+

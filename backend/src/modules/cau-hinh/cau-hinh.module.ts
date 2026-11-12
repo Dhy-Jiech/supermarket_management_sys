@@ -8,3 +8,4 @@ import { CauHinhService } from './cau-hinh.service';
   exports: [CauHinhService],
 })
 export class CauHinhModule {}
+

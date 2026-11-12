@@ -1,0 +1,840 @@
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import {
+  MoCaDto,
+  KetCaDto,
+  GiaiTrinhCaDto,
+  XacNhanChenhLechDto,
+} from './dto/ca-lam-viec.dto';
+import {
+  TrangThaiCa,
+  PhuongThucTT,
+  TrangThaiHoaDon,
+  HinhThucDoiTra,
+} from '@prisma/client';
+
+@Injectable()
+export class CaLamViecService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtimeGateway: RealtimeGateway,
+  ) {}
+
+  /**
+   * FR-CA-01: Mở ca làm việc mới cho nhân viên
+   */
+  async moCa(chiNhanhId: string, nhanVienId: string, dto: MoCaDto) {
+    // Kiểm tra nhân viên đã có ca đang mở chưa
+    const caDangMo = await this.prisma.caLamViec.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        nhan_vien_id: nhanVienId,
+        trang_thai: TrangThaiCa.DANG_MO,
+      },
+    });
+
+    if (caDangMo) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: `Nhân viên đang có ca làm việc chưa kết (${caDangMo.ma_ca})`,
+        chiTiet: { caId: caDangMo.id, maCa: caDangMo.ma_ca },
+      });
+    }
+
+    const maCa = `CA-${dto.mayId}-${Date.now().toString().slice(-6)}`;
+    const caMoi = await this.prisma.caLamViec.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_ca: maCa,
+        nhan_vien_id: nhanVienId,
+        may_id: dto.mayId,
+        quy_dau_ca: BigInt(dto.quyDauCa),
+        trang_thai: TrangThaiCa.DANG_MO,
+        tao_boi: nhanVienId,
+      },
+    });
+
+    return {
+      id: caMoi.id,
+      maCa: caMoi.ma_ca,
+      nhanVienId: caMoi.nhan_vien_id,
+      mayId: caMoi.may_id,
+      thoiGianMo: caMoi.thoi_gian_mo.toISOString(),
+      quyDauCa: Number(caMoi.quy_dau_ca),
+      trangThai: caMoi.trang_thai,
+    };
+  }
+
+  /**
+   * Lấy ca đang mở của nhân viên hiện tại (Blind Close: tuyệt đối KHÔNG trả soTienHeThong khi ca còn DANG_MO)
+   */
+  async layCaHienTai(chiNhanhId: string, nhanVienId: string) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        nhan_vien_id: nhanVienId,
+        trang_thai: { in: [TrangThaiCa.DANG_MO, TrangThaiCa.CHO_XAC_NHAN] },
+      },
+      include: {
+        dong_doi_soats: true,
+        bien_ban_ket_ca: true,
+      },
+      orderBy: { thoi_gian_mo: 'desc' },
+    });
+
+    if (!ca) {
+      return null;
+    }
+
+    // Nếu ca còn DANG_MO và chưa nhập tien_mat_dem_duoc -> Blind Close: ẩn hoàn toàn số hệ thống
+    const daDemTien = ca.tien_mat_dem_duoc !== null;
+
+    return {
+      id: ca.id,
+      maCa: ca.ma_ca,
+      nhanVienId: ca.nhan_vien_id,
+      mayId: ca.may_id,
+      thoiGianMo: ca.thoi_gian_mo.toISOString(),
+      thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
+      quyDauCa: Number(ca.quy_dau_ca),
+      tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
+      trangThai: ca.trang_thai,
+      dongDoiSoat: daDemTien
+        ? ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d))
+        : [],
+    };
+  }
+
+  /**
+   * FR-CA-02: Kết ca (Blind Close) - Lưu tiền thực đếm trước, sau đó mới tính và trả số hệ thống
+   */
+  async ketCa(
+    chiNhanhId: string,
+    nguoiThucHienId: string,
+    vaiTro: string,
+    caId: string,
+    dto: KetCaDto,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    if (ca.nhan_vien_id !== nguoiThucHienId && vaiTro !== 'QUAN_LY') {
+      throw new ForbiddenException({
+        maLoi: 'KHONG_DU_QUYEN',
+        thongDiep: 'Chỉ nhân viên sở hữu ca hoặc Quản lý mới được kết ca này',
+      });
+    }
+
+    if (ca.trang_thai !== TrangThaiCa.DANG_MO) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: `Ca làm việc đang ở trạng thái ${ca.trang_thai}, không thể kết ca lại`,
+      });
+    }
+
+    const tienMatThucTe = BigInt(dto.tienDem);
+
+    const ketQua = await this.prisma.$transaction(async (tx) => {
+      // Bước 1 (Blind Close): Lưu tien_mat_dem_duoc trước
+      await tx.caLamViec.update({
+        where: { id: ca.id },
+        data: {
+          tien_mat_dem_duoc: tienMatThucTe,
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      // Bước 2: Tính doanh thu và tiền hệ thống theo từng phương thức của ca
+      const cacHoaDon = await tx.hoaDon.findMany({
+        where: {
+          ca_id: ca.id,
+          trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
+        },
+        include: {
+          thanh_toans: true,
+        },
+      });
+
+      let thuTienMat = 0n;
+      let thuChuyenKhoan = 0n;
+      let tongDoanhThu = 0n;
+
+      for (const hd of cacHoaDon) {
+        const phaiTra = hd.tong_tien - hd.tien_giam - hd.tien_giam_voucher;
+        tongDoanhThu += phaiTra;
+        for (const tt of hd.thanh_toans) {
+          if (tt.trang_thai === 'THANH_CONG') {
+            if (tt.phuong_thuc === PhuongThucTT.TIEN_MAT) {
+              thuTienMat += tt.so_tien;
+            } else if (tt.phuong_thuc === PhuongThucTT.CHUYEN_KHOAN) {
+              thuChuyenKhoan += tt.so_tien;
+            }
+          }
+        }
+      }
+
+      // Tính tổng tiền mặt hoàn đổi trả phát sinh trong thời gian ca mở của các hóa đơn thuộc chi nhánh
+      const cacPhieuDoiTra = await tx.phieuDoiTra.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          hinh_thuc: HinhThucDoiTra.HOAN_TIEN,
+          OR: [
+            { hoa_don_goc: { ca_id: ca.id } },
+            {
+              nguoi_lap_id: ca.nhan_vien_id,
+              thoi_gian: { gte: ca.thoi_gian_mo },
+            },
+          ],
+        },
+      });
+
+      let hoanTienMat = 0n;
+      for (const pdt of cacPhieuDoiTra) {
+        hoanTienMat += pdt.tong_tien_hoan;
+      }
+
+      const heThongTienMat = ca.quy_dau_ca + thuTienMat - hoanTienMat;
+      const heThongChuyenKhoan = thuChuyenKhoan;
+      const thucTeChuyenKhoan =
+        dto.tienChuyenKhoanThucTe !== undefined
+          ? BigInt(dto.tienChuyenKhoanThucTe)
+          : heThongChuyenKhoan;
+
+      const chenhLechTienMat = tienMatThucTe - heThongTienMat;
+      const chenhLechChuyenKhoan = thucTeChuyenKhoan - heThongChuyenKhoan;
+
+      const dongTienMat = await tx.dongDoiSoat.upsert({
+        where: {
+          ca_id_phuong_thuc: {
+            ca_id: ca.id,
+            phuong_thuc: PhuongThucTT.TIEN_MAT,
+          },
+        },
+        update: {
+          so_tien_he_thong: heThongTienMat,
+          so_tien_thuc_te: tienMatThucTe,
+          chenh_lech: chenhLechTienMat,
+          da_xac_nhan: chenhLechTienMat === 0n,
+          phien_ban: { increment: 1 },
+        },
+        create: {
+          ca_id: ca.id,
+          phuong_thuc: PhuongThucTT.TIEN_MAT,
+          so_tien_he_thong: heThongTienMat,
+          so_tien_thuc_te: tienMatThucTe,
+          chenh_lech: chenhLechTienMat,
+          da_xac_nhan: chenhLechTienMat === 0n,
+          tao_boi: nguoiThucHienId,
+        },
+      });
+
+      const dongChuyenKhoan = await tx.dongDoiSoat.upsert({
+        where: {
+          ca_id_phuong_thuc: {
+            ca_id: ca.id,
+            phuong_thuc: PhuongThucTT.CHUYEN_KHOAN,
+          },
+        },
+        update: {
+          so_tien_he_thong: heThongChuyenKhoan,
+          so_tien_thuc_te: thucTeChuyenKhoan,
+          chenh_lech: chenhLechChuyenKhoan,
+          da_xac_nhan: chenhLechChuyenKhoan === 0n,
+          phien_ban: { increment: 1 },
+        },
+        create: {
+          ca_id: ca.id,
+          phuong_thuc: PhuongThucTT.CHUYEN_KHOAN,
+          so_tien_he_thong: heThongChuyenKhoan,
+          so_tien_thuc_te: thucTeChuyenKhoan,
+          chenh_lech: chenhLechChuyenKhoan,
+          da_xac_nhan: chenhLechChuyenKhoan === 0n,
+          tao_boi: nguoiThucHienId,
+        },
+      });
+
+      const khongChenhLech =
+        chenhLechTienMat === 0n && chenhLechChuyenKhoan === 0n;
+
+      let bienBan = null;
+      let trangThaiMoi: TrangThaiCa = TrangThaiCa.DANG_MO;
+      let thoiGianKet: Date | null = null;
+
+      if (khongChenhLech) {
+        trangThaiMoi = TrangThaiCa.DA_KET;
+        thoiGianKet = new Date();
+
+        await tx.caLamViec.update({
+          where: { id: ca.id },
+          data: {
+            trang_thai: TrangThaiCa.DA_KET,
+            thoi_gian_ket: thoiGianKet,
+            phien_ban: { increment: 1 },
+          },
+        });
+
+        bienBan = await tx.bienBanKetCa.upsert({
+          where: { ca_id: ca.id },
+          update: {
+            tong_doanh_thu: tongDoanhThu - hoanTienMat,
+            tong_chenh_lech: 0n,
+          },
+          create: {
+            ca_id: ca.id,
+            ma_bb: `BB-${ca.ma_ca}`,
+            tong_doanh_thu: tongDoanhThu - hoanTienMat,
+            tong_chenh_lech: 0n,
+            ghi_chu: 'Kết ca khớp số liệu hoàn toàn',
+            tao_boi: nguoiThucHienId,
+          },
+        });
+      }
+
+      return {
+        id: ca.id,
+        maCa: ca.ma_ca,
+        trangThai: trangThaiMoi,
+        yeuCauGiaiTrinh: !khongChenhLech,
+        thoiGianKet: thoiGianKet?.toISOString() ?? null,
+        dongDoiSoat: [
+          this.chuanHoaDongDoiSoat(dongTienMat),
+          this.chuanHoaDongDoiSoat(dongChuyenKhoan),
+        ],
+        bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
+      };
+    });
+
+    return ketQua;
+  }
+
+  /**
+   * FR-CA-03 & FR-CA-04 (CQ-01): Giải trình các dòng chênh lệch và xét ngưỡng theo phương thức
+   */
+  async giaiTrinhChenhLech(
+    chiNhanhId: string,
+    nguoiThucHienId: string,
+    caId: string,
+    dto: GiaiTrinhCaDto,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+      include: { dong_doi_soats: true },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    if (ca.trang_thai === TrangThaiCa.DA_KET) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Ca làm việc đã kết, không thể giải trình lại',
+      });
+    }
+
+    if (ca.dong_doi_soats.length === 0) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Vui lòng gọi kết ca (nhập số tiền đếm được) trước khi giải trình',
+      });
+    }
+
+    const mapLyDo = new Map<string, string>();
+    for (const item of dto.dong || []) {
+      if (item.lyDo && item.lyDo.trim()) {
+        mapLyDo.set(item.dongDoiSoatId, item.lyDo.trim());
+      }
+    }
+
+    // Kiểm tra mọi dòng có chenh_lech != 0 đều phải có lý do giải trình
+    for (const d of ca.dong_doi_soats) {
+      if (d.chenh_lech !== 0n) {
+        const lyDoMoi = mapLyDo.get(d.id) || d.ly_do_giai_trinh;
+        if (!lyDoMoi || !lyDoMoi.trim()) {
+          throw new UnprocessableEntityException({
+            maLoi: 'THIEU_LY_DO',
+            thongDiep: `Bắt buộc nhập lý do giải trình cho phương thức ${d.phuong_thuc} có chênh lệch ${d.chenh_lech.toString()} đ`,
+          });
+        }
+      }
+    }
+
+    // Đọc ngưỡng chênh lệch theo phương thức từ cau_hinh (CQ-01)
+    const cacCauHinh = await this.prisma.cauHinh.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        ten_tham_so: {
+          in: [
+            'ca.nguong_chenh_lech.tien_mat',
+            'ca.nguong_chenh_lech.chuyen_khoan',
+            'ca.nguong_chenh_lech',
+          ],
+        },
+      },
+    });
+
+    const mapCh = new Map(cacCauHinh.map((c) => [c.ten_tham_so, c.gia_tri]));
+    const nguongChung = BigInt(mapCh.get('ca.nguong_chenh_lech') ?? '50000');
+    const nguongTienMat = BigInt(
+      mapCh.get('ca.nguong_chenh_lech.tien_mat') ?? nguongChung.toString(),
+    );
+    const nguongChuyenKhoan = BigInt(
+      mapCh.get('ca.nguong_chenh_lech.chuyen_khoan') ?? '0',
+    );
+
+    const ketQua = await this.prisma.$transaction(async (tx) => {
+      const dongCapNhat = [];
+      let coVuotNguong = false;
+      let tongChenhLech = 0n;
+
+      for (const d of ca.dong_doi_soats) {
+        const lyDo = mapLyDo.get(d.id) ?? d.ly_do_giai_trinh;
+        const triTuyetDoi = d.chenh_lech < 0n ? -d.chenh_lech : d.chenh_lech;
+        const nguong =
+          d.phuong_thuc === PhuongThucTT.TIEN_MAT
+            ? nguongTienMat
+            : nguongChuyenKhoan;
+
+        const tuDongXacNhan = triTuyetDoi <= nguong;
+        if (!tuDongXacNhan) {
+          coVuotNguong = true;
+        }
+        tongChenhLech += d.chenh_lech;
+
+        const capNhat = await tx.dongDoiSoat.update({
+          where: { id: d.id },
+          data: {
+            ly_do_giai_trinh: lyDo,
+            da_xac_nhan: tuDongXacNhan,
+            phien_ban: { increment: 1 },
+          },
+        });
+        dongCapNhat.push(capNhat);
+      }
+
+      if (coVuotNguong) {
+        const caCho = await tx.caLamViec.update({
+          where: { id: ca.id },
+          data: {
+            trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+            phien_ban: { increment: 1 },
+          },
+        });
+
+        await tx.suKienOutbox.create({
+          data: {
+            chi_nhanh_id: chiNhanhId,
+            ten_su_kien: 'CaDaKet',
+            noi_dung: {
+              caId: ca.id,
+              coChenhLechVuotNguong: true,
+              tongChenhLech: Number(tongChenhLech),
+            },
+          },
+        });
+
+        return {
+          id: caCho.id,
+          maCa: caCho.ma_ca,
+          trangThai: caCho.trang_thai,
+          coVuotNguong: true,
+          tongChenhLech: Number(tongChenhLech),
+          dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
+          bienBanKetCa: null,
+        };
+      }
+
+      // Trong ngưỡng cho phép -> tự lập biên bản kết ca và đặt DA_KET
+      const bienBan = await this.lapBienBanVaDongCa(
+        tx,
+        ca.id,
+        ca.ma_ca,
+        nguoiThucHienId,
+        'Chênh lệch nằm trong ngưỡng cho phép, hệ thống tự động xác nhận sau giải trình',
+      );
+
+      return {
+        id: ca.id,
+        maCa: ca.ma_ca,
+        trangThai: TrangThaiCa.DA_KET,
+        coVuotNguong: false,
+        tongChenhLech: Number(tongChenhLech),
+        dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
+        bienBanKetCa: this.chuanHoaBienBan(bienBan),
+      };
+    });
+
+    if (ketQua.coVuotNguong) {
+      this.realtimeGateway.phatCaChoXacNhan({
+        caId: ketQua.id,
+        tongChenhLech: ketQua.tongChenhLech,
+      });
+    }
+
+    return ketQua;
+  }
+
+  /**
+   * FR-CA-05: Quản lý xác nhận dòng chênh lệch vượt ngưỡng (hoặc dùng X-Token-Duyet)
+   */
+  async xacNhanChenhLech(
+    chiNhanhId: string,
+    nguoiXacNhanId: string,
+    caId: string,
+    dto: XacNhanChenhLechDto,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+      include: { dong_doi_soats: true },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    if (ca.trang_thai === TrangThaiCa.DA_KET) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Ca làm việc đã kết thúc',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.dongId) {
+        const dong = ca.dong_doi_soats.find((d) => d.id === dto.dongId);
+        if (!dong) {
+          throw new NotFoundException({
+            maLoi: 'KHONG_TIM_THAY',
+            thongDiep: 'Không tìm thấy dòng đối soát cần xác nhận',
+          });
+        }
+        await tx.dongDoiSoat.update({
+          where: { id: dong.id },
+          data: {
+            da_xac_nhan: true,
+            nguoi_xac_nhan_id: nguoiXacNhanId,
+            phien_ban: { increment: 1 },
+          },
+        });
+      } else {
+        await tx.dongDoiSoat.updateMany({
+          where: { ca_id: ca.id, da_xac_nhan: false },
+          data: {
+            da_xac_nhan: true,
+            nguoi_xac_nhan_id: nguoiXacNhanId,
+          },
+        });
+      }
+
+      const tatCaDong = await tx.dongDoiSoat.findMany({
+        where: { ca_id: ca.id },
+      });
+      const daXacNhanHet = tatCaDong.every((d) => d.da_xac_nhan);
+
+      let bienBan = null;
+      let trangThaiMoi = ca.trang_thai;
+
+      if (daXacNhanHet) {
+        trangThaiMoi = TrangThaiCa.DA_KET;
+        bienBan = await this.lapBienBanVaDongCa(
+          tx,
+          ca.id,
+          ca.ma_ca,
+          nguoiXacNhanId,
+          dto.ghiChu ?? 'Quản lý đã xác nhận chênh lệch kết ca',
+        );
+      }
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiXacNhanId,
+          hanh_dong: 'XAC_NHAN_CHENH_LECH_CA',
+          doi_tuong: 'ca_lam_viec',
+          doi_tuong_id: ca.id,
+          gia_tri_truoc: { trangThai: ca.trang_thai },
+          gia_tri_sau: { trangThai: trangThaiMoi, daXacNhanHet },
+          ly_do: dto.ghiChu ?? 'Xác nhận chênh lệch ca làm việc',
+        },
+      });
+
+      return {
+        id: ca.id,
+        maCa: ca.ma_ca,
+        trangThai: trangThaiMoi,
+        dongDoiSoat: tatCaDong.map((d) => this.chuanHoaDongDoiSoat(d)),
+        bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
+      };
+    });
+  }
+
+  /**
+   * FR-CA-06: Xem hoặc in biên bản kết ca
+   */
+  async layBienBanKetCa(
+    chiNhanhId: string,
+    nguoiDungId: string,
+    vaiTro: string,
+    caId: string,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+      include: {
+        nhan_vien: { select: { id: true, ho_ten: true, ma_tk: true } },
+        dong_doi_soats: true,
+        bien_ban_ket_ca: true,
+      },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    if (ca.nhan_vien_id !== nguoiDungId && vaiTro !== 'QUAN_LY') {
+      throw new ForbiddenException({
+        maLoi: 'KHONG_DU_QUYEN',
+        thongDiep: 'Nhân viên chỉ được xem biên bản kết ca của chính mình',
+      });
+    }
+
+    if (!ca.bien_ban_ket_ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Ca làm việc này chưa có biên bản kết ca',
+      });
+    }
+
+    return {
+      caId: ca.id,
+      maCa: ca.ma_ca,
+      mayId: ca.may_id,
+      nhanVien: {
+        id: ca.nhan_vien.id,
+        hoTen: ca.nhan_vien.ho_ten,
+        maTk: ca.nhan_vien.ma_tk,
+      },
+      thoiGianMo: ca.thoi_gian_mo.toISOString(),
+      thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
+      quyDauCa: Number(ca.quy_dau_ca),
+      tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
+      bienBan: this.chuanHoaBienBan(ca.bien_ban_ket_ca),
+      dongDoiSoat: ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d)),
+    };
+  }
+
+  /**
+   * FR-CA-07: Danh sách ca làm việc & Báo cáo đối soát chi tiết cho Quản lý
+   */
+  async layDanhSachCa(chiNhanhId: string, tuNgay?: string, denNgay?: string) {
+    const dieuKien: Record<string, unknown> = { chi_nhanh_id: chiNhanhId };
+    if (tuNgay || denNgay) {
+      const locThoiGian: Record<string, Date> = {};
+      if (tuNgay) locThoiGian.gte = new Date(tuNgay);
+      if (denNgay) locThoiGian.lte = new Date(denNgay);
+      dieuKien.thoi_gian_mo = locThoiGian;
+    }
+
+    const danhSach = await this.prisma.caLamViec.findMany({
+      where: dieuKien,
+      include: {
+        nhan_vien: { select: { id: true, ho_ten: true, ma_tk: true } },
+        dong_doi_soats: true,
+        bien_ban_ket_ca: true,
+      },
+      orderBy: { thoi_gian_mo: 'desc' },
+    });
+
+    return danhSach.map((ca) => ({
+      id: ca.id,
+      maCa: ca.ma_ca,
+      mayId: ca.may_id,
+      nhanVien: {
+        id: ca.nhan_vien.id,
+        hoTen: ca.nhan_vien.ho_ten,
+        maTk: ca.nhan_vien.ma_tk,
+      },
+      thoiGianMo: ca.thoi_gian_mo.toISOString(),
+      thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
+      quyDauCa: Number(ca.quy_dau_ca),
+      tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
+      trangThai: ca.trang_thai,
+      dongDoiSoat: ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d)),
+      bienBanKetCa: ca.bien_ban_ket_ca ? this.chuanHoaBienBan(ca.bien_ban_ket_ca) : null,
+    }));
+  }
+
+  async layBaoCaoDoiSoatCa(chiNhanhId: string, caId: string) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+      include: {
+        nhan_vien: { select: { id: true, ho_ten: true, ma_tk: true } },
+        dong_doi_soats: true,
+        bien_ban_ket_ca: true,
+        hoa_dons: {
+          include: { thanh_toans: { include: { chuyen_khoan_qrs: true } } },
+        },
+      },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    const soHoaDonBoSungSauKetCa = ca.hoa_dons.filter(
+      (hd) => hd.bo_sung_sau_ket_ca,
+    ).length;
+
+    const danhSachQrXacNhanTay: Array<{
+      qrId: string;
+      noiDungCK: string;
+      soTien: number;
+      lyDoXacNhanTay: string | null;
+    }> = [];
+
+    for (const hd of ca.hoa_dons) {
+      for (const tt of hd.thanh_toans) {
+        for (const qr of tt.chuyen_khoan_qrs) {
+          if (!qr.tu_dong) {
+            danhSachQrXacNhanTay.push({
+              qrId: qr.id,
+              noiDungCK: qr.noi_dung_ck,
+              soTien: Number(qr.so_tien),
+              lyDoXacNhanTay: qr.ly_do_xac_nhan_tay,
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      id: ca.id,
+      maCa: ca.ma_ca,
+      mayId: ca.may_id,
+      nhanVien: {
+        id: ca.nhan_vien.id,
+        hoTen: ca.nhan_vien.ho_ten,
+        maTk: ca.nhan_vien.ma_tk,
+      },
+      trangThai: ca.trang_thai,
+      quyDauCa: Number(ca.quy_dau_ca),
+      tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
+      soHoaDon: ca.hoa_dons.length,
+      soHoaDonBoSungSauKetCa,
+      canhBaoBoSungSauKetCa: soHoaDonBoSungSauKetCa > 0,
+      danhSachQrXacNhanTay,
+      dongDoiSoat: ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d)),
+      bienBanKetCa: ca.bien_ban_ket_ca ? this.chuanHoaBienBan(ca.bien_ban_ket_ca) : null,
+    };
+  }
+
+  private async lapBienBanVaDongCa(
+    tx: any,
+    caId: string,
+    maCa: string,
+    nguoiThucHienId: string,
+    ghiChu: string,
+  ) {
+    const cacDong = await tx.dongDoiSoat.findMany({
+      where: { ca_id: caId },
+    });
+    const ca = await tx.caLamViec.findUniqueOrThrow({
+      where: { id: caId },
+    });
+
+    let tongChenhLech = 0n;
+    let tongHeThong = 0n;
+    for (const d of cacDong) {
+      tongChenhLech += d.chenh_lech;
+      tongHeThong += d.so_tien_he_thong;
+    }
+    const tongDoanhThu = tongHeThong - ca.quy_dau_ca;
+
+    await tx.caLamViec.update({
+      where: { id: caId },
+      data: {
+        trang_thai: TrangThaiCa.DA_KET,
+        thoi_gian_ket: new Date(),
+        phien_ban: { increment: 1 },
+      },
+    });
+
+    return tx.bienBanKetCa.upsert({
+      where: { ca_id: caId },
+      update: {
+        tong_doanh_thu: tongDoanhThu,
+        tong_chenh_lech: tongChenhLech,
+        ghi_chu: ghiChu,
+      },
+      create: {
+        ca_id: caId,
+        ma_bb: `BB-${maCa}`,
+        tong_doanh_thu: tongDoanhThu,
+        tong_chenh_lech: tongChenhLech,
+        ghi_chu: ghiChu,
+        tao_boi: nguoiThucHienId,
+      },
+    });
+  }
+
+  private chuanHoaDongDoiSoat(d: {
+    id: string;
+    phuong_thuc: PhuongThucTT;
+    so_tien_he_thong: bigint;
+    so_tien_thuc_te: bigint;
+    chenh_lech: bigint;
+    ly_do_giai_trinh: string | null;
+    da_xac_nhan: boolean;
+    nguoi_xac_nhan_id: string | null;
+  }) {
+    return {
+      id: d.id,
+      phuongThuc: d.phuong_thuc,
+      soTienHeThong: Number(d.so_tien_he_thong),
+      soTienThucTe: Number(d.so_tien_thuc_te),
+      chenhLech: Number(d.chenh_lech),
+      lyDoGiaiTrinh: d.ly_do_giai_trinh,
+      daXacNhan: d.da_xac_nhan,
+      nguoiXacNhanId: d.nguoi_xac_nhan_id,
+    };
+  }
+
+  private chuanHoaBienBan(bb: {
+    id: string;
+    ma_bb: string;
+    thoi_gian_lap: Date;
+    tong_doanh_thu: bigint;
+    tong_chenh_lech: bigint;
+    ghi_chu: string | null;
+  }) {
+    return {
+      id: bb.id,
+      maBb: bb.ma_bb,
+      thoiGianLap: bb.thoi_gian_lap.toISOString(),
+      tongDoanhThu: Number(bb.tong_doanh_thu),
+      tongChenhLech: Number(bb.tong_chenh_lech),
+      ghiChu: bb.ghi_chu,
+    };
+  }
+}

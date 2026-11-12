@@ -71,6 +71,7 @@ enum TrangThaiDonHang {
   THIEU
   HONG
   LOI
+  DA_HUY
 }
 
 enum LoaiBienDongDiem {
@@ -112,6 +113,9 @@ enum LoaiCanhBao {
   GIA_NHAP
   HET_HAN
   TON_AM
+  GIAM_TAY
+  GIAO_DICH_KHONG_KHOP
+  BO_SUNG_SAU_KET_CA
 }
 
 enum LoaiBienDongTon {
@@ -686,6 +690,7 @@ model DonDatHang {
   trang_thai   TrangThaiDonHang @default(NHAP)
   kenh_gui     KenhGuiDon?
   gui_luc      DateTime?        @db.Timestamptz
+  ghi_chu      String?          @db.Text
   tao_luc      DateTime         @default(now()) @db.Timestamptz
   cap_nhat_luc DateTime         @updatedAt @db.Timestamptz
   tao_boi      String?          @db.VarChar(100)
@@ -755,6 +760,8 @@ model ChiTietPhieuNhan {
   sl_thuc_nhan Decimal   @default(0) @db.Decimal(12, 3)
   sl_thieu     Decimal   @default(0) @db.Decimal(12, 3)
   sl_loi       Decimal   @default(0) @db.Decimal(12, 3)
+  loai_loi     String?   @db.VarChar(20) // HONG, LOI
+  la_sai_hang  Boolean   @default(false)
   han_su_dung  DateTime? @db.Date
   gia_nhap     BigInt    @default(0)
   tao_luc      DateTime  @default(now()) @db.Timestamptz
@@ -841,6 +848,8 @@ model LoHang {
   ma_lo              String      @db.VarChar(50)
   so_luong_ton       Decimal     @default(0) @db.Decimal(12, 3) // Đơn vị cơ sở
   han_su_dung        DateTime?   @db.Date
+  muc_canh_bao_1     Int         @default(7) // Số ngày cảnh báo mức 1 (sát hạn) gắn tại lô (D11)
+  muc_canh_bao_2     Int         @default(30) // Số ngày cảnh báo mức 2 (xa hơn) gắn tại lô (D11)
   gia_von            BigInt      @default(0)
   ngay_nhap          DateTime    @default(now()) @db.Timestamptz
   trang_thai         TrangThaiLo @default(CON_HAN)

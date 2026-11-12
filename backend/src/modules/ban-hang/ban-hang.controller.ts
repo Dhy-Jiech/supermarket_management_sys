@@ -1,0 +1,195 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Query,
+  Body,
+  Headers,
+  Req,
+  UseGuards,
+  UseInterceptors,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import { Request } from 'express';
+import { BanHangService } from './ban-hang.service';
+import {
+  TaoHoaDonDto,
+  TaoPhieuDoiTraDto,
+  HuyHoaDonDto,
+  GhiSuKienPosDto,
+} from './dto/ban-hang.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
+import {
+  NguoiDungHienTai,
+  ThongTinNguoiDung,
+} from '../../common/decorators/nguoi-dung-hien-tai.decorator';
+import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
+
+@ApiTags('Bán Hàng, Đổi Trả & POS (Giai đoạn 3)')
+@ApiBearerAuth()
+@Controller()
+@UseGuards(JwtAuthGuard, QuyenGuard)
+@UseInterceptors(NhatKyInterceptor)
+export class BanHangController {
+  constructor(private readonly banHangService: BanHangService) {}
+
+  @Get('pos/danh-muc')
+  @ApiOperation({
+    summary: 'FR-DM-08: Bản chụp tăng dần danh mục, đơn vị, khuyến mãi, cấu hình cho máy POS',
+  })
+  layDanhMucPos(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('capNhatSau') capNhatSau?: string,
+  ) {
+    return this.banHangService.layDanhMucPos(nguoiDung.chiNhanhId, capNhatSau);
+  }
+
+  @Post('hoa-don')
+  @ApiOperation({
+    summary: 'FR-BH-02: Chốt hóa đơn bán hàng (trừ kho FEFO, kiểm giá vốn, giảm giá tay CQ-02, tích/đổi điểm)',
+  })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  taoHoaDon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Req() req: Request & { nguoiDuyetId?: string },
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() dto: TaoHoaDonDto,
+  ) {
+    return this.banHangService.taoHoaDon(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.vaiTroMa,
+      req.nguoiDuyetId,
+      idempotencyKey,
+      dto,
+    );
+  }
+
+  @Post('hoa-don/:id/in-lai')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'FR-BH-06: In lại hóa đơn (tăng so_lan_in, trả chữ Bản in lại, không tạo doanh thu mới)',
+  })
+  inLaiHoaDon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.banHangService.inLaiHoaDon(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      id,
+    );
+  }
+
+  @Post('nhat-ky/su-kien-pos')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'FR-BH-05: Ghi nhật ký các sự kiện tại máy POS (XOA_MON, HUY_DON_LUU_TAM, IN_LAI)',
+  })
+  ghiSuKienPos(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: GhiSuKienPosDto,
+  ) {
+    return this.banHangService.ghiSuKienPos(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      dto,
+    );
+  }
+
+  @Get('hoa-don')
+  @ApiOperation({
+    summary: 'FR-BH-07: Danh sách hóa đơn (Quản lý: tất cả; Nhân viên: hóa đơn do mình bán trong ca đang mở)',
+  })
+  layDanhSachHoaDon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('caId') caId?: string,
+    @Query('khachHangId') khachHangId?: string,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+  ) {
+    return this.banHangService.layDanhSachHoaDon(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.vaiTroMa,
+      { caId, khachHangId, tuNgay, denNgay },
+    );
+  }
+
+  @Get('hoa-don/tra-cuu')
+  @ApiOperation({
+    summary: 'FR-DT-01: Tra cứu hóa đơn gốc để đổi trả theo mã hóa đơn hoặc số điện thoại khách',
+  })
+  traCuuHoaDonGoc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('ma') ma?: string,
+    @Query('soDienThoai') soDienThoai?: string,
+  ) {
+    return this.banHangService.traCuuHoaDonGoc(
+      nguoiDung.chiNhanhId,
+      ma,
+      soDienThoai,
+    );
+  }
+
+  @Get('hoa-don/:id')
+  @ApiOperation({ summary: 'FR-BH-07: Xem chi tiết hóa đơn' })
+  layChiTietHoaDon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.banHangService.layChiTietHoaDon(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.vaiTroMa,
+      id,
+    );
+  }
+
+  @Post('phieu-doi-tra')
+  @Quyen('hoa_don.huy_doi_tra_duyet')
+  @ApiOperation({
+    summary: 'FR-DT-02 (D17, D18): Lập phiếu đổi trả hàng hóa (yêu cầu Quản lý hoặc X-Token-Duyet)',
+  })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  taoPhieuDoiTra(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Req() req: Request & { nguoiDuyetId?: string },
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() dto: TaoPhieuDoiTraDto,
+  ) {
+    return this.banHangService.taoPhieuDoiTra(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      req.nguoiDuyetId,
+      idempotencyKey,
+      dto,
+    );
+  }
+
+  @Post('hoa-don/:id/huy')
+  @HttpCode(HttpStatus.OK)
+  @Quyen('hoa_don.huy_doi_tra_duyet')
+  @ApiOperation({
+    summary: 'FR-DT-03: Hủy hóa đơn đã thanh toán (đảo tồn kho, hoàn/thu hồi điểm, bắt buộc lý do)',
+  })
+  huyHoaDon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Req() req: Request & { nguoiDuyetId?: string },
+    @Param('id') id: string,
+    @Body() dto: HuyHoaDonDto,
+  ) {
+    const nguoiThucHien = req.nguoiDuyetId || nguoiDung.id;
+    return this.banHangService.huyHoaDon(
+      nguoiDung.chiNhanhId,
+      nguoiThucHien,
+      id,
+      dto,
+    );
+  }
+}

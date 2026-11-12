@@ -14,6 +14,37 @@ export class QuyenGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest();
+    const tokenDuyet = request.headers['x-token-duyet'];
+    let duyetPayload: {
+      loaiToken: string;
+      danhSachQuyen?: string[];
+      taiKhoanId: string;
+    } | null = null;
+
+    if (tokenDuyet) {
+      const secret =
+        process.env.JWT_SECRET ||
+        'sieuthi_mini_jwt_super_secret_key_at_least_32_characters';
+      try {
+        const decoded = jwt.verify(tokenDuyet as string, secret) as {
+          loaiToken: string;
+          danhSachQuyen?: string[];
+          taiKhoanId: string;
+        };
+        if (decoded.loaiToken === 'X_TOKEN_DUYET') {
+          duyetPayload = decoded;
+          request.nguoiDuyetId = decoded.taiKhoanId;
+        }
+      } catch {
+        throw new ForbiddenException({
+          maLoi: 'KHONG_DU_QUYEN',
+          thongDiep:
+            'Token phê duyệt (X-Token-Duyet) không hợp lệ hoặc đã hết hạn (2 phút)',
+        });
+      }
+    }
+
     const quyenYeuCau = this.reflector.getAllAndOverride<string[]>(QUYEN_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -23,7 +54,6 @@ export class QuyenGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
     const nguoiDung: ThongTinNguoiDung = request.nguoiDung;
 
     if (!nguoiDung) {
@@ -40,30 +70,12 @@ export class QuyenGuard implements CanActivate {
     }
 
     // 2. Kiểm tra X-Token-Duyet (PIN Quản lý phê duyệt thao tác nhạy cảm - FR-TK-03)
-    const tokenDuyet = request.headers['x-token-duyet'];
-    if (tokenDuyet) {
-      const secret = process.env.JWT_SECRET || 'sieuthi_mini_jwt_super_secret_key_at_least_32_characters';
-      try {
-        const duyetPayload = jwt.verify(tokenDuyet as string, secret) as {
-          loaiToken: string;
-          danhSachQuyen?: string[];
-          taiKhoanId: string;
-        };
-
-        if (duyetPayload.loaiToken === 'X_TOKEN_DUYET') {
-          const coQuyenDuyet = quyenYeuCau.every(
-            (q) => duyetPayload.danhSachQuyen?.includes(q) || false,
-          );
-          if (coQuyenDuyet) {
-            request.nguoiDuyetId = duyetPayload.taiKhoanId;
-            return true;
-          }
-        }
-      } catch (e) {
-        throw new ForbiddenException({
-          maLoi: 'KHONG_DU_QUYEN',
-          thongDiep: 'Token phê duyệt (X-Token-Duyet) không hợp lệ hoặc đã hết hạn (2 phút)',
-        });
+    if (duyetPayload) {
+      const coQuyenDuyet = quyenYeuCau.every(
+        (q) => duyetPayload.danhSachQuyen?.includes(q) || false,
+      );
+      if (coQuyenDuyet) {
+        return true;
       }
     }
 
@@ -73,3 +85,4 @@ export class QuyenGuard implements CanActivate {
     });
   }
 }
+

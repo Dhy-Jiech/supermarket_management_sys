@@ -22,10 +22,15 @@
 | Hạng mục | Sơ đồ (`docs/so-do.drawio`) | Đặc tả SRS (`docs/SRS.md`) | Quyết định áp dụng | Lý do kỹ thuật |
 | :--- | :--- | :--- | :--- | :--- |
 | **Hệ quản trị CSDL** | Sơ đồ triển khai ghi: "PostgreSQL hoặc SQLite (đề xuất)" | Mục 2.5, 3.1: Chốt PostgreSQL 16. | **Theo SRS (PostgreSQL 16)** | Cần cơ chế khóa dòng `SELECT ... FOR UPDATE`, extension `unaccent`, `pg_trgm`, giao dịch ACID và xử lý đồng thời cho nhiều quầy. |
+=> chốt theo SRS ✅ và bổ sung Cần cơ chế khóa dòng `SELECT ... FOR UPDATE`, extension `unaccent`, `pg_trgm`, giao dịch ACID và xử lý đồng thời cho nhiều quầy. |
 | **Hàng đợi & Tác vụ nền (Redis vs pg-boss)** | Sơ đồ thành phần và mục 10.6 SRS có nhắc Redis trong docker-compose | Mục 2.5 (D03), mục 3.1, 4.3 và quy tắc AGENTS.md: Bỏ hoàn toàn Redis/BullMQ. Dùng `pg-boss` trên PostgreSQL. | **Theo SRS (pg-boss trên Postgres, CẤM Redis)** | Đơn giản hóa vận hành máy chủ tại quầy (Windows 10/11 không có Redis chính thức, tránh cài WSL/Docker phức tạp cho khách hàng). |
+=> chốt theo SRS ✅
 | **Cơ chế xác nhận QR SePay** | Sơ đồ triển khai ghi: "chỉ bật webhook khi test qua tunnel; khi chạy thật nên hỏi API theo chu kỳ" | Mục 2.5 (D04), mục 8.2: Chạy thật dùng Webhook SePay qua Cloudflare Tunnel; Polling API chỉ dùng để test hoặc dự phòng. | **Theo SRS (Webhook qua Tunnel)** | Webhook xử lý realtime tức thì (< 3s), không gây nghẽn kết nối và không phụ thuộc vào chu kỳ quét lặp. |
+=> chốt theo SRS ✅
 | **Số lượng máy quầy (POS)** | Sơ đồ triển khai chỉ vẽ 1 máy quầy kiêm máy chủ | Mục 2.5 (D01), NFR-02: Thiết kế hỗ trợ 1 đến 3 quầy song song (máy phụ kết nối LAN + offline Dexie). | **Theo SRS (1 đến 3 quầy)** | Đáp ứng đúng yêu cầu hiệu năng URD UR-NF-02 trong giờ cao điểm. |
+=> chốt theo SRS ✅
 | **AI Service** | Sơ đồ thành phần & triển khai vẽ service Python/FastAPI với 5 model ML, YOLO, Anomaly Detection | Mục 1.2, 8.5: Mô hình học máy ngoài phạm vi; backend chỉ cung cấp Port + Adapter giả lập (mock), không deploy AI service. | **Theo SRS (Port + Mock Adapter)** | URD không yêu cầu huấn luyện/triển khai ML model. Tránh phình to phạm vi dự án; giữ kiến trúc tinh gọn. |
+=> chốt theo SRS ✅
 
 ---
 
@@ -34,5 +39,7 @@
 | Hạng mục | Sơ đồ (`docs/so-do.drawio`) | Đặc tả SRS (`docs/SRS.md`) | Quyết định áp dụng | Lý do kỹ thuật |
 | :--- | :--- | :--- | :--- | :--- |
 | **Kiểm tra quyền hạn** | Sơ đồ tuần tự thể hiện vai trò cố định `QUAN_LY`, `NHAN_VIEN` | Mục 2.2, FR-TK-11: Phân quyền theo mã quyền trong CSDL (`vai_tro_quyen`), decorator `@Quyen('ma.quyen')`. Không hardcode role. | **Theo SRS (`@Quyen(...)`)** | Cho phép gộp vai trò chủ và quản lý (UR-NF-10) và tùy biến quyền linh hoạt mà không cần sửa code. |
+=> chốt theo SRS ✅
 | **Ngôn ngữ danh pháp mã nguồn** | Một số tên trong sơ đồ viết tiếng Anh hoặc pha trộn (VD: `login()`, `payment`, `bill`) | Mục 1.4, D09: Giữ nguyên tiếng Việt không dấu theo sơ đồ lớp (`HangHoa`, `HoaDon`, `LoHang`...), không trộn lẫn tiếng Anh. | **Theo SRS (Tiếng Việt không dấu chuẩn)** | Đồng bộ nhất quán toàn bộ codebase, DTO, Entity và khớp với ngôn ngữ nghiệp vụ của tài liệu. |
+=> chốt theo SRS ✅
 

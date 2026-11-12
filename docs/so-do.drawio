@@ -7568,7 +7568,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="QYB0O6SadsfVAACU6ov6" name="Sơ đồ Thành phần">
-    <mxGraphModel dx="6616" dy="3632" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1048" dy="912" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -7602,7 +7602,7 @@
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-10" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;fontSize=13;" value="«backend» server (modular monolith)" vertex="1">
           <mxGeometry height="1110" width="1250" x="533" y="-109" as="geometry" />
         </mxCell>
-        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-11" parent="c-0uV7y8NP_YC4KFR7Z7-10" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;api&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;controller · dto · xác thực / phân quyền (JWT, vai trò NHAN_VIEN / QUAN_LY) · kênh thông báo nội bộ · endpoint webhook SePay (bật khi test qua tunnel)&lt;/font&gt;" vertex="1">
+        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-11" parent="c-0uV7y8NP_YC4KFR7Z7-10" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;api&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;controller · dto · xác thực / phân quyền (JWT, vai trò NHAN_VIEN / QUAN_LY) · kênh thông báo nội bộ · endpoint webhook SePay (bật khi dùng thật qua tunnel)&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="1190" x="30" y="60" as="geometry" />
         </mxCell>
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-12" parent="c-0uV7y8NP_YC4KFR7Z7-10" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;repository&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;truy cập dữ liệu · giao dịch (transaction)&lt;/font&gt;" vertex="1">
@@ -7790,9 +7790,6 @@
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-71" parent="c-0uV7y8NP_YC4KFR7Z7-63" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;fontSize=13;" value="&lt;b&gt;nhanDienHangLoi&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;hỗ trợ quản lý phát hiện hàng lỗi&lt;/font&gt;" vertex="1">
           <mxGeometry height="290" width="270" x="490" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-72" parent="c-0uV7y8NP_YC4KFR7Z7-71" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="YOLO — phát hiện vùng hàng lỗi trên ảnh" vertex="1">
-          <mxGeometry height="65" width="230" x="20" y="50" as="geometry" />
-        </mxCell>
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-73" parent="c-0uV7y8NP_YC4KFR7Z7-71" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="Anomaly Detection — bắt lỗi lạ, ít mẫu" vertex="1">
           <mxGeometry height="65" width="230" x="20" y="130" as="geometry" />
         </mxCell>
@@ -7808,7 +7805,7 @@
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-77" parent="c-0uV7y8NP_YC4KFR7Z7-75" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;Data Tools (chỉ đọc)&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;lấy số liệu qua API báo cáo của backend, giới hạn theo quyền quản lý&lt;/font&gt;" vertex="1">
           <mxGeometry height="105" width="260" x="20" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-78" parent="c-0uV7y8NP_YC4KFR7Z7-63" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;Model Store&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;trọng số và phiên bản mô hình (ML, YOLO, Anomaly Detection)&lt;/font&gt;" vertex="1">
+        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-78" parent="c-0uV7y8NP_YC4KFR7Z7-63" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;" value="&lt;b&gt;Model Store&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;trọng số và phiên bản mô hình (ML, Anomaly Detection)&lt;/font&gt;" vertex="1">
           <mxGeometry height="55" width="1060" x="20" y="365" as="geometry" />
         </mxCell>
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-79" edge="1" parent="1" source="c-0uV7y8NP_YC4KFR7Z7-28" style="html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#000000;fontColor=#000000;fontSize=10;labelBackgroundColor=#FFFFFF;jumpStyle=arc;endArrow=open;endFill=0;startArrow=open;startFill=0;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;entryX=0.2111;entryY=0.0000;entryDx=0;entryDy=0;" target="c-0uV7y8NP_YC4KFR7Z7-64" value="REST: gửi dữ liệu · nhận kết quả">
@@ -7861,7 +7858,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-89" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» Tunnel + tên miền&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;ngrok / Cloudflare Tunnel (đề xuất) · chỉ bật khi test webhook&lt;/font&gt;" vertex="1">
+        <mxCell id="c-0uV7y8NP_YC4KFR7Z7-89" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=module;jettyWidth=14;jettyHeight=8;align=center;spacingLeft=14;fontSize=10;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» Tunnel + tên miền&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;ngrok&amp;nbsp; Cloudflare Tunnel (đề xuất) · chỉ bật khi dùng thực tế webhook&lt;/font&gt;" vertex="1">
           <mxGeometry height="120" width="220" x="1843" y="-64" as="geometry" />
         </mxCell>
         <mxCell id="c-0uV7y8NP_YC4KFR7Z7-90" edge="1" parent="1" source="c-0uV7y8NP_YC4KFR7Z7-84" style="html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#000000;fontColor=#000000;fontSize=10;labelBackgroundColor=#FFFFFF;jumpStyle=arc;endArrow=open;endFill=0;startArrow=none;startFill=0;exitX=0.0000;exitY=0.3250;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="c-0uV7y8NP_YC4KFR7Z7-89" value="Webhook">
@@ -7892,7 +7889,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="lkW0FoJVLHeYwtSvhd_O" name="Sơ đồ Triển khai">
-    <mxGraphModel dx="3543" dy="1535" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1127" dy="355" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -7941,13 +7938,13 @@
         <mxCell id="tepOfa51YUZv2qrs-4d3-15" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;event&lt;/b&gt;&lt;br&gt;hàng đợi + bộ lập lịch: quét cận date, tồn thấp, hỏi giao dịch SePay định kỳ" vertex="1">
           <mxGeometry height="90" width="340" x="671" y="342" as="geometry" />
         </mxCell>
-        <mxCell id="tepOfa51YUZv2qrs-4d3-16" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;endpoint webhook SePay&lt;/b&gt;&lt;br&gt;chỉ bật khi test qua tunnel; khi chạy thật nên hỏi API giao dịch theo chu kỳ" vertex="1">
+        <mxCell id="tepOfa51YUZv2qrs-4d3-16" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;endpoint webhook SePay&lt;/b&gt;&lt;br&gt;chỉ bật khi dùng thực tế qua tunnel; khi chạy test nên hỏi API giao dịch theo chu kỳ" vertex="1">
           <mxGeometry height="100" width="340" x="671" y="447" as="geometry" />
         </mxCell>
         <mxCell id="tepOfa51YUZv2qrs-4d3-17" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=10;fontStyle=1;" value="«execution environment» Lưu trữ dữ liệu" vertex="1">
           <mxGeometry height="170" width="790" x="241" y="617" as="geometry" />
         </mxCell>
-        <mxCell id="tepOfa51YUZv2qrs-4d3-18" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;CSDL vận hành&lt;/b&gt;&lt;br&gt;PostgreSQL hoặc SQLite (đề xuất)" vertex="1">
+        <mxCell id="tepOfa51YUZv2qrs-4d3-18" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;CSDL vận hành&lt;/b&gt;&lt;br&gt;PostgreSQL&amp;nbsp;" vertex="1">
           <mxGeometry height="100" width="240" x="261" y="667" as="geometry" />
         </mxCell>
         <mxCell id="tepOfa51YUZv2qrs-4d3-19" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;shape=note;size=12;align=left;spacingLeft=6;fontSize=10;verticalAlign=middle;" value="&lt;b&gt;thư mục ảnh hàng lỗi&lt;/b&gt;&lt;br&gt;hệ thống tệp: backend ghi, AI đọc" vertex="1">
@@ -8018,7 +8015,7 @@
         <mxCell id="tepOfa51YUZv2qrs-4d3-39" parent="1" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=12;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» Google Gemini API&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;model đặt qua cấu hình, không dùng Gemini 1.5 đã ngừng&lt;/font&gt;" vertex="1">
           <mxGeometry height="130" width="340" x="1211" y="137" as="geometry" />
         </mxCell>
-        <mxCell id="tepOfa51YUZv2qrs-4d3-40" parent="1" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=12;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» Tunnel + tên miền&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;ngrok / Cloudflare Tunnel (đề xuất) · chỉ bật khi test webhook&lt;/font&gt;" vertex="1">
+        <mxCell id="tepOfa51YUZv2qrs-4d3-40" parent="1" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=12;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» Tunnel + tên miền&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;ngrok / Cloudflare Tunnel (đề xuất) · chỉ bật khi dùng thực tế webhook&lt;/font&gt;" vertex="1">
           <mxGeometry height="130" width="340" x="1211" y="327" as="geometry" />
         </mxCell>
         <mxCell id="tepOfa51YUZv2qrs-4d3-41" parent="1" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=14;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=12;dashed=1;fillColor=#F2F2F2;" value="&lt;b&gt;«external» SePay&lt;/b&gt;&lt;br&gt;&lt;font style=&#39;font-size:10px&#39;&gt;tạo QR (qr.sepay.vn) · Webhook báo biến động số dư · API giao dịch&lt;/font&gt;" vertex="1">
@@ -8063,7 +8060,7 @@
         <mxCell id="tepOfa51YUZv2qrs-4d3-49" edge="1" parent="1" source="tepOfa51YUZv2qrs-4d3-42" style="html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#000000;fontColor=#000000;fontSize=10;labelBackgroundColor=#FFFFFF;jumpStyle=arc;endArrow=open;endFill=0;startArrow=none;startFill=0;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="tepOfa51YUZv2qrs-4d3-41" value="biến động số dư">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tepOfa51YUZv2qrs-4d3-50" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;align=left;verticalAlign=top;spacing=8;fontSize=11;" value="&lt;b&gt;Ghi chú triển khai (đề xuất)&lt;/b&gt;&lt;br&gt;• Toàn bộ chạy trên một máy tại quầy: ứng dụng desktop gọi backend chạy nền qua localhost, nên không thuê và không bàn giao server.&lt;br&gt;• Mất Internet: bán tiền mặt, kho, kiểm kê vẫn chạy; QR phải xác nhận tay; chatbot Gemini và thông báo tạm ngưng.&lt;br&gt;• SePay: khi test, bật tunnel và tên miền để SePay gọi webhook vào máy; xác thực bằng header Authorization: Apikey và chống trùng theo mã giao dịch. Khi chạy thật, backend hỏi API giao dịch của SePay theo chu kỳ nên không cần mở cổng ra Internet.&lt;br&gt;• Dữ liệu chỉ nằm trên một máy nên cần sao lưu định kỳ; máy hỏng mà không có bản sao là mất dữ liệu.&lt;br&gt;• Tên model Gemini lấy từ cấu hình, không viết cứng trong mã." vertex="1">
+        <mxCell id="tepOfa51YUZv2qrs-4d3-50" parent="1" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;align=left;verticalAlign=top;spacing=8;fontSize=11;" value="&lt;b&gt;Ghi chú triển khai (đề xuất)&lt;/b&gt;&lt;br&gt;• Toàn bộ chạy trên một máy tại quầy: ứng dụng desktop gọi backend chạy nền qua localhost, nên không thuê và không bàn giao server.&lt;br&gt;• Mất Internet: bán tiền mặt, kho, kiểm kê vẫn chạy; QR phải xác nhận tay; chatbot Gemini và thông báo tạm ngưng.&lt;br&gt;• SePay: khi dùng thực tế, bật tunnel và tên miền để SePay gọi webhook vào máy; xác thực bằng header Authorization: Apikey và chống trùng theo mã giao dịch. Khi test, backend hỏi API giao dịch của SePay theo chu kỳ nên không cần mở cổng ra Internet.&lt;br&gt;• Dữ liệu chỉ nằm trên một máy nên cần sao lưu định kỳ; máy hỏng mà không có bản sao là mất dữ liệu.&lt;br&gt;• Tên model Gemini lấy từ cấu hình, không viết cứng trong mã." vertex="1">
           <mxGeometry height="150" width="1220" x="-169" y="1037" as="geometry" />
         </mxCell>
       </root>

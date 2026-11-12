@@ -1,0 +1,357 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  Headers,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiHeader,
+} from '@nestjs/swagger';
+import { KhoService } from './kho.service';
+import {
+  CapNhatMucCanhBaoLoDto,
+  XuLyCanDateDto,
+  TaoPhieuHuyHangDto,
+  DinhAnhHangLoiDto,
+  GhiNhanDongSoatHanDto,
+} from './dto/kho.dto';
+import { TrangThaiLo, LoaiCanhBao, TrangThaiPhieu } from '@prisma/client';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
+import { GhiNhatKy } from '../../common/decorators/nhat-ky.decorator';
+import {
+  NguoiDungHienTai,
+  ThongTinNguoiDung,
+} from '../../common/decorators/nguoi-dung-hien-tai.decorator';
+import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
+
+@ApiTags('Kho & Lô Hàng (Giai đoạn 2)')
+@ApiBearerAuth()
+@Controller()
+@UseGuards(JwtAuthGuard, QuyenGuard)
+@UseInterceptors(NhatKyInterceptor)
+export class KhoController {
+  constructor(private readonly khoService: KhoService) {}
+
+  // 1. Tồn kho & Quản lý lô hàng (FR-KHO-01, D11)
+  @Get('ton-kho')
+  @ApiOperation({
+    summary: 'FR-KHO-01: Tra cứu tồn kho theo mặt hàng, quy đổi ra đơn vị bán và lô',
+  })
+  layTonKho(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('hangHoaId') hangHoaId?: string,
+  ) {
+    return this.khoService.layTonKho(nguoiDung.chiNhanhId, hangHoaId);
+  }
+
+  @Get('lo-hang')
+  @ApiOperation({
+    summary: 'FR-KHO-01: Danh sách lô hàng kèm hạn sử dụng và mức cảnh báo 1/2 gắn tại lô',
+  })
+  layDanhSachLoHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('hangHoaId') hangHoaId?: string,
+    @Query('trangThai') trangThai?: TrangThaiLo,
+  ) {
+    return this.khoService.layDanhSachLoHang(
+      nguoiDung.chiNhanhId,
+      hangHoaId,
+      trangThai,
+    );
+  }
+
+  @Patch('lo-hang/:id/muc-canh-bao')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('CAP_NHAT_MUC_CANH_BAO_LO', 'LO_HANG')
+  @ApiOperation({
+    summary: 'D11: Cập nhật mức cảnh báo cận date 1 và 2 trực tiếp trên lô hàng',
+  })
+  capNhatMucCanhBaoLo(
+    @Param('id') id: string,
+    @Body() dto: CapNhatMucCanhBaoLoDto,
+  ) {
+    return this.khoService.capNhatMucCanhBaoLo(id, dto);
+  }
+
+  // 2. Sổ cái biến động tồn (FR-KHO-03 / Mục 5.3)
+  @Get('bien-dong-ton')
+  @Quyen('kho.duyet')
+  @ApiOperation({
+    summary: 'Tra cứu sổ cái biến động tồn kho (Append-only)',
+  })
+  laySoBienDongTon(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('hangHoaId') hangHoaId?: string,
+    @Query('loHangId') loHangId?: string,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+  ) {
+    return this.khoService.laySoBienDongTon(
+      nguoiDung.chiNhanhId,
+      hangHoaId,
+      loHangId,
+      tuNgay,
+      denNgay,
+    );
+  }
+
+  // 3. Cảnh báo (FR-KHO-04)
+  @Get('canh-bao')
+  @ApiOperation({
+    summary: 'FR-KHO-04: Danh sách cảnh báo cận date, hết hạn, tồn thấp, giá nhập',
+  })
+  layDanhSachCanhBao(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('loai') loai?: LoaiCanhBao,
+    @Query('daXem') daXem?: string,
+    @Query('chuaXem') chuaXem?: string,
+  ) {
+    let filterDaXem: boolean | undefined;
+    if (daXem !== undefined) filterDaXem = daXem === 'true';
+    else if (chuaXem === 'true') filterDaXem = false;
+
+    return this.khoService.layDanhSachCanhBao(
+      nguoiDung.chiNhanhId,
+      loai,
+      filterDaXem,
+    );
+  }
+
+  @Post('canh-bao/:id/da-xem')
+  @ApiOperation({ summary: 'FR-KHO-04: Đánh dấu đã xem cảnh báo (POST)' })
+  danhDauDaXemCanhBaoPost(@Param('id') id: string) {
+    return this.khoService.danhDauDaXemCanhBao(id);
+  }
+
+  @Patch('canh-bao/:id/da-xem')
+  @ApiOperation({ summary: 'FR-KHO-04: Đánh dấu đã xem cảnh báo (PATCH)' })
+  danhDauDaXemCanhBaoPatch(@Param('id') id: string) {
+    return this.khoService.danhDauDaXemCanhBao(id);
+  }
+
+  // 4. Xử lý hàng cận date & theo dõi thu hồi vốn (FR-KHO-05, FR-KHO-06, D14)
+  @Get('can-date/:loHangId/phuong-an')
+  @Quyen('can_date.xu_ly')
+  @ApiOperation({
+    summary: 'FR-KHO-05: Lấy đề xuất phương án xử lý lô hàng cận date (HA_GIA / COMBO)',
+  })
+  layPhuongAnCanDate(@Param('loHangId') loHangId: string) {
+    return this.khoService.layPhuongAnCanDate(loHangId);
+  }
+
+  @Post('can-date/:loHangId/ap-dung')
+  @Quyen('can_date.xu_ly')
+  @GhiNhatKy('XU_LY_CAN_DATE', 'LO_HANG')
+  @ApiOperation({
+    summary: 'FR-KHO-05 & D14: Áp dụng phương án xả hàng cận date (hạ giá hoặc combo)',
+  })
+  apDungCanDate(
+    @Param('loHangId') loHangId: string,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: XuLyCanDateDto,
+  ) {
+    return this.khoService.xuLyCanDate(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+      loHangId,
+    );
+  }
+
+  @Post('kho/xu-ly-can-date')
+  @Quyen('can_date.xu_ly')
+  @GhiNhatKy('XU_LY_CAN_DATE', 'LO_HANG')
+  @ApiOperation({
+    summary: 'FR-KHO-05 & D14: Áp dụng phương án xả hàng cận date (route alias)',
+  })
+  xuLyCanDate(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: XuLyCanDateDto,
+  ) {
+    return this.khoService.xuLyCanDate(
+      nguoiDung.chiNhanhId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Get('can-date/:loHangId/thu-hoi-von')
+  @Quyen('can_date.xu_ly')
+  @ApiOperation({
+    summary:
+      'FR-KHO-06: Theo dõi thu hồi vốn của lô cận date, tự động kết thúc khuyến mãi khi hòa vốn/hết hàng',
+  })
+  theoDoiThuHoiVonCanDate(@Param('loHangId') loHangId: string) {
+    return this.khoService.theoDoiThuHoiVonCanDate(loHangId);
+  }
+
+  // 5. Tác vụ quét hạn sử dụng (FR-KHO-03, Mục 4.3)
+  @Post('kho/job-quet-han')
+  @Quyen('kho.duyet')
+  @GhiNhatKy('JOB_QUET_HAN', 'KHO')
+  @ApiOperation({
+    summary:
+      'FR-KHO-03 & D11: Chạy job quét hạn sử dụng theo mức cảnh báo của từng lô hàng',
+  })
+  jobQuetHanSuDung(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.khoService.jobQuetHanSuDung(nguoiDung.chiNhanhId);
+  }
+
+  // 6. Phiếu hủy hàng & hao hụt (FR-KHO-07, FR-KK-06)
+  @Post('phieu-huy-hang')
+  @GhiNhatKy('TAO_PHIEU_HUY_HANG', 'PHIEU_HUY_HANG')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Khóa chống tạo trùng chứng từ hủy hàng (Mục 8.1 SRS)',
+  })
+  @ApiOperation({
+    summary: 'FR-KHO-07: Lập phiếu hủy hàng lỗi / hết hạn (trạng thái CHO_DUYET)',
+  })
+  taoPhieuHuyHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: TaoPhieuHuyHangDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.khoService.taoPhieuHuyHang(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.hoTen,
+      dto,
+      idempotencyKey,
+    );
+  }
+
+  @Get('phieu-huy-hang')
+  @ApiOperation({ summary: 'FR-KHO-07: Danh sách phiếu hủy hàng' })
+  layDanhSachPhieuHuyHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('trangThai') trangThai?: TrangThaiPhieu,
+  ) {
+    return this.khoService.layDanhSachPhieuHuyHang(
+      nguoiDung.chiNhanhId,
+      trangThai,
+    );
+  }
+
+  @Get('phieu-huy-hang/:id')
+  @ApiOperation({ summary: 'FR-KHO-07: Xem chi tiết phiếu hủy hàng' })
+  layChiTietPhieuHuyHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khoService.layChiTietPhieuHuyHang(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('phieu-huy-hang/:id/xac-nhan')
+  @Quyen('kho.duyet')
+  @GhiNhatKy('XAC_NHAN_HUY_HANG', 'PHIEU_HUY_HANG')
+  @ApiOperation({
+    summary:
+      'FR-KHO-07: Quản lý xác nhận phiếu hủy hàng (trừ lô, ghi bien_dong_ton HUY, tính chi_phi_hao_hut)',
+  })
+  xacNhanPhieuHuyHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    const nguoiXacNhanId = req.nguoiDuyetId || nguoiDung.id;
+    return this.khoService.xacNhanPhieuHuyHang(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiXacNhanId,
+      nguoiDung.hoTen,
+    );
+  }
+
+  @Post('phieu-huy-hang/:id/huy-phieu')
+  @GhiNhatKy('HUY_PHIEU_HUY_HANG', 'PHIEU_HUY_HANG')
+  @ApiOperation({
+    summary: 'FR-KHO-07: Hủy phiếu hủy hàng (DA_HUY) chỉ khi chưa xác nhận',
+  })
+  huyPhieuHuyHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khoService.huyPhieuHuyHang(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.id,
+    );
+  }
+
+  @Post('phieu-huy-hang/:id/anh')
+  @GhiNhatKy('DINH_ANH_HANG_LOI', 'PHIEU_HUY_HANG')
+  @ApiOperation({
+    summary: 'FR-KHO-07: Đính kèm ảnh hàng lỗi cho phiếu hủy hàng',
+  })
+  dinhAnhHangLoi(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: DinhAnhHangLoiDto,
+  ) {
+    return this.khoService.dinhAnhHangLoi(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  // 7. Danh sách soát hạn trên kệ (QT-13, FR-KHO-08)
+  @Get('soat-han/hom-nay')
+  @Quyen('kiem_ke.thuc_hien')
+  @ApiOperation({
+    summary: 'FR-KHO-08 (QT-13): Lấy danh sách soát hạn trên kệ của ngày hôm nay',
+  })
+  layDanhSachSoatHanHomNay(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.khoService.layDanhSachSoatHanHomNay(nguoiDung.chiNhanhId);
+  }
+
+  @Post('soat-han/dong/:id/ghi-nhan')
+  @Quyen('kiem_ke.thuc_hien')
+  @GhiNhatKy('GHI_NHAN_SOAT_HAN', 'DONG_SOAT_HAN')
+  @ApiOperation({
+    summary:
+      'FR-KHO-08 (QT-13): Ghi nhận kết quả soát hạn 1 dòng (tự sinh phiếu hủy / phiếu điều chỉnh nếu có gỡ kệ hoặc chênh lệch)',
+  })
+  ghiNhanDongSoatHan(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: GhiNhanDongSoatHanDto,
+  ) {
+    return this.khoService.ghiNhanDongSoatHan(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.id,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Post('soat-han/:id/hoan-tat')
+  @Quyen('kiem_ke.thuc_hien')
+  @GhiNhatKy('HOAN_TAT_SOAT_HAN', 'DANH_SACH_SOAT_HAN')
+  @ApiOperation({
+    summary:
+      'FR-KHO-08 (QT-13): Hoàn tất danh sách soát hạn trong ngày (còn dòng chưa soát sẽ giữ DANG_SOAT chuyển sang ngày sau)',
+  })
+  hoanTatDanhSachSoatHan(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khoService.hoanTatDanhSachSoatHan(nguoiDung.chiNhanhId, id);
+  }
+}

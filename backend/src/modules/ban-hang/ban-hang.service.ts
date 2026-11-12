@@ -1,0 +1,1806 @@
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { KhoService } from '../kho/kho.service';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import {
+  TaoHoaDonDto,
+  TaoPhieuDoiTraDto,
+  HuyHoaDonDto,
+  GhiSuKienPosDto,
+} from './dto/ban-hang.dto';
+import {
+  tinhTienHoaDon,
+  DongHangInput,
+  KhuyenMaiApDung,
+  GiamGiaTayInput,
+  lamTronNuaLen,
+} from '@sieuthi/shared';
+import {
+  TrangThaiCa,
+  TrangThaiHoaDon,
+  PhuongThucTT,
+  TrangThaiQR,
+  LoaiKhuyenMai,
+  LoaiBienDongDiem,
+  LoaiBienDongTon,
+  LoaiCanhBao,
+  TrangThaiLo,
+  TrangThaiPhieu,
+  LyDoChiTietHuyHang,
+} from '@prisma/client';
+
+@Injectable()
+export class BanHangService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly khoService: KhoService,
+    private readonly realtimeGateway: RealtimeGateway,
+  ) {}
+
+  /**
+   * FR-DM-08: Bản chụp tăng dần danh mục, đơn vị, khuyến mãi hiệu lực và cấu hình cho máy POS (Dexie cache)
+   */
+  async layDanhMucPos(chiNhanhId: string, capNhatSau?: string) {
+    const capNhatDen = new Date();
+    const mocThoiGian = capNhatSau ? new Date(capNhatSau) : null;
+
+    const dieuKienCapNhat =
+      mocThoiGian && !Number.isNaN(mocThoiGian.getTime())
+        ? { cap_nhat_luc: { gt: mocThoiGian } }
+        : {};
+
+    const [hangHoas, donVis, khuyenMais, cauHinhs, mucVouchers] =
+      await Promise.all([
+        this.prisma.hangHoa.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            ...dieuKienCapNhat,
+          },
+          include: {
+            combo_root: { include: { chi_tiet_combos: true } },
+          },
+          orderBy: { ma_hang: 'asc' },
+        }),
+        this.prisma.donViQuyDoi.findMany({
+          where: {
+            hang_hoa: { chi_nhanh_id: chiNhanhId },
+            ...dieuKienCapNhat,
+          },
+          orderBy: { ma_vach: 'asc' },
+        }),
+        this.prisma.khuyenMai.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            ngay_kt: { gte: capNhatDen },
+            ...dieuKienCapNhat,
+          },
+        }),
+        this.prisma.cauHinh.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            ...dieuKienCapNhat,
+          },
+        }),
+        this.prisma.mucVoucher.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            ...dieuKienCapNhat,
+          },
+          orderBy: { so_diem_can: 'asc' },
+        }),
+      ]);
+
+    return {
+      capNhatDen: capNhatDen.toISOString(),
+      hangHoa: hangHoas.map((h) => ({
+        id: h.id,
+        maHang: h.ma_hang,
+        tenHang: h.ten_hang,
+        tenKhongDau: h.ten_khong_dau,
+        maVach: h.ma_vach,
+        loaiHang: h.loai_hang,
+        donViCoSo: h.don_vi_co_so,
+        nhomHangId: h.nhom_hang_id,
+        trangThai: h.trang_thai,
+        daXoa: h.trang_thai !== 'DANG_BAN',
+        giaCombo: h.combo_root ? Number(h.combo_root.gia_combo) : null,
+        capNhatLuc: h.cap_nhat_luc.toISOString(),
+      })),
+      donVi: donVis.map((dv) => ({
+        id: dv.id,
+        hangHoaId: dv.hang_hoa_id,
+        maDV: dv.ma_dv,
+        tenDV: dv.ten_dv,
+        heSoQuyDoi: Number(dv.he_so_quy_doi),
+        maVach: dv.ma_vach,
+        giaBan: Number(dv.gia_ban),
+        laCoSo: dv.la_co_so,
+        capNhatLuc: dv.cap_nhat_luc.toISOString(),
+      })),
+      khuyenMai: khuyenMais.map((km) => ({
+        id: km.id,
+        maKm: km.ma_km,
+        tenKm: km.ten_km,
+        loai: km.loai,
+        mucGiam: Number(km.muc_giam),
+        mucGiamToiDa: km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : null,
+        ngayBd: km.ngay_bd.toISOString(),
+        ngayKt: km.ngay_kt.toISOString(),
+        apDungTheoLo: km.ap_dung_theo_lo,
+        hangHoaId: km.hang_hoa_id,
+        loHangId: km.lo_hang_id,
+        trangThai: km.trang_thai,
+        daXoa: km.trang_thai !== 'HIEU_LUC',
+      })),
+      cauHinh: cauHinhs.map((ch) => ({
+        nhom: ch.nhom,
+        tenThamSo: ch.ten_tham_so,
+        giaTri: ch.gia_tri,
+        kieu: ch.kieu,
+      })),
+      mucVoucher: mucVouchers.map((mv) => ({
+        id: mv.id,
+        maMuc: mv.ma_muc,
+        soDiemCan: mv.so_diem_can,
+        soTienGiam: Number(mv.so_tien_giam),
+        kichHoat: mv.kich_hoat,
+      })),
+    };
+  }
+
+  /**
+   * FR-BH-02: Chốt hóa đơn bán hàng (Transaction đồng bộ: kiểm ca, trừ kho FEFO, kiểm giá vốn, giảm giá tay CQ-02, tích/đổi điểm D05)
+   */
+  async taoHoaDon(
+    chiNhanhId: string,
+    nguoiBanId: string,
+    vaiTro: string,
+    nguoiDuyetId: string | undefined,
+    idempotencyKey: string | undefined,
+    dto: TaoHoaDonDto,
+  ) {
+    const khoaChongTrung = (idempotencyKey || dto.id || '').trim();
+    if (!khoaChongTrung) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Thiếu Idempotency-Key hoặc id hóa đơn',
+      });
+    }
+
+    // 0. Kiểm tra Idempotency theo khoa_chong_trung hoặc id hóa đơn đã tồn tại
+    const daXuLy = await this.prisma.khoaChongTrung.findUnique({
+      where: {
+        khoa_pham_vi: { khoa: khoaChongTrung, pham_vi: 'HOA_DON' },
+      },
+    });
+    if (daXuLy && daXuLy.ket_qua) {
+      return daXuLy.ket_qua;
+    }
+
+    const hoaDonCu = await this.prisma.hoaDon.findUnique({
+      where: { id: dto.id },
+    });
+    if (hoaDonCu) {
+      return this.layChiTietHoaDon(chiNhanhId, nguoiBanId, vaiTro, hoaDonCu.id);
+    }
+
+    if (!dto.dong || dto.dong.length === 0) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Hóa đơn phải có ít nhất một dòng hàng hóa',
+      });
+    }
+
+    // Đọc các tham số cấu hình cần thiết
+    const cacCauHinh = await this.prisma.cauHinh.findMany({
+      where: { chi_nhanh_id: chiNhanhId },
+    });
+    const mapCh = new Map(cacCauHinh.map((c) => [c.ten_tham_so, c.gia_tri]));
+    const tranGiamGiaPhanTram = Number(mapCh.get('giam_gia.tran') ?? '20');
+    const hanMucNvPhanTram = Number(
+      mapCh.get('giam_gia.han_muc_nhan_vien') ?? '5',
+    );
+    const hanMucNvTien = Number(
+      mapCh.get('giam_gia.han_muc_nhan_vien_tien') ?? '20000',
+    );
+    const soTienMoiDiem = Number(mapCh.get('diem.so_tien_moi_diem') ?? '10000');
+
+    // Kiểm tra giảm giá tay (FR-BH-03 & CQ-02)
+    const danhSachGiamTay = dto.giamTay ?? [];
+    const coQuyenQuanLy = vaiTro === 'QUAN_LY' || Boolean(nguoiDuyetId);
+
+    for (const gt of danhSachGiamTay) {
+      if (!gt.lyDo || !gt.lyDo.trim()) {
+        throw new UnprocessableEntityException({
+          maLoi: 'THIEU_LY_DO',
+          thongDiep: 'Bắt buộc nhập lý do khi áp dụng giảm giá thủ công',
+        });
+      }
+
+      if (gt.loai === 'PHAN_TRAM' && gt.giaTri > tranGiamGiaPhanTram) {
+        throw new UnprocessableEntityException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: `Mức giảm giá tay (${gt.giaTri}%) vượt quá trần tối đa cho phép (${tranGiamGiaPhanTram}%)`,
+        });
+      }
+
+      if (!coQuyenQuanLy) {
+        if (gt.loai === 'PHAN_TRAM' && gt.giaTri > hanMucNvPhanTram) {
+          throw new ForbiddenException({
+            maLoi: 'KHONG_DU_QUYEN',
+            thongDiep: `Nhân viên chỉ được tự giảm tối đa ${hanMucNvPhanTram}%. Vui lòng xin mã duyệt PIN của Quản lý (X-Token-Duyet)`,
+          });
+        }
+        if (gt.loai === 'SO_TIEN' && gt.giaTri > hanMucNvTien) {
+          throw new ForbiddenException({
+            maLoi: 'KHONG_DU_QUYEN',
+            thongDiep: `Nhân viên chỉ được tự giảm tối đa ${hanMucNvTien} đ. Vui lòng xin mã duyệt PIN của Quản lý (X-Token-Duyet)`,
+          });
+        }
+      }
+    }
+
+    // Không cho phép đổi điểm voucher khi đồng bộ hóa đơn offline (FR-KH-13)
+    if (dto.laDongBoOffline && dto.mucVoucherId) {
+      throw new UnprocessableEntityException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Hóa đơn bán ở chế độ Offline không được áp dụng đổi điểm Voucher',
+      });
+    }
+
+    const ketQuaGiaoDich = await this.prisma.$transaction(async (tx) => {
+      // 1. Kiểm tra Ca làm việc (FR-BH-02 bước 1 & D19)
+      let caSuDungId = dto.caId;
+      let boSungSauKetCa = false;
+
+      const caGuiLen = await tx.caLamViec.findFirst({
+        where: { id: dto.caId, chi_nhanh_id: chiNhanhId },
+      });
+
+      if (!dto.laDongBoOffline) {
+        if (!caGuiLen || caGuiLen.trang_thai !== TrangThaiCa.DANG_MO) {
+          throw new ConflictException({
+            maLoi: 'CHUA_MO_CA',
+            thongDiep: 'Nhân viên chưa mở ca hoặc ca làm việc đã đóng',
+          });
+        }
+      } else {
+        // D19: Hóa đơn offline gửi lên sau khi ca gốc đã kết -> ghi nhận vào ca đang mở và đánh dấu bo_sung_sau_ket_ca
+        if (caGuiLen && caGuiLen.trang_thai === TrangThaiCa.DANG_MO) {
+          caSuDungId = caGuiLen.id;
+        } else {
+          boSungSauKetCa = true;
+          let caDangMo = await tx.caLamViec.findFirst({
+            where: {
+              chi_nhanh_id: chiNhanhId,
+              trang_thai: TrangThaiCa.DANG_MO,
+            },
+            orderBy: { thoi_gian_mo: 'desc' },
+          });
+
+          if (!caDangMo) {
+            // Tạo ca mở tự động cho nhân viên để hứng hóa đơn đồng bộ offline nếu cửa hàng chưa có ca mở
+            caDangMo = await tx.caLamViec.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                ma_ca: `CA-OFF-${Date.now().toString().slice(-6)}`,
+                nhan_vien_id: nguoiBanId,
+                may_id: dto.maMay,
+                quy_dau_ca: 0n,
+                trang_thai: TrangThaiCa.DANG_MO,
+                tao_boi: nguoiBanId,
+              },
+            });
+          }
+          caSuDungId = caDangMo.id;
+
+          await tx.canhBao.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              loai: LoaiCanhBao.BO_SUNG_SAU_KET_CA,
+              muc_do: 1,
+              noi_dung: `[D19] Hóa đơn offline (${dto.id}) từ ca đã đóng được ghi nhận bổ sung vào ca ${caDangMo.ma_ca} (bo_sung_sau_ket_ca = true)`,
+            },
+          });
+        }
+      }
+
+      // 2. Xử lý từng dòng hàng, trừ kho FEFO và lấy giá vốn bình quân (FR-BH-02 bước 2 & 7)
+      const hienTai = new Date();
+      const dongHangInputs: DongHangInput[] = [];
+      const thongTinDongTam: Array<{
+        dongDto: (typeof dto.dong)[number];
+        hangHoa: { id: string; ten_hang: string; ma_hang: string; loai_hang: string };
+        donVi: { id: string; ten_dv: string; he_so_quy_doi: number; gia_ban: number };
+        phanBoLos: Array<{ loHangId: string; soLuong: number; giaVon: bigint }>;
+      }> = [];
+
+      for (let i = 0; i < dto.dong.length; i++) {
+        const dongDto = dto.dong[i];
+        const dongId = dongDto.dongId || `DONG-${i + 1}`;
+
+        const [hangHoa, donVi] = await Promise.all([
+          tx.hangHoa.findFirst({
+            where: { id: dongDto.hangHoaId, chi_nhanh_id: chiNhanhId },
+            include: { combo_root: true },
+          }),
+          tx.donViQuyDoi.findFirst({
+            where: { id: dongDto.donViId, hang_hoa_id: dongDto.hangHoaId },
+          }),
+        ]);
+
+        if (!hangHoa || !donVi) {
+          throw new NotFoundException({
+            maLoi: 'KHONG_TIM_THAY',
+            thongDiep: `Không tìm thấy hàng hóa hoặc đơn vị quy đổi ở dòng thứ ${i + 1}`,
+          });
+        }
+
+        const heSoQuyDoi = Number(donVi.he_so_quy_doi);
+        const soLuongCoSo = Number((dongDto.soLuong * heSoQuyDoi).toFixed(3));
+
+        // Trừ kho FEFO qua KhoService (khóa dòng SELECT ... FOR UPDATE)
+        const phanBoLos = await this.khoService.truKhoFEFO(tx, chiNhanhId, {
+          hangHoaId: hangHoa.id,
+          soLuongCanXuat: soLuongCoSo,
+          chungTuLoai: 'HOA_DON',
+          chungTuId: dto.id,
+          boiCanhBan: dto.laDongBoOffline ? 'DONG_BO_OFFLINE' : 'ONLINE',
+          creatorName: nguoiBanId,
+        });
+
+        // Tính giá vốn bình quân trên 1 đơn vị đang bán
+        let tongGiaVonDong = 0;
+        let tongSlCoSoPhanBo = 0;
+        for (const pb of phanBoLos) {
+          tongGiaVonDong += pb.soLuongXuat * Number(pb.giaVon);
+          tongSlCoSoPhanBo += pb.soLuongXuat;
+        }
+        const giaVonBinhQuanCoSo =
+          tongSlCoSoPhanBo > 0 ? tongGiaVonDong / tongSlCoSoPhanBo : 0;
+        const giaVonTrenDonViBan =
+          hangHoa.loai_hang === 'COMBO'
+            ? tongGiaVonDong / dongDto.soLuong
+            : giaVonBinhQuanCoSo * heSoQuyDoi;
+
+        // Tải khuyến mãi dòng đang hiệu lực
+        const cacLoId = phanBoLos.map((pb) => pb.loHangId);
+        const khuyenMaiHieuLuc = await tx.khuyenMai.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            trang_thai: 'HIEU_LUC',
+            ngay_bd: { lte: hienTai },
+            ngay_kt: { gte: hienTai },
+            loai: {
+              in: [
+                LoaiKhuyenMai.GIAM_PHAN_TRAM,
+                LoaiKhuyenMai.GIAM_SO_TIEN,
+                LoaiKhuyenMai.HA_GIA,
+              ],
+            },
+            OR: [
+              { hang_hoa_id: hangHoa.id, ap_dung_theo_lo: false },
+              ...(cacLoId.length > 0
+                ? [{ ap_dung_theo_lo: true, lo_hang_id: { in: cacLoId } }]
+                : []),
+            ],
+          },
+        });
+
+        const kmApDungList: KhuyenMaiApDung[] = khuyenMaiHieuLuc.map((km) => ({
+          id: km.id,
+          loai: km.loai as 'GIAM_PHAN_TRAM' | 'GIAM_SO_TIEN' | 'HA_GIA',
+          mucGiam: Number(km.muc_giam),
+          mucGiamToiDa:
+            km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : undefined,
+          apDungTheoLo: km.ap_dung_theo_lo,
+          loHangId: km.lo_hang_id ?? undefined,
+        }));
+
+        // Kiểm tra giảm giá tay của dòng này
+        const giamTayDongDto = danhSachGiamTay.find(
+          (g) => g.dongId === dongId || g.dongId === dongDto.hangHoaId,
+        );
+        const giamTayDong: GiamGiaTayInput | undefined = giamTayDongDto
+          ? {
+              dongId,
+              loai: giamTayDongDto.loai,
+              giaTri: giamTayDongDto.giaTri,
+              lyDo: giamTayDongDto.lyDo,
+            }
+          : undefined;
+
+        // Cờ miễn trừ bán dưới giá vốn khi có khuyến mãi cận date theo lô hoặc quản lý xác nhận (D14)
+        const coKhuyenMaiCanDateTheoLo = khuyenMaiHieuLuc.some(
+          (km) => km.ap_dung_theo_lo && km.loai === LoaiKhuyenMai.HA_GIA,
+        );
+        const choPhepDuoiGiaVon =
+          coKhuyenMaiCanDateTheoLo ||
+          Boolean(dto.choPhepDuoiGiaVon && coQuyenQuanLy);
+
+        // Online dùng giá niêm yết hiện tại trên server; Offline giữ nguyên giá lúc bán tại POS (FR-BH-02 bước 2)
+        const giaBanSuDung = dto.laDongBoOffline
+          ? dongDto.donGia
+          : hangHoa.loai_hang === 'COMBO' && hangHoa.combo_root
+            ? Number(hangHoa.combo_root.gia_combo)
+            : Number(donVi.gia_ban);
+
+        dongHangInputs.push({
+          dongId,
+          hangHoaId: hangHoa.id,
+          tenHang: hangHoa.ten_hang,
+          donViId: donVi.id,
+          soLuong: dongDto.soLuong,
+          giaBan: giaBanSuDung,
+          giaVonBinhQuan: giaVonTrenDonViBan,
+          khuyenMaiList: kmApDungList,
+          giamTay: giamTayDong,
+          choPhepDuoiGiaVon,
+        });
+
+        thongTinDongTam.push({
+          dongDto,
+          hangHoa: {
+            id: hangHoa.id,
+            ten_hang: hangHoa.ten_hang,
+            ma_hang: hangHoa.ma_hang,
+            loai_hang: hangHoa.loai_hang,
+          },
+          donVi: {
+            id: donVi.id,
+            ten_dv: donVi.ten_dv,
+            he_so_quy_doi: heSoQuyDoi,
+            gia_ban: giaBanSuDung,
+          },
+          phanBoLos: phanBoLos.map((pb) => ({
+            loHangId: pb.loHangId,
+            soLuong: pb.soLuongXuat,
+            giaVon: BigInt(pb.giaVon),
+          })),
+        });
+      }
+
+      // 3. Khách hàng & Voucher đổi điểm (FR-KH-03, D05, D16)
+      let khachHang: {
+        id: string;
+        ma_kh: string;
+        so_dien_thoai: string;
+        ho_ten: string | null;
+        diem_hien_co: number;
+      } | null = null;
+
+      if (dto.khachHang?.soDienThoai) {
+        const sdtChuan = this.chuanHoaSoDienThoai(dto.khachHang.soDienThoai);
+        const khTimThay = await tx.khachHang.findUnique({
+          where: {
+            chi_nhanh_id_so_dien_thoai: {
+              chi_nhanh_id: chiNhanhId,
+              so_dien_thoai: sdtChuan,
+            },
+          },
+        });
+
+        if (khTimThay) {
+          khachHang = khTimThay;
+        } else {
+          const maKh = `KH-${sdtChuan.slice(-6)}-${Date.now().toString().slice(-4)}`;
+          khachHang = await tx.khachHang.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              ma_kh: maKh,
+              so_dien_thoai: sdtChuan,
+              ho_ten: dto.khachHang.hoTen?.trim() || null,
+              diem_hien_co: 0,
+              tong_tien_da_mua: 0n,
+              tao_boi: nguoiBanId,
+            },
+          });
+        }
+      }
+
+      let mucVoucherChon: {
+        id: string;
+        ma_muc: string;
+        so_diem_can: number;
+        so_tien_giam: bigint;
+      } | null = null;
+      let daTruDiemQuaGiuDiem = false;
+
+      if (dto.mucVoucherId) {
+        if (!khachHang) {
+          throw new UnprocessableEntityException({
+            maLoi: 'KHONG_DU_DIEM',
+            thongDiep: 'Cần gắn khách hàng thành viên trước khi áp dụng Voucher đổi điểm',
+          });
+        }
+
+        const mv = await tx.mucVoucher.findFirst({
+          where: {
+            id: dto.mucVoucherId,
+            chi_nhanh_id: chiNhanhId,
+            kich_hoat: true,
+          },
+        });
+        if (!mv) {
+          throw new NotFoundException({
+            maLoi: 'KHONG_TIM_THAY',
+            thongDiep: 'Mức voucher không tồn tại hoặc đã ngừng kích hoạt',
+          });
+        }
+        mucVoucherChon = mv;
+
+        // Kiểm tra bản ghi giữ điểm (nếu có) hoặc kiểm số dư điểm hiện có TRƯỚC hóa đơn (D05)
+        if (dto.giuDiemId) {
+          const giuDiem = await tx.giuDiem.findFirst({
+            where: {
+              id: dto.giuDiemId,
+              khach_hang_id: khachHang.id,
+              muc_voucher_id: mv.id,
+              trang_thai: 'DANG_GIU',
+            },
+          });
+          if (giuDiem) {
+            daTruDiemQuaGiuDiem = true;
+            await tx.giuDiem.update({
+              where: { id: giuDiem.id },
+              data: { trang_thai: 'DA_DUNG' },
+            });
+          }
+        }
+
+        if (!daTruDiemQuaGiuDiem && khachHang.diem_hien_co < mv.so_diem_can) {
+          throw new UnprocessableEntityException({
+            maLoi: 'KHONG_DU_DIEM',
+            thongDiep: `Khách hàng hiện có ${khachHang.diem_hien_co} điểm, không đủ ${mv.so_diem_can} điểm để đổi mức voucher ${mv.ma_muc}`,
+          });
+        }
+      }
+
+      // 4. Tính tiền bằng gói dùng chung @sieuthi/shared (SRS 6.8)
+      const giamTayHoaDonDto = danhSachGiamTay.find((g) => !g.dongId);
+      const giamTayHoaDon: GiamGiaTayInput | undefined = giamTayHoaDonDto
+        ? {
+            loai: giamTayHoaDonDto.loai,
+            giaTri: giamTayHoaDonDto.giaTri,
+            lyDo: giamTayHoaDonDto.lyDo,
+          }
+        : undefined;
+
+      let ketQuaTinhTien;
+      try {
+        ketQuaTinhTien = tinhTienHoaDon({
+          dongHangList: dongHangInputs,
+          giamTayHoaDon,
+          voucher: mucVoucherChon
+            ? {
+                mucVoucherId: mucVoucherChon.id,
+                soTienGiam: Number(mucVoucherChon.so_tien_giam),
+              }
+            : undefined,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('DUOI_GIA_VON')) {
+          throw new UnprocessableEntityException({
+            maLoi: 'DUOI_GIA_VON',
+            thongDiep: err.message,
+          });
+        }
+        throw err;
+      }
+
+      // Kiểm tra trần giảm giá tổng thể và không bán dưới giá vốn sau khi phân bổ giảm giá hóa đơn (trừ voucher theo D16)
+      for (let i = 0; i < ketQuaTinhTien.dongHangList.length; i++) {
+        const kqDong = ketQuaTinhTien.dongHangList[i];
+        const inputDong = dongHangInputs[i];
+        const thanhTienSauGiamKhongTinhVoucher =
+          kqDong.thanhTienSauGiamDong - kqDong.tienPhanBoHoaDon;
+        const donGiaHieuDungSauGiamHD =
+          kqDong.soLuong > 0
+            ? thanhTienSauGiamKhongTinhVoucher / kqDong.soLuong
+            : 0;
+
+        if (
+          inputDong.giaVonBinhQuan !== undefined &&
+          inputDong.giaVonBinhQuan > 0 &&
+          !inputDong.choPhepDuoiGiaVon &&
+          donGiaHieuDungSauGiamHD < inputDong.giaVonBinhQuan
+        ) {
+          throw new UnprocessableEntityException({
+            maLoi: 'DUOI_GIA_VON',
+            thongDiep: `DUOI_GIA_VON: Dòng sản phẩm ${inputDong.tenHang} sau khi phân bổ giảm giá hóa đơn có đơn giá (${lamTronNuaLen(donGiaHieuDungSauGiamHD)} đ) thấp hơn giá vốn (${lamTronNuaLen(inputDong.giaVonBinhQuan)} đ)`,
+          });
+        }
+      }
+
+      // Kiểm tra 409 GIA_THAY_DOI nếu gọi trực tiếp online và POS truyền soTienPhaiTraDuKien lệch với server
+      if (
+        !dto.laDongBoOffline &&
+        dto.soTienPhaiTraDuKien !== undefined &&
+        dto.soTienPhaiTraDuKien !== ketQuaTinhTien.soTienPhaiTra
+      ) {
+        throw new ConflictException({
+          maLoi: 'GIA_THAY_DOI',
+          thongDiep: `Giá hoặc khuyến mãi đã thay đổi. Tổng cần thanh toán mới là ${ketQuaTinhTien.soTienPhaiTra} đ (POS gửi ${dto.soTienPhaiTraDuKien} đ)`,
+          chiTiet: ketQuaTinhTien,
+        });
+      }
+
+      // 5. Kiểm tra phương thức thanh toán (FR-BH-09)
+      const tongThanhToan = (dto.thanhToan || []).reduce(
+        (sum, tt) => sum + tt.soTien,
+        0,
+      );
+      if (tongThanhToan !== ketQuaTinhTien.soTienPhaiTra) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: `Tổng tiền các phương thức thanh toán (${tongThanhToan} đ) không khớp với số tiền phải trả (${ketQuaTinhTien.soTienPhaiTra} đ)`,
+        });
+      }
+
+      for (const tt of dto.thanhToan) {
+        if (tt.phuongThuc === PhuongThucTT.CHUYEN_KHOAN && tt.qrId) {
+          const qr = await tx.chuyenKhoanQR.findFirst({
+            where: { id: tt.qrId, chi_nhanh_id: chiNhanhId },
+          });
+          if (!qr) {
+            throw new NotFoundException({
+              maLoi: 'KHONG_TIM_THAY',
+              thongDiep: `Không tìm thấy giao dịch QR ID: ${tt.qrId}`,
+            });
+          }
+          if (
+            qr.trang_thai_qr !== TrangThaiQR.XAC_NHAN_TU_DONG &&
+            qr.trang_thai_qr !== TrangThaiQR.XAC_NHAN_TAY
+          ) {
+            throw new ConflictException({
+              maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+              thongDiep: `Mã QR (${qr.noi_dung_ck}) chưa được xác nhận thanh toán (trạng thái: ${qr.trang_thai_qr})`,
+            });
+          }
+        }
+      }
+
+      // 6. Lưu HoaDon, ChiTietHoaDon, PhanBoLo, ThanhToan, TienMat
+      const ngayChuoi = new Date()
+        .toISOString()
+        .slice(2, 10)
+        .replace(/-/g, '');
+      const maHd = `HD-${dto.maMay}-${ngayChuoi}-${dto.id.slice(-6).toUpperCase()}`;
+
+      const tienGiamKhongVoucher =
+        ketQuaTinhTien.tongGiamKhuyenMaiDong +
+        ketQuaTinhTien.tongGiamTayDong +
+        ketQuaTinhTien.tongGiamHoaDon +
+        ketQuaTinhTien.tongGiamTayHoaDon;
+
+      const diemDung = mucVoucherChon ? mucVoucherChon.so_diem_can : 0;
+      const diemTich =
+        khachHang && soTienMoiDiem > 0
+          ? Math.floor(ketQuaTinhTien.soTienPhaiTra / soTienMoiDiem)
+          : 0;
+
+      const hoaDon = await tx.hoaDon.create({
+        data: {
+          id: dto.id,
+          chi_nhanh_id: chiNhanhId,
+          ma_hd: maHd,
+          thoi_gian: dto.thoiGian ? new Date(dto.thoiGian) : new Date(),
+          nguoi_ban_id: nguoiBanId,
+          ca_id: caSuDungId,
+          may_id: dto.maMay,
+          khach_hang_id: khachHang?.id ?? null,
+          tong_tien: BigInt(ketQuaTinhTien.tongThanhTienGoc),
+          tien_giam: BigInt(tienGiamKhongVoucher),
+          tien_giam_voucher: BigInt(ketQuaTinhTien.tienGiamVoucher),
+          muc_voucher_id: mucVoucherChon?.id ?? null,
+          diem_dung: diemDung,
+          diem_tich: diemTich,
+          trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
+          so_lan_in: 1,
+          bo_sung_sau_ket_ca: boSungSauKetCa,
+          tao_boi: nguoiBanId,
+        },
+      });
+
+      const danhSachChiTietDaLuu = [];
+      for (let i = 0; i < ketQuaTinhTien.dongHangList.length; i++) {
+        const kqDong = ketQuaTinhTien.dongHangList[i];
+        const info = thongTinDongTam[i];
+
+        const chiTiet = await tx.chiTietHoaDon.create({
+          data: {
+            hoa_don_id: hoaDon.id,
+            hang_hoa_id: info.hangHoa.id,
+            don_vi_id: info.donVi.id,
+            so_luong: kqDong.soLuong,
+            don_gia: BigInt(kqDong.donGia),
+            thanh_tien: BigInt(kqDong.thanhTienThucTe),
+            khuyen_mai_id: kqDong.khuyenMaiDuocChon?.id ?? null,
+            tao_boi: nguoiBanId,
+          },
+        });
+
+        for (const pb of info.phanBoLos) {
+          await tx.phanBoLo.create({
+            data: {
+              chi_tiet_id: chiTiet.id,
+              lo_hang_id: pb.loHangId,
+              so_luong: pb.soLuong,
+              gia_von: pb.giaVon,
+            },
+          });
+        }
+
+        danhSachChiTietDaLuu.push({
+          id: chiTiet.id,
+          hangHoaId: info.hangHoa.id,
+          tenHang: info.hangHoa.ten_hang,
+          donViId: info.donVi.id,
+          tenDonVi: info.donVi.ten_dv,
+          soLuong: Number(chiTiet.so_luong),
+          donGia: Number(chiTiet.don_gia),
+          thanhTienGoc: kqDong.thanhTienGoc,
+          tienGiamDong: kqDong.tienGiamKhuyenMai + kqDong.tienGiamTay,
+          thanhTien: Number(chiTiet.thanh_tien),
+        });
+      }
+
+      const danhSachThanhToanDaLuu = [];
+      for (const tt of dto.thanhToan) {
+        const banGhiTt = await tx.thanhToan.create({
+          data: {
+            hoa_don_id: hoaDon.id,
+            phuong_thuc: tt.phuongThuc,
+            so_tien: BigInt(tt.soTien),
+            trang_thai: 'THANH_CONG',
+            tao_boi: nguoiBanId,
+          },
+        });
+
+        let tienKhachDua = tt.soTien;
+        let tienThoiLai = 0;
+
+        if (tt.phuongThuc === PhuongThucTT.TIEN_MAT) {
+          tienKhachDua = tt.tienKhachDua ?? tt.soTien;
+          if (tienKhachDua < tt.soTien) {
+            throw new BadRequestException({
+              maLoi: 'DU_LIEU_KHONG_HOP_LE',
+              thongDiep: `Tiền mặt khách đưa (${tienKhachDua} đ) nhỏ hơn số tiền thanh toán tiền mặt (${tt.soTien} đ)`,
+            });
+          }
+          tienThoiLai = tienKhachDua - tt.soTien;
+
+          await tx.tienMat.create({
+            data: {
+              thanh_toan_id: banGhiTt.id,
+              tien_khach_dua: BigInt(tienKhachDua),
+              tien_thoi_lai: BigInt(tienThoiLai),
+            },
+          });
+        } else if (tt.phuongThuc === PhuongThucTT.CHUYEN_KHOAN && tt.qrId) {
+          await tx.chuyenKhoanQR.update({
+            where: { id: tt.qrId },
+            data: { thanh_toan_id: banGhiTt.id },
+          });
+        }
+
+        danhSachThanhToanDaLuu.push({
+          id: banGhiTt.id,
+          phuongThuc: banGhiTt.phuong_thuc,
+          soTien: Number(banGhiTt.so_tien),
+          tienKhachDua: tt.phuongThuc === PhuongThucTT.TIEN_MAT ? tienKhachDua : undefined,
+          tienThoiLai: tt.phuongThuc === PhuongThucTT.TIEN_MAT ? tienThoiLai : undefined,
+          qrId: tt.qrId,
+        });
+      }
+
+      // 8. Đổi điểm & Tích điểm khách hàng thân thiết (D05: trừ điểm dùng trước, cộng điểm tích sau)
+      let soDuDiemSau = khachHang ? khachHang.diem_hien_co : 0;
+
+      if (khachHang) {
+        if (mucVoucherChon && !daTruDiemQuaGiuDiem) {
+          soDuDiemSau -= mucVoucherChon.so_diem_can;
+          await tx.lichSuDiem.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              khach_hang_id: khachHang.id,
+              loai: LoaiBienDongDiem.DOI_DIEM,
+              so_diem: -mucVoucherChon.so_diem_can,
+              so_du_sau: soDuDiemSau,
+              hoa_don_id: hoaDon.id,
+              nguoi_thuc_hien_id: nguoiBanId,
+              ly_do: `Đổi voucher ${mucVoucherChon.ma_muc} trên hóa đơn ${hoaDon.ma_hd}`,
+            },
+          });
+        }
+
+        if (diemTich > 0) {
+          soDuDiemSau += diemTich;
+          await tx.lichSuDiem.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              khach_hang_id: khachHang.id,
+              loai: LoaiBienDongDiem.TICH_DIEM,
+              so_diem: diemTich,
+              so_du_sau: soDuDiemSau,
+              hoa_don_id: hoaDon.id,
+              nguoi_thuc_hien_id: nguoiBanId,
+              ly_do: `Tích điểm hóa đơn ${hoaDon.ma_hd}`,
+            },
+          });
+        }
+
+        await tx.khachHang.update({
+          where: { id: khachHang.id },
+          data: {
+            diem_hien_co: soDuDiemSau,
+            tong_tien_da_mua: { increment: BigInt(ketQuaTinhTien.soTienPhaiTra) },
+            phien_ban: { increment: 1 },
+          },
+        });
+      }
+
+      // CQ-02: Nếu có giảm giá thủ công, bắt buộc tạo Cảnh báo cho Quản lý và ghi Nhật ký hệ thống
+      let canhBaoGiamTay: { id: string; tongTienGiamTay: number; lyDo: string } | null = null;
+      const tongTienGiamTay =
+        ketQuaTinhTien.tongGiamTayDong + ketQuaTinhTien.tongGiamTayHoaDon;
+
+      if (danhSachGiamTay.length > 0 && tongTienGiamTay > 0) {
+        const lyDoGop = danhSachGiamTay.map((g) => g.lyDo.trim()).join('; ');
+        const cb = await tx.canhBao.create({
+          data: {
+            chi_nhanh_id: chiNhanhId,
+            loai: LoaiCanhBao.GIAM_TAY,
+            muc_do: 1,
+            noi_dung: `[CQ-02] Giảm giá thủ công ${tongTienGiamTay} đ trên hóa đơn ${hoaDon.ma_hd}. Lý do: ${lyDoGop}`,
+          },
+        });
+        canhBaoGiamTay = {
+          id: cb.id,
+          tongTienGiamTay,
+          lyDo: lyDoGop,
+        };
+
+        await tx.nhatKyHeThong.create({
+          data: {
+            chi_nhanh_id: chiNhanhId,
+            tai_khoan_id: nguoiBanId,
+            hanh_dong: 'GIAM_GIA_THU_CONG',
+            doi_tuong: 'hoa_don',
+            doi_tuong_id: hoaDon.id,
+            gia_tri_truoc: { tongThanhTienGoc: ketQuaTinhTien.tongThanhTienGoc },
+            gia_tri_sau: {
+              tongTienGiamTay,
+              soTienPhaiTra: ketQuaTinhTien.soTienPhaiTra,
+              nguoiDuyetId: nguoiDuyetId ?? null,
+            },
+            ly_do: lyDoGop,
+            may_id: dto.maMay,
+          },
+        });
+      }
+
+      // 9. Ghi sự kiện BanHangXong vào su_kien_outbox
+      await tx.suKienOutbox.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ten_su_kien: 'BanHangXong',
+          noi_dung: {
+            hoaDonId: hoaDon.id,
+            maHd: hoaDon.ma_hd,
+            caId: caSuDungId,
+            khachHangId: khachHang?.id ?? null,
+            tongTien: ketQuaTinhTien.soTienPhaiTra,
+          },
+        },
+      });
+
+      // Xây dựng thông tin in điểm trên hóa đơn (FR-KH-08)
+      let thongTinDiemIn: {
+        diemTich: number;
+        diemDaDung: number;
+        tongDiem: number;
+        thongBaoDoiDiem?: string;
+      } | null = null;
+
+      if (khachHang) {
+        const cacMucKichHoat = await tx.mucVoucher.findMany({
+          where: { chi_nhanh_id: chiNhanhId, kich_hoat: true },
+          orderBy: { so_diem_can: 'asc' },
+        });
+        const mucDoiDuoc = cacMucKichHoat.filter(
+          (m) => m.so_diem_can <= soDuDiemSau,
+        );
+        const mucCaoNhat =
+          mucDoiDuoc.length > 0 ? mucDoiDuoc[mucDoiDuoc.length - 1] : null;
+
+        thongTinDiemIn = {
+          diemTich,
+          diemDaDung: diemDung,
+          tongDiem: soDuDiemSau,
+          ...(mucCaoNhat
+            ? {
+                thongBaoDoiDiem: `Bạn có ${soDuDiemSau} điểm, có thể đổi giảm ${Number(mucCaoNhat.so_tien_giam)} đ`,
+              }
+            : {}),
+        };
+      }
+
+      const phanHoi = {
+        id: hoaDon.id,
+        maHd: hoaDon.ma_hd,
+        caId: hoaDon.ca_id,
+        mayId: hoaDon.may_id,
+        thoiGian: hoaDon.thoi_gian.toISOString(),
+        trangThai: hoaDon.trang_thai,
+        boSungSauKetCa: hoaDon.bo_sung_sau_ket_ca,
+        tongThanhTienGoc: ketQuaTinhTien.tongThanhTienGoc,
+        tienGiam: tienGiamKhongVoucher,
+        tienGiamVoucher: ketQuaTinhTien.tienGiamVoucher,
+        soTienPhaiTra: ketQuaTinhTien.soTienPhaiTra,
+        diemDung,
+        diemTich,
+        soLanIn: hoaDon.so_lan_in,
+        chiTiet: danhSachChiTietDaLuu,
+        thanhToan: danhSachThanhToanDaLuu,
+        duLieuIn: {
+          maHd: hoaDon.ma_hd,
+          thoiGian: hoaDon.thoi_gian.toISOString(),
+          banInLai: false,
+          dongHang: danhSachChiTietDaLuu,
+          tongTienHang: ketQuaTinhTien.tongThanhTienGoc,
+          tienGiam: tienGiamKhongVoucher,
+          tienGiamVoucher: ketQuaTinhTien.tienGiamVoucher,
+          soTienPhaiTra: ketQuaTinhTien.soTienPhaiTra,
+          thanhToan: danhSachThanhToanDaLuu,
+          thongTinDiem: thongTinDiemIn,
+        },
+        _noiBo: {
+          canhBaoGiamTay,
+          khachHangId: khachHang?.id ?? null,
+          soDuDiemSau,
+        },
+      };
+
+      const { _noiBo, ...phanHoiCongKhai } = phanHoi;
+
+      await tx.khoaChongTrung.create({
+        data: {
+          khoa: khoaChongTrung,
+          pham_vi: 'HOA_DON',
+          ket_qua: phanHoiCongKhai,
+          het_han: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+
+      return phanHoi;
+    });
+
+    // Phát cảnh báo giảm giá tay qua WebSocket cho Quản lý (CQ-02)
+    if (ketQuaGiaoDich._noiBo.canhBaoGiamTay) {
+      this.realtimeGateway.phatCanhBaoGiamTay({
+        hoaDonId: ketQuaGiaoDich.id,
+        maHd: ketQuaGiaoDich.maHd,
+        nguoiBanId,
+        soTienGiamTay: ketQuaGiaoDich._noiBo.canhBaoGiamTay.tongTienGiamTay,
+        lyDo: ketQuaGiaoDich._noiBo.canhBaoGiamTay.lyDo,
+      });
+    }
+
+    // Phát cập nhật điểm cho màn hình POS (SRS 4.4)
+    if (ketQuaGiaoDich._noiBo.khachHangId) {
+      this.realtimeGateway.phatCapNhatDiem(dto.maMay, {
+        khachHangId: ketQuaGiaoDich._noiBo.khachHangId,
+        diemHienCo: ketQuaGiaoDich._noiBo.soDuDiemSau,
+      });
+    }
+
+    const { _noiBo, ...ketQuaCuoi } = ketQuaGiaoDich;
+    return ketQuaCuoi;
+  }
+
+  /**
+   * FR-BH-06: In lại hóa đơn (tăng so_lan_in, trả dữ liệu in có "Bản in lại", không tạo doanh thu mới, ghi nhật ký)
+   */
+  async inLaiHoaDon(chiNhanhId: string, nguoiDungId: string, id: string) {
+    const hoaDon = await this.prisma.hoaDon.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+      include: {
+        chi_tiet_hoa_dons: {
+          include: {
+            hang_hoa: { select: { ten_hang: true } },
+            don_vi: { select: { ten_dv: true } },
+          },
+        },
+        thanh_toans: { include: { tien_mat: true } },
+      },
+    });
+
+    if (!hoaDon) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy hóa đơn cần in lại',
+      });
+    }
+
+    const capNhat = await this.prisma.$transaction(async (tx) => {
+      const hd = await tx.hoaDon.update({
+        where: { id: hoaDon.id },
+        data: {
+          so_lan_in: { increment: 1 },
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiDungId,
+          hanh_dong: 'IN_LAI_HOA_DON',
+          doi_tuong: 'hoa_don',
+          doi_tuong_id: hoaDon.id,
+          gia_tri_truoc: { soLanIn: hoaDon.so_lan_in },
+          gia_tri_sau: { soLanIn: hd.so_lan_in },
+          ly_do: 'In lại hóa đơn tại quầy',
+          may_id: hoaDon.may_id,
+        },
+      });
+
+      return hd;
+    });
+
+    const soTienPhaiTra = Number(
+      hoaDon.tong_tien - hoaDon.tien_giam - hoaDon.tien_giam_voucher,
+    );
+
+    return {
+      id: hoaDon.id,
+      maHd: hoaDon.ma_hd,
+      soLanIn: capNhat.so_lan_in,
+      banInLai: true,
+      dongChuInLai: 'Bản in lại',
+      soTienPhaiTra,
+      duLieuIn: {
+        maHd: hoaDon.ma_hd,
+        thoiGian: hoaDon.thoi_gian.toISOString(),
+        banInLai: true,
+        dongChuInLai: 'Bản in lại',
+        soLanIn: capNhat.so_lan_in,
+        dongHang: hoaDon.chi_tiet_hoa_dons.map((ct) => ({
+          id: ct.id,
+          hangHoaId: ct.hang_hoa_id,
+          tenHang: ct.hang_hoa.ten_hang,
+          donViId: ct.don_vi_id,
+          tenDonVi: ct.don_vi.ten_dv,
+          soLuong: Number(ct.so_luong),
+          donGia: Number(ct.don_gia),
+          thanhTien: Number(ct.thanh_tien),
+        })),
+        tongTienHang: Number(hoaDon.tong_tien),
+        tienGiam: Number(hoaDon.tien_giam),
+        tienGiamVoucher: Number(hoaDon.tien_giam_voucher),
+        soTienPhaiTra,
+      },
+    };
+  }
+
+  /**
+   * FR-BH-05: Ghi nhật ký sự kiện POS theo lô (XOA_MON, HUY_DON_LUU_TAM, IN_LAI)
+   */
+  async ghiSuKienPos(
+    chiNhanhId: string,
+    nguoiDungId: string,
+    dto: GhiSuKienPosDto,
+  ) {
+    const danhSach = dto.suKien ?? [];
+    if (danhSach.length === 0) {
+      return { soSuKienDaGhi: 0 };
+    }
+
+    await this.prisma.nhatKyHeThong.createMany({
+      data: danhSach.map((sk) => ({
+        chi_nhanh_id: chiNhanhId,
+        tai_khoan_id: nguoiDungId,
+        hanh_dong: `POS_${sk.loai}`,
+        doi_tuong: 'pos_su_kien',
+        doi_tuong_id: sk.hangHoaId ?? null,
+        gia_tri_sau: {
+          loai: sk.loai,
+          hangHoaId: sk.hangHoaId ?? null,
+          soLuong: sk.soLuong ?? null,
+          thoiGianPos: sk.thoiGian ?? null,
+        },
+        ly_do: sk.lyDo ?? null,
+        may_id: sk.mayId ?? null,
+      })),
+    });
+
+    return { soSuKienDaGhi: danhSach.length };
+  }
+
+  /**
+   * FR-BH-07: Danh sách hóa đơn (QUAN_LY xem tất cả; NHAN_VIEN chỉ xem hóa đơn do mình bán trong ca đang mở)
+   */
+  async layDanhSachHoaDon(
+    chiNhanhId: string,
+    nguoiDungId: string,
+    vaiTro: string,
+    boLoc: { caId?: string; khachHangId?: string; tuNgay?: string; denNgay?: string },
+  ) {
+    const dieuKien: Record<string, unknown> = { chi_nhanh_id: chiNhanhId };
+
+    if (vaiTro !== 'QUAN_LY') {
+      const caDangMo = await this.prisma.caLamViec.findFirst({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          nhan_vien_id: nguoiDungId,
+          trang_thai: TrangThaiCa.DANG_MO,
+        },
+      });
+      if (!caDangMo) {
+        return [];
+      }
+      dieuKien.nguoi_ban_id = nguoiDungId;
+      dieuKien.ca_id = caDangMo.id;
+    } else {
+      if (boLoc.caId) dieuKien.ca_id = boLoc.caId;
+      if (boLoc.khachHangId) dieuKien.khach_hang_id = boLoc.khachHangId;
+      if (boLoc.tuNgay || boLoc.denNgay) {
+        const locNgay: Record<string, Date> = {};
+        if (boLoc.tuNgay) locNgay.gte = new Date(boLoc.tuNgay);
+        if (boLoc.denNgay) locNgay.lte = new Date(boLoc.denNgay);
+        dieuKien.thoi_gian = locNgay;
+      }
+    }
+
+    const danhSach = await this.prisma.hoaDon.findMany({
+      where: dieuKien,
+      include: {
+        thanh_toans: true,
+      },
+      orderBy: { thoi_gian: 'desc' },
+      take: 100,
+    });
+
+    return danhSach.map((hd) => ({
+      id: hd.id,
+      maHd: hd.ma_hd,
+      thoiGian: hd.thoi_gian.toISOString(),
+      caId: hd.ca_id,
+      nguoiBanId: hd.nguoi_ban_id,
+      khachHangId: hd.khach_hang_id,
+      tongTien: Number(hd.tong_tien),
+      tienGiam: Number(hd.tien_giam),
+      tienGiamVoucher: Number(hd.tien_giam_voucher),
+      soTienPhaiTra: Number(hd.tong_tien - hd.tien_giam - hd.tien_giam_voucher),
+      trangThai: hd.trang_thai,
+      soLanIn: hd.so_lan_in,
+      boSungSauKetCa: hd.bo_sung_sau_ket_ca,
+    }));
+  }
+
+  /**
+   * FR-DT-01: Tra cứu hóa đơn gốc để lập phiếu đổi trả
+   */
+  async traCuuHoaDonGoc(
+    chiNhanhId: string,
+    ma?: string,
+    soDienThoai?: string,
+  ) {
+    const dieuKien: Record<string, unknown> = {
+      chi_nhanh_id: chiNhanhId,
+    };
+
+    if (ma) {
+      dieuKien.OR = [{ ma_hd: ma }, { id: ma }];
+    } else if (soDienThoai) {
+      const sdt = this.chuanHoaSoDienThoai(soDienThoai);
+      dieuKien.khach_hang = { so_dien_thoai: sdt };
+    } else {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Cần cung cấp mã hóa đơn hoặc số điện thoại khách hàng để tra cứu',
+      });
+    }
+
+    const hoaDon = await this.prisma.hoaDon.findFirst({
+      where: dieuKien,
+      include: {
+        chi_tiet_hoa_dons: {
+          include: {
+            hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+            don_vi: { select: { id: true, ten_dv: true } },
+            chi_tiet_doi_tras: true,
+          },
+        },
+        thanh_toans: true,
+      },
+      orderBy: { thoi_gian: 'desc' },
+    });
+
+    if (!hoaDon) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy hóa đơn gốc',
+      });
+    }
+
+    return {
+      id: hoaDon.id,
+      maHd: hoaDon.ma_hd,
+      thoiGian: hoaDon.thoi_gian.toISOString(),
+      trangThai: hoaDon.trang_thai,
+      soTienPhaiTra: Number(
+        hoaDon.tong_tien - hoaDon.tien_giam - hoaDon.tien_giam_voucher,
+      ),
+      chiTiet: hoaDon.chi_tiet_hoa_dons.map((ct) => {
+        const daTra = ct.chi_tiet_doi_tras.reduce(
+          (sum, dt) => sum + Number(dt.so_luong),
+          0,
+        );
+        return {
+          id: ct.id,
+          hangHoaId: ct.hang_hoa_id,
+          tenHang: ct.hang_hoa.ten_hang,
+          donViId: ct.don_vi_id,
+          tenDonVi: ct.don_vi.ten_dv,
+          soLuongDaBan: Number(ct.so_luong),
+          soLuongDaTra: daTra,
+          soLuongConCoTheTra: Number((Number(ct.so_luong) - daTra).toFixed(3)),
+          donGia: Number(ct.don_gia),
+          thanhTien: Number(ct.thanh_tien),
+        };
+      }),
+    };
+  }
+
+  /**
+   * FR-BH-07: Xem chi tiết hóa đơn
+   */
+  async layChiTietHoaDon(
+    chiNhanhId: string,
+    nguoiDungId: string,
+    vaiTro: string,
+    id: string,
+  ) {
+    const hoaDon = await this.prisma.hoaDon.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+      include: {
+        chi_tiet_hoa_dons: {
+          include: {
+            hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+            don_vi: { select: { id: true, ten_dv: true } },
+            phan_bo_los: true,
+          },
+        },
+        thanh_toans: { include: { tien_mat: true } },
+      },
+    });
+
+    if (!hoaDon) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy hóa đơn',
+      });
+    }
+
+    if (vaiTro !== 'QUAN_LY' && hoaDon.nguoi_ban_id !== nguoiDungId) {
+      throw new ForbiddenException({
+        maLoi: 'KHONG_DU_QUYEN',
+        thongDiep: 'Nhân viên chỉ được xem hóa đơn do mình lập',
+      });
+    }
+
+    return {
+      id: hoaDon.id,
+      maHd: hoaDon.ma_hd,
+      caId: hoaDon.ca_id,
+      mayId: hoaDon.may_id,
+      thoiGian: hoaDon.thoi_gian.toISOString(),
+      trangThai: hoaDon.trang_thai,
+      boSungSauKetCa: hoaDon.bo_sung_sau_ket_ca,
+      tongThanhTienGoc: Number(hoaDon.tong_tien),
+      tienGiam: Number(hoaDon.tien_giam),
+      tienGiamVoucher: Number(hoaDon.tien_giam_voucher),
+      soTienPhaiTra: Number(
+        hoaDon.tong_tien - hoaDon.tien_giam - hoaDon.tien_giam_voucher,
+      ),
+      diemDung: hoaDon.diem_dung,
+      diemTich: hoaDon.diem_tich,
+      soLanIn: hoaDon.so_lan_in,
+      chiTiet: hoaDon.chi_tiet_hoa_dons.map((ct) => ({
+        id: ct.id,
+        hangHoaId: ct.hang_hoa_id,
+        tenHang: ct.hang_hoa.ten_hang,
+        donViId: ct.don_vi_id,
+        tenDonVi: ct.don_vi.ten_dv,
+        soLuong: Number(ct.so_luong),
+        donGia: Number(ct.don_gia),
+        thanhTien: Number(ct.thanh_tien),
+      })),
+      thanhToan: hoaDon.thanh_toans.map((tt) => ({
+        id: tt.id,
+        phuongThuc: tt.phuong_thuc,
+        soTien: Number(tt.so_tien),
+        tienKhachDua: tt.tien_mat ? Number(tt.tien_mat.tien_khach_dua) : undefined,
+        tienThoiLai: tt.tien_mat ? Number(tt.tien_mat.tien_thoi_lai) : undefined,
+      })),
+    };
+  }
+
+  /**
+   * FR-DT-02 & D17, D18: Lập phiếu đổi trả hàng hóa
+   * - Kiểm tra tổng số lượng trả không vượt số lượng đã bán (409 KHONG_DU_TON / VUOT_SO_LUONG_DA_BAN)
+   * - Hàng CON_TOT: cộng lại vào lô gốc qua KhoService nếu lô còn hạn; nếu HONG_LOI hoặc lô hết hạn thì tạo phiếu hủy CHO_DUYET
+   * - Thu hồi điểm đã tích tới sàn 0 và ghi phần thiếu vào lý do (D17)
+   */
+  async taoPhieuDoiTra(
+    chiNhanhId: string,
+    nguoiLapId: string,
+    nguoiDuyetId: string | undefined,
+    idempotencyKey: string | undefined,
+    dto: TaoPhieuDoiTraDto,
+  ) {
+    if (!idempotencyKey || !idempotencyKey.trim()) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Thiếu header Idempotency-Key bắt buộc khi tạo phiếu đổi trả',
+      });
+    }
+
+    if (!dto.lyDo || !dto.lyDo.trim()) {
+      throw new UnprocessableEntityException({
+        maLoi: 'THIEU_LY_DO',
+        thongDiep: 'Bắt buộc nhập lý do đổi trả',
+      });
+    }
+
+    const khoa = idempotencyKey.trim();
+    const daXuLy = await this.prisma.khoaChongTrung.findUnique({
+      where: { khoa_pham_vi: { khoa, pham_vi: 'PHIEU_DOI_TRA' } },
+    });
+    if (daXuLy && daXuLy.ket_qua) {
+      return daXuLy.ket_qua;
+    }
+
+    const hoaDonGoc = await this.prisma.hoaDon.findFirst({
+      where: { id: dto.hoaDonGocId, chi_nhanh_id: chiNhanhId },
+      include: {
+        chi_tiet_hoa_dons: {
+          include: {
+            don_vi: true,
+            phan_bo_los: { include: { lo_hang: true } },
+            chi_tiet_doi_tras: true,
+          },
+        },
+      },
+    });
+
+    if (!hoaDonGoc) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy hóa đơn gốc',
+      });
+    }
+
+    if (hoaDonGoc.trang_thai === TrangThaiHoaDon.DA_HUY) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Hóa đơn gốc đã bị hủy, không thể lập phiếu đổi trả',
+      });
+    }
+
+    const cauHinhDiem = await this.prisma.cauHinh.findUnique({
+      where: {
+        chi_nhanh_id_ten_tham_so: {
+          chi_nhanh_id: chiNhanhId,
+          ten_tham_so: 'diem.so_tien_moi_diem',
+        },
+      },
+    });
+    const soTienMoiDiem = Number(cauHinhDiem?.gia_tri ?? '10000');
+
+    return this.prisma.$transaction(async (tx) => {
+      const maPhieu = `DT-${Date.now().toString().slice(-8)}`;
+      const phieuDoiTra = await tx.phieuDoiTra.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ma_phieu: maPhieu,
+          hoa_don_goc_id: hoaDonGoc.id,
+          hinh_thuc: dto.hinhThuc,
+          ly_do: dto.lyDo.trim(),
+          nguoi_lap_id: nguoiLapId,
+          nguoi_duyet_id: nguoiDuyetId ?? nguoiLapId,
+          tong_tien_hoan: 0n,
+          tao_boi: nguoiLapId,
+        },
+      });
+
+      let tongTienHoan = 0n;
+      const danhSachDongHoan = [];
+      const danhSachDongDeXuatHuy: Array<{
+        loHangId: string;
+        soLuongCoSo: number;
+        lyDoChiTiet: LyDoChiTietHuyHang;
+      }> = [];
+
+      for (const dongDto of dto.dong) {
+        const chiTietGoc = hoaDonGoc.chi_tiet_hoa_dons.find(
+          (ct) => ct.id === dongDto.chiTietHoaDonId,
+        );
+        if (!chiTietGoc) {
+          throw new NotFoundException({
+            maLoi: 'KHONG_TIM_THAY',
+            thongDiep: `Dòng chi tiết hóa đơn ${dongDto.chiTietHoaDonId} không thuộc hóa đơn gốc`,
+          });
+        }
+
+        const slDaBan = Number(chiTietGoc.so_luong);
+        const slDaTraTruoc = chiTietGoc.chi_tiet_doi_tras.reduce(
+          (sum, dt) => sum + Number(dt.so_luong),
+          0,
+        );
+
+        if (slDaTraTruoc + dongDto.soLuong > slDaBan + 0.0001) {
+          throw new ConflictException({
+            maLoi: 'KHONG_DU_TON',
+            thongDiep: `Số lượng trả (${dongDto.soLuong}) vượt quá số lượng còn có thể trả (${slDaBan - slDaTraTruoc}) của dòng hàng`,
+          });
+        }
+
+        // Tiền hoàn dòng = thanh_tien sau phân bổ * (soLuongTra / soLuongDaBan) (SRS 6.8 bước 8)
+        const tienHoanDong = BigInt(
+          lamTronNuaLen(
+            (Number(chiTietGoc.thanh_tien) * dongDto.soLuong) / slDaBan,
+          ),
+        );
+        tongTienHoan += tienHoanDong;
+
+        const chiTietDt = await tx.chiTietDoiTra.create({
+          data: {
+            phieu_id: phieuDoiTra.id,
+            chi_tiet_hoa_don_id: chiTietGoc.id,
+            so_luong: dongDto.soLuong,
+            tinh_trang_hang: dongDto.tinhTrangHang,
+            thanh_tien: tienHoanDong,
+            tao_boi: nguoiLapId,
+          },
+        });
+
+        const heSoQuyDoi = Number(chiTietGoc.don_vi.he_so_quy_doi);
+        let slCoSoCanXuLy = Number((dongDto.soLuong * heSoQuyDoi).toFixed(3));
+
+        // Hoàn lại vào các lô gốc trong phan_bo_lo
+        for (const pb of chiTietGoc.phan_bo_los) {
+          if (slCoSoCanXuLy <= 0) break;
+          const slLo = Math.min(slCoSoCanXuLy, Number(pb.so_luong));
+          slCoSoCanXuLy = Number((slCoSoCanXuLy - slLo).toFixed(3));
+
+          const loConHan =
+            pb.lo_hang.trang_thai !== TrangThaiLo.HET_HAN &&
+            (!pb.lo_hang.han_su_dung ||
+              pb.lo_hang.han_su_dung.getTime() >= new Date().setHours(0, 0, 0, 0));
+
+          if (dongDto.tinhTrangHang === 'CON_TOT' && loConHan) {
+            await this.khoService.congKhoLoCuThe(tx, chiNhanhId, {
+              loHangId: pb.lo_hang_id,
+              hangHoaId: chiTietGoc.hang_hoa_id,
+              soLuongCong: slLo,
+              loaiBienDong: LoaiBienDongTon.DOI_TRA,
+              chungTuLoai: 'PHIEU_DOI_TRA',
+              chungTuId: phieuDoiTra.id,
+              creatorName: nguoiLapId,
+            });
+          } else {
+            // Hàng hỏng lỗi hoặc lô đã quá hạn -> cộng lại lô tạm thời rồi lập phiếu hủy CHO_DUYET
+            await this.khoService.congKhoLoCuThe(tx, chiNhanhId, {
+              loHangId: pb.lo_hang_id,
+              hangHoaId: chiTietGoc.hang_hoa_id,
+              soLuongCong: slLo,
+              loaiBienDong: LoaiBienDongTon.DOI_TRA,
+              chungTuLoai: 'PHIEU_DOI_TRA',
+              chungTuId: phieuDoiTra.id,
+              creatorName: nguoiLapId,
+            });
+            danhSachDongDeXuatHuy.push({
+              loHangId: pb.lo_hang_id,
+              soLuongCoSo: slLo,
+              lyDoChiTiet: loConHan
+                ? LyDoChiTietHuyHang.LOI
+                : LyDoChiTietHuyHang.HET_HAN,
+            });
+          }
+        }
+
+        danhSachDongHoan.push({
+          id: chiTietDt.id,
+          chiTietHoaDonId: chiTietGoc.id,
+          soLuong: Number(chiTietDt.so_luong),
+          tinhTrangHang: chiTietDt.tinh_trang_hang,
+          thanhTienHoan: Number(chiTietDt.thanh_tien),
+        });
+      }
+
+      let phieuHuyDeXuatId: string | null = null;
+      if (danhSachDongDeXuatHuy.length > 0) {
+        const phieuHuy = await tx.phieuHuyHang.create({
+          data: {
+            chi_nhanh_id: chiNhanhId,
+            ma_phieu: `PH-DT-${Date.now().toString().slice(-6)}`,
+            ly_do: `Đề xuất hủy hàng lỗi/quá hạn từ phiếu đổi trả ${maPhieu}`,
+            nguoi_lap_id: nguoiLapId,
+            trang_thai: TrangThaiPhieu.CHO_DUYET,
+            tao_boi: nguoiLapId,
+            chi_tiet_huy_hangs: {
+              create: danhSachDongDeXuatHuy.map((dh) => ({
+                lo_hang_id: dh.loHangId,
+                so_luong: dh.soLuongCoSo,
+                ly_do_chi_tiet: dh.lyDoChiTiet,
+                tao_boi: nguoiLapId,
+              })),
+            },
+          },
+        });
+        phieuHuyDeXuatId = phieuHuy.id;
+      }
+
+      await tx.phieuDoiTra.update({
+        where: { id: phieuDoiTra.id },
+        data: { tong_tien_hoan: tongTienHoan },
+      });
+
+      // FR-KH-11 & D17: Thu hồi điểm đã tích cho phần hàng trả (thu tới sàn 0 và ghi phần thiếu vào lý do)
+      let diemThuHoi = 0;
+      let diemThieuChuaThuDuoc = 0;
+
+      if (hoaDonGoc.khach_hang_id && soTienMoiDiem > 0) {
+        const kh = await tx.khachHang.findUnique({
+          where: { id: hoaDonGoc.khach_hang_id },
+        });
+        if (kh) {
+          const diemCanThuHoi = Math.floor(Number(tongTienHoan) / soTienMoiDiem);
+          if (diemCanThuHoi > 0) {
+            diemThuHoi = Math.min(kh.diem_hien_co, diemCanThuHoi);
+            diemThieuChuaThuDuoc = Math.max(0, diemCanThuHoi - kh.diem_hien_co);
+            const soDuMoi = kh.diem_hien_co - diemThuHoi;
+
+            const lyDoThuHoi =
+              diemThieuChuaThuDuoc > 0
+                ? `Thu hồi điểm đổi trả phiếu ${maPhieu} (thu tới sàn 0 điểm, còn thiếu ${diemThieuChuaThuDuoc} điểm chưa thu hồi được)`
+                : `Thu hồi điểm đổi trả phiếu ${maPhieu}`;
+
+            await tx.lichSuDiem.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                khach_hang_id: kh.id,
+                loai: LoaiBienDongDiem.THU_HOI_DIEM,
+                so_diem: -diemThuHoi,
+                so_du_sau: soDuMoi,
+                phieu_doi_tra_id: phieuDoiTra.id,
+                nguoi_thuc_hien_id: nguoiLapId,
+                ly_do: lyDoThuHoi,
+              },
+            });
+
+            await tx.khachHang.update({
+              where: { id: kh.id },
+              data: {
+                diem_hien_co: soDuMoi,
+                phien_ban: { increment: 1 },
+              },
+            });
+          }
+        }
+      }
+
+      await tx.suKienOutbox.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ten_su_kien: 'DoiTraHoanTat',
+          noi_dung: {
+            phieuDoiTraId: phieuDoiTra.id,
+            hoaDonGocId: hoaDonGoc.id,
+            tongTienHoan: Number(tongTienHoan),
+          },
+        },
+      });
+
+      const phanHoi = {
+        id: phieuDoiTra.id,
+        maPhieu: phieuDoiTra.ma_phieu,
+        hoaDonGocId: hoaDonGoc.id,
+        hinhThuc: phieuDoiTra.hinh_thuc,
+        tongTienHoan: Number(tongTienHoan),
+        phuongThucHoanTien: 'TIEN_MAT', // D18: Hoàn tiền mặt từ két
+        diemThuHoi,
+        diemThieuChuaThuDuoc,
+        phieuHuyDeXuatId,
+        chiTiet: danhSachDongHoan,
+      };
+
+      await tx.khoaChongTrung.create({
+        data: {
+          khoa,
+          pham_vi: 'PHIEU_DOI_TRA',
+          ket_qua: phanHoi,
+          het_han: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+
+      return phanHoi;
+    });
+  }
+
+  /**
+   * FR-DT-03: Hủy hóa đơn đã thanh toán (bắt buộc quyền duyệt hoặc X-Token-Duyet, bắt buộc lý do, đảo kho và điểm)
+   */
+  async huyHoaDon(
+    chiNhanhId: string,
+    nguoiThucHienId: string,
+    id: string,
+    dto: HuyHoaDonDto,
+  ) {
+    if (!dto.lyDo || !dto.lyDo.trim()) {
+      throw new UnprocessableEntityException({
+        maLoi: 'THIEU_LY_DO',
+        thongDiep: 'Bắt buộc nhập lý do khi hủy hóa đơn',
+      });
+    }
+
+    const hoaDon = await this.prisma.hoaDon.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+      include: {
+        chi_tiet_hoa_dons: {
+          include: { phan_bo_los: true },
+        },
+      },
+    });
+
+    if (!hoaDon) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy hóa đơn cần hủy',
+      });
+    }
+
+    if (hoaDon.trang_thai === TrangThaiHoaDon.DA_HUY) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Hóa đơn này đã ở trạng thái DA_HUY',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Cộng lại tồn các lô đã trừ qua KhoService
+      for (const ct of hoaDon.chi_tiet_hoa_dons) {
+        for (const pb of ct.phan_bo_los) {
+          await this.khoService.congKhoLoCuThe(tx, chiNhanhId, {
+            loHangId: pb.lo_hang_id,
+            hangHoaId: ct.hang_hoa_id,
+            soLuongCong: Number(pb.so_luong),
+            loaiBienDong: LoaiBienDongTon.DOI_TRA,
+            chungTuLoai: 'HUY_HOA_DON',
+            chungTuId: hoaDon.id,
+            creatorName: nguoiThucHienId,
+          });
+        }
+      }
+
+      // 2. Hoàn điểm đã dùng (HOAN_DIEM) và thu hồi điểm đã tích (THU_HOI_DIEM, sàn 0 theo D17)
+      if (hoaDon.khach_hang_id) {
+        const kh = await tx.khachHang.findUnique({
+          where: { id: hoaDon.khach_hang_id },
+        });
+        if (kh) {
+          let soDu = kh.diem_hien_co;
+
+          if (hoaDon.diem_dung > 0) {
+            soDu += hoaDon.diem_dung;
+            await tx.lichSuDiem.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                khach_hang_id: kh.id,
+                loai: LoaiBienDongDiem.HOAN_DIEM,
+                so_diem: hoaDon.diem_dung,
+                so_du_sau: soDu,
+                hoa_don_id: hoaDon.id,
+                nguoi_thuc_hien_id: nguoiThucHienId,
+                ly_do: `Hoàn điểm voucher do hủy hóa đơn ${hoaDon.ma_hd}`,
+              },
+            });
+          }
+
+          if (hoaDon.diem_tich > 0) {
+            const diemThuHoi = Math.min(soDu, hoaDon.diem_tich);
+            const diemThieu = Math.max(0, hoaDon.diem_tich - soDu);
+            soDu -= diemThuHoi;
+
+            await tx.lichSuDiem.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                khach_hang_id: kh.id,
+                loai: LoaiBienDongDiem.THU_HOI_DIEM,
+                so_diem: -diemThuHoi,
+                so_du_sau: soDu,
+                hoa_don_id: hoaDon.id,
+                nguoi_thuc_hien_id: nguoiThucHienId,
+                ly_do:
+                  diemThieu > 0
+                    ? `Thu hồi điểm do hủy hóa đơn ${hoaDon.ma_hd} (thu tới sàn 0, còn thiếu ${diemThieu} điểm)`
+                    : `Thu hồi điểm do hủy hóa đơn ${hoaDon.ma_hd}`,
+              },
+            });
+          }
+
+          await tx.khachHang.update({
+            where: { id: kh.id },
+            data: {
+              diem_hien_co: soDu,
+              phien_ban: { increment: 1 },
+            },
+          });
+        }
+      }
+
+      // 3. Đặt trạng thái DA_HUY (không xóa vật lý)
+      const capNhat = await tx.hoaDon.update({
+        where: { id: hoaDon.id },
+        data: {
+          trang_thai: TrangThaiHoaDon.DA_HUY,
+          huy_boi_id: nguoiThucHienId,
+          huy_ly_do: dto.lyDo.trim(),
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiThucHienId,
+          hanh_dong: 'HUY_HOA_DON',
+          doi_tuong: 'hoa_don',
+          doi_tuong_id: hoaDon.id,
+          gia_tri_truoc: { trangThai: hoaDon.trang_thai },
+          gia_tri_sau: { trangThai: TrangThaiHoaDon.DA_HUY },
+          ly_do: dto.lyDo.trim(),
+          may_id: hoaDon.may_id,
+        },
+      });
+
+      await tx.suKienOutbox.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ten_su_kien: 'HoaDonDaHuy',
+          noi_dung: {
+            hoaDonId: hoaDon.id,
+            maHd: hoaDon.ma_hd,
+            lyDo: dto.lyDo.trim(),
+          },
+        },
+      });
+
+      return {
+        id: capNhat.id,
+        maHd: capNhat.ma_hd,
+        trangThai: capNhat.trang_thai,
+        huyBoiId: capNhat.huy_boi_id,
+        huyLyDo: capNhat.huy_ly_do,
+      };
+    });
+  }
+
+  private chuanHoaSoDienThoai(sdt: string): string {
+    let chuan = sdt.replace(/\s+/g, '');
+    if (chuan.startsWith('+84')) {
+      chuan = '0' + chuan.slice(3);
+    }
+    return chuan;
+  }
+}

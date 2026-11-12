@@ -5,3 +5,4 @@ export class CapNhatCauHinhDto {
   @IsNotEmpty({ message: 'Giá trị cấu hình không được để trống' })
   giaTri: string;
 }
+
