@@ -696,6 +696,7 @@ describe('Giai đoạn 5: Khách Hàng Thân Thiết, Tích/Đổi Điểm, Gi�
       where: {
         chi_nhanh_id: chiNhanhId,
         loai: LoaiCanhBao.LECH_DIEM,
+        noi_dung: { contains: khOffline.ma_kh },
       },
       orderBy: { tao_luc: 'desc' },
     });

@@ -1,7 +1,7 @@
 # TIEN-DO.md — Nhật Ký Tiến Độ Dự Án Hệ Thống Quản Lý Siêu Thị Mini
 
 > Cập nhật lần cuối: 13/11/2026  
-> Trạng thái hiện tại: Đã hoàn thành toàn bộ **Backend Giai đoạn 0 → 5 + Vận hành**, **Frontend POS (`frontend/pos`)**, và **Frontend Quản trị (`frontend/quan-tri`)** (Ant Design `vi_VN` + TanStack Query + MVVM); sẵn sàng kiểm thử tích hợp E2E toàn hệ thống & đóng gói Tauri.
+> Trạng thái hiện tại: Toàn bộ monorepo (`packages/shared`, `backend`, `frontend/pos`, `frontend/quan-tri`) đã hoàn thành và **pass 82/82 tests** (`pnpm -r test`); sẵn sàng chạy thử nghiệm E2E 3 dịch vụ hoặc đóng gói Tauri cho Windows.
 
 ---
 
