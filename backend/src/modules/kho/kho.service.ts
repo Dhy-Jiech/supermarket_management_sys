@@ -1227,17 +1227,17 @@ export class KhoService {
     // Đọc chu kỳ soát hạn mức 1 và mức 2 từ cau_hinh (SRS 5.4 & 6.4 QT-13)
     const cauHinhChuKy1 = await this.prisma.cauHinh.findUnique({
       where: {
-        chi_nhanh_id_ten: {
+        chi_nhanh_id_ten_tham_so: {
           chi_nhanh_id: chiNhanhId,
-          ten: 'can_date.chu_ky_soat_muc_1_ngay',
+          ten_tham_so: 'can_date.chu_ky_soat_muc_1_ngay',
         },
       },
     });
     const cauHinhChuKy2 = await this.prisma.cauHinh.findUnique({
       where: {
-        chi_nhanh_id_ten: {
+        chi_nhanh_id_ten_tham_so: {
           chi_nhanh_id: chiNhanhId,
-          ten: 'can_date.chu_ky_soat_muc_2_ngay',
+          ten_tham_so: 'can_date.chu_ky_soat_muc_2_ngay',
         },
       },
     });
@@ -1532,14 +1532,19 @@ export class KhoService {
   ) {
     if (idempotencyKey) {
       const daXuLy = await this.prisma.khoaChongTrung.findUnique({
-        where: { khoa: idempotencyKey },
+        where: {
+          khoa_pham_vi: {
+            khoa: idempotencyKey,
+            pham_vi: 'PHIEU_HUY_HANG',
+          },
+        },
       });
-      if (daXuLy && daXuLy.phan_hoi) {
-        const phanHoiObj = daXuLy.phan_hoi as any;
+      if (daXuLy && daXuLy.ket_qua) {
+        const phanHoiObj = daXuLy.ket_qua as any;
         if (phanHoiObj?.id) {
           return this.layChiTietPhieuHuyHang(chiNhanhId, phanHoiObj.id);
         }
-        return daXuLy.phan_hoi;
+        return daXuLy.ket_qua;
       }
     }
 
@@ -1599,10 +1604,9 @@ export class KhoService {
         await tx.khoaChongTrung.create({
           data: {
             khoa: idempotencyKey,
-            duong_dan: '/api/v1/phieu-huy-hang',
-            ma_trang_thai: 201,
-            phan_hoi: { id: phieu.id, maPhieu: phieu.ma_phieu },
-            het_han_luc: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            pham_vi: 'PHIEU_HUY_HANG',
+            ket_qua: { id: phieu.id, maPhieu: phieu.ma_phieu },
+            het_han: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         });
       }
@@ -1742,18 +1746,18 @@ export class KhoService {
       await tx.nhatKyHeThong.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          nguoi_thuc_hien_id: nguoiXacNhanId,
+          tai_khoan_id: nguoiXacNhanId,
           hanh_dong: 'XAC_NHAN_PHIEU_HUY_HANG',
           doi_tuong: 'PHIEU_HUY_HANG',
           doi_tuong_id: phieu.id,
-          gia_tri_cu: {
+          gia_tri_truoc: {
             trangThai: phieu.trang_thai,
             chiTiet: chiTietTruocSau.map((c) => ({
               loHangId: c.loHangId,
               tonTruoc: c.tonTruoc,
             })),
           },
-          gia_tri_moi: {
+          gia_tri_sau: {
             trangThai: TrangThaiPhieu.HOAN_TAT,
             chiPhiHaoHut: Number(tongChiPhiHaoHut),
             chiTiet: chiTietTruocSau.map((c) => ({

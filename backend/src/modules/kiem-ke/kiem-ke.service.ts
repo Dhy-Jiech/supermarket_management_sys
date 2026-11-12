@@ -133,27 +133,19 @@ export class KiemKeService {
     const nhomHangs = await this.prisma.nhomHang.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
-        trang_thai: true,
-        chu_ky_kiem_ke: { not: null },
+        chu_ky_kiem_ke: { gt: 0 },
       },
     });
 
     const nhomCanKiemKe: Array<{
       nhomHangId: string;
       tenNhom: string;
-      chuKy: string;
+      chuKyNgay: number;
       soNgayChuaKiem: number;
     }> = [];
 
     for (const nhom of nhomHangs) {
-      const chuKyStr = (nhom.chu_ky_kiem_ke || '').toUpperCase();
-      let soNgayChuKy = 7;
-      if (chuKyStr.includes('NGAY')) soNgayChuKy = 1;
-      else if (chuKyStr.includes('TUAN')) soNgayChuKy = 7;
-      else if (chuKyStr.includes('THANG')) soNgayChuKy = 30;
-      else if (!Number.isNaN(Number(chuKyStr)) && Number(chuKyStr) > 0) {
-        soNgayChuKy = Number(chuKyStr);
-      }
+      const soNgayChuKy = Number(nhom.chu_ky_kiem_ke) || 7;
 
       const phieuCuoi = await this.prisma.phieuKiemKe.findFirst({
         where: {
@@ -174,7 +166,7 @@ export class KiemKeService {
         nhomCanKiemKe.push({
           nhomHangId: nhom.id,
           tenNhom: nhom.ten_nhom,
-          chuKy: nhom.chu_ky_kiem_ke || 'TUAN',
+          chuKyNgay: soNgayChuKy,
           soNgayChuaKiem,
         });
       }
@@ -229,8 +221,8 @@ export class KiemKeService {
         const hangHoas = await tx.hangHoa.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
-            trang_thai: true,
-            loai: { notIn: [LoaiHang.DICH_VU, LoaiHang.COMBO] },
+            trang_thai: 'DANG_BAN',
+            loai_hang: { notIn: [LoaiHang.DICH_VU, LoaiHang.COMBO] },
             ...(keHoach.nhom_hang_id
               ? { nhom_hang_id: keHoach.nhom_hang_id }
               : {}),
@@ -578,14 +570,19 @@ export class KiemKeService {
   ) {
     if (idempotencyKey) {
       const daXuLy = await this.prisma.khoaChongTrung.findUnique({
-        where: { khoa: idempotencyKey },
+        where: {
+          khoa_pham_vi: {
+            khoa: idempotencyKey,
+            pham_vi: 'PHIEU_DIEU_CHINH',
+          },
+        },
       });
-      if (daXuLy && daXuLy.phan_hoi) {
-        const phanHoiObj = daXuLy.phan_hoi as any;
+      if (daXuLy && daXuLy.ket_qua) {
+        const phanHoiObj = daXuLy.ket_qua as any;
         if (phanHoiObj?.id) {
           return this.layChiTietPhieuDieuChinh(chiNhanhId, phanHoiObj.id);
         }
-        return daXuLy.phan_hoi;
+        return daXuLy.ket_qua;
       }
     }
 
@@ -723,10 +720,9 @@ export class KiemKeService {
         await tx.khoaChongTrung.create({
           data: {
             khoa: idempotencyKey,
-            duong_dan: '/api/v1/phieu-dieu-chinh',
-            ma_trang_thai: 201,
-            phan_hoi: { id: phieu.id, maPhieu: phieu.ma_phieu },
-            het_han_luc: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            pham_vi: 'PHIEU_DIEU_CHINH',
+            ket_qua: { id: phieu.id, maPhieu: phieu.ma_phieu },
+            het_han: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         });
       }
@@ -826,9 +822,9 @@ export class KiemKeService {
       // Kiểm tra cấu hình kho.cho_phep_tu_duyet (CQ-05: mặc định true cho cửa hàng gộp vai trò)
       const cauHinhTuDuyet = await tx.cauHinh.findUnique({
         where: {
-          chi_nhanh_id_ten: {
+          chi_nhanh_id_ten_tham_so: {
             chi_nhanh_id: chiNhanhId,
-            ten: 'kho.cho_phep_tu_duyet',
+            ten_tham_so: 'kho.cho_phep_tu_duyet',
           },
         },
       });
@@ -901,11 +897,11 @@ export class KiemKeService {
       await tx.nhatKyHeThong.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          nguoi_thuc_hien_id: nguoiDuyetId,
+          tai_khoan_id: nguoiDuyetId,
           hanh_dong: 'DUYET_PHIEU_DIEU_CHINH',
           doi_tuong: 'PHIEU_DIEU_CHINH',
           doi_tuong_id: phieu.id,
-          gia_tri_cu: {
+          gia_tri_truoc: {
             trangThai: TrangThaiPhieu.CHO_DUYET,
             giaTriTruoc: Number(tongGiaTriTruoc),
             chiTiet: chiTietBienDong.map((c) => ({
@@ -913,7 +909,7 @@ export class KiemKeService {
               tonTruoc: c.tonTruoc,
             })),
           },
-          gia_tri_moi: {
+          gia_tri_sau: {
             trangThai: TrangThaiPhieu.HOAN_TAT,
             giaTriSau: Number(tongGiaTriSau),
             chiTiet: chiTietBienDong.map((c) => ({
@@ -1002,12 +998,12 @@ export class KiemKeService {
       await tx.nhatKyHeThong.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          nguoi_thuc_hien_id: nguoiDuyetId,
+          tai_khoan_id: nguoiDuyetId,
           hanh_dong: 'KHONG_DUYET_PHIEU_DIEU_CHINH',
           doi_tuong: 'PHIEU_DIEU_CHINH',
           doi_tuong_id: phieu.id,
-          gia_tri_cu: { trangThai: TrangThaiPhieu.CHO_DUYET },
-          gia_tri_moi: {
+          gia_tri_truoc: { trangThai: TrangThaiPhieu.CHO_DUYET },
+          gia_tri_sau: {
             trangThai: TrangThaiPhieu.KHONG_DUYET,
             lyDoKhongDuyet: dto.lyDo || null,
           },
