@@ -1,4 +1,4 @@
-import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck, ClipboardList, Camera } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck, ClipboardList, Camera, Inbox } from 'lucide-react';
 import type { CaLamViecPos, HangDoiHoaDon, ThongTinNguoiDungPos } from '../../models/types';
 
 interface ThanhTrenPosProps {
@@ -9,6 +9,7 @@ interface ThanhTrenPosProps {
   tongSanPhamCache: number;
   danhSachChoDongBo: HangDoiHoaDon[];
   onMoHangDoi: () => void;
+  onMoNhanHang: () => void;
   onMoKiemKe: () => void;
   onMoKiemThu: () => void;
   onMoCaHoacKetCa: () => void;
@@ -24,6 +25,7 @@ export function ThanhTrenPos({
   tongSanPhamCache,
   danhSachChoDongBo,
   onMoHangDoi,
+  onMoNhanHang,
   onMoKiemKe,
   onMoKiemThu,
   onMoCaHoacKetCa,
@@ -32,6 +34,7 @@ export function ThanhTrenPos({
 }: ThanhTrenPosProps) {
   const soHoaDonCho = danhSachChoDongBo.length;
   const coLoi = danhSachChoDongBo.some((h) => h.trangThai === 'LOI');
+  const coQuyenNhanHang = nguoiDung.quyen?.includes('nhan_hang.ghi') ?? false;
 
   return (
     <header className="pos-topbar">
@@ -76,6 +79,19 @@ export function ThanhTrenPos({
           <RefreshCw size={14} />
           Tải giá
         </button>
+
+        {coQuyenNhanHang && (
+          <button
+            type="button"
+            className="btn btn-ghost-dark"
+            onClick={onMoNhanHang}
+            disabled={laOffline}
+            title="Nhận hàng từ nhà cung cấp & nhập kho FEFO"
+          >
+            <Inbox size={14} />
+            Nhận hàng
+          </button>
+        )}
 
         <button
           type="button"

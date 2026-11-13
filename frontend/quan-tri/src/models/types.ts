@@ -34,6 +34,7 @@ export interface DonViQuyDoiQt {
   heSoQuyDoi: number;
   maVach: string | null;
   giaBan: number;
+  giaNhap?: number;
   laCoSo: boolean;
 }
 
@@ -52,6 +53,15 @@ export interface HangHoaQt {
   daXoaLuc?: string | null;
 }
 
+export interface HangHoaNccQt {
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  /** Giá bán của NCC cho mặt hàng (giá nhập mặc định, đồng) */
+  donGiaNcc: number;
+}
+
 export interface NhaCungCapQt {
   id: string;
   maNcc: string;
@@ -61,6 +71,7 @@ export interface NhaCungCapQt {
   dieuKhoanTt: string | null;
   congNoHienTai: number;
   daXoaLuc?: string | null;
+  hangHoaCungCap: HangHoaNccQt[];
 }
 
 export interface DeXuatMuaHangQt {
@@ -81,7 +92,106 @@ export interface CongNoNccQt {
   dieuKhoanTt: string | null;
   tongGhiNo: number;
   tongGhiGiam: number;
+  tongTraHang?: number;
   duNoHienTai: number;
+}
+
+export interface ChiTietDonDatHangQt {
+  id: string;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  batBuocLo: boolean;
+  batBuocHanDung: boolean;
+  slDeXuat: number;
+  slDat: number;
+  slDaNhan: number;
+  slConLai: number;
+  donGiaDuKien: number;
+  daXemXet: boolean;
+}
+
+export interface DonDatHangQt {
+  id: string;
+  maDon: string;
+  ngayLap: string;
+  trangThai: string;
+  kenhGui: string | null;
+  guiLuc: string | null;
+  ghiChu: string | null;
+  tongTien: number;
+  nccId: string;
+  ncc: { id: string; maNcc: string; tenNcc: string; soDienThoai?: string | null } | null;
+  nguoiLap: string;
+  soPhieuNhan: number;
+  /** Đã bấm "Yêu cầu bổ sung" cho đơn thiếu/lỗi */
+  choPhepNhanBoSung?: boolean;
+  /** Backend tính: được phép bấm Nhận hàng (chưa nhận lần nào, hoặc đã yêu cầu bổ sung & mọi phiếu trước đã đối soát) */
+  coTheNhanHang?: boolean;
+  chiTietList: ChiTietDonDatHangQt[];
+  phieuNhanHangs: { id: string; maPhieu: string; ngayNhan: string; ketQua: string; daDoiSoat?: boolean }[];
+}
+
+export interface ChiTietPhieuNhanHangQt {
+  id: string;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  loHangId: string | null;
+  maLo: string | null;
+  slDat: number;
+  slThucNhan: number;
+  slThieu: number;
+  slLoi: number;
+  loaiLoi: string | null;
+  laSaiHang: boolean;
+  hanSuDung: string | null;
+  giaNhap: number;
+  /** Tổng SL NCC giao tới = SL đạt chuẩn nhập kho + SL lỗi trả ngay */
+  slTongGiao?: number;
+  thanhTien?: number;
+}
+
+export interface PhieuNhanHangQt {
+  id: string;
+  maPhieu: string;
+  donDatHangId: string | null;
+  maDonDat: string | null;
+  trangThaiDonDat: string | null;
+  nccId: string;
+  tenNcc: string;
+  ngayNhan: string;
+  nguoiNhan: string;
+  ketQua: string;
+  tongTienNhap: number;
+  daDoiSoat?: boolean;
+  doiSoatLuc?: string | null;
+  chiTietList: ChiTietPhieuNhanHangQt[];
+}
+
+export interface PhieuTraHangQt {
+  id: string;
+  maPhieu: string;
+  phieuNhanId: string;
+  maPhieuNhan: string;
+  tenNcc: string;
+  ngayTra: string;
+  lyDo: string | null;
+  trangThai: string;
+  tongTienGiamNo: number;
+  chiTietList: {
+    id: string;
+    hangHoaId: string;
+    maHang: string;
+    tenHang: string;
+    loHangId: string | null;
+    maLo: string | null;
+    soLuong: number;
+    lyDoTra: string;
+    donGia: number;
+  }[];
 }
 
 export interface TonKhoQt {

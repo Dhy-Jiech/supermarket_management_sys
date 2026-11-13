@@ -12,6 +12,7 @@ import { ThanhTrenPos } from './components/ThanhTrenPos';
 import { KetCaModal, MoCaModal } from './modals/DangNhapVaCaModals';
 import { KiemKePosModal } from './modals/KiemKePosModal';
 import { KiemThuPosModal } from './modals/KiemThuPosModal';
+import { NhanHangPosModal } from './modals/NhanHangPosModal';
 import {
   GiamGiaTayModal,
   HangDoiOfflineModal,
@@ -53,6 +54,7 @@ export const PosBanHangView: React.FC = () => {
   const [moGiamGiaTay, setMoGiamGiaTay] = useState(false);
   const [moKetCa, setMoKetCa] = useState(false);
   const [moHangDoi, setMoHangDoi] = useState(false);
+  const [moNhanHang, setMoNhanHang] = useState(false);
   const [moKiemKe, setMoKiemKe] = useState(false);
   const [moKiemThu, setMoKiemThu] = useState(false);
   const [phuongThucThanhToanMo, setPhuongThucThanhToanMo] =
@@ -73,6 +75,7 @@ export const PosBanHangView: React.FC = () => {
     moGiamGiaTay ||
     moKetCa ||
     moHangDoi ||
+    moNhanHang ||
     moKiemKe ||
     moKiemThu ||
     phuongThucThanhToanMo !== null;
@@ -122,6 +125,7 @@ export const PosBanHangView: React.FC = () => {
         tongSanPhamCache={tongSanPhamCache}
         danhSachChoDongBo={danhSachChoDongBo}
         onMoHangDoi={() => setMoHangDoi(true)}
+        onMoNhanHang={() => setMoNhanHang(true)}
         onMoKiemKe={() => setMoKiemKe(true)}
         onMoKiemThu={() => setMoKiemThu(true)}
         onMoCaHoacKetCa={() => setMoKetCa(true)}
@@ -244,6 +248,7 @@ export const PosBanHangView: React.FC = () => {
         />
       )}
       {moHangDoi && <HangDoiOfflineModal onDong={() => setMoHangDoi(false)} />}
+      <NhanHangPosModal mo={moNhanHang} onDong={() => setMoNhanHang(false)} />
       <KiemKePosModal mo={moKiemKe} onDong={() => setMoKiemKe(false)} />
       <KiemThuPosModal mo={moKiemThu} onDong={() => setMoKiemThu(false)} />
     </div>

@@ -51,6 +51,11 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   // Phiếu / Đơn đặt / Kiểm kê / Điều chỉnh
   NHAP: { nhan: 'Bản nháp', mau: 'default' },
   DA_GUI: { nhan: 'Đã gửi NCC', mau: 'blue' },
+  DU: { nhan: 'Nhận đủ', mau: 'green' },
+  THIEU: { nhan: 'Nhận thiếu', mau: 'orange' },
+  HONG: { nhan: 'Có hàng hỏng', mau: 'red' },
+  THIEU_VA_LOI: { nhan: 'Thiếu & Lỗi', mau: 'orange' },
+  SAI_HANG: { nhan: 'Sai hàng', mau: 'purple' },
   CHO_DUYET: { nhan: 'Chờ duyệt', mau: 'orange' },
   DA_DUYET: { nhan: 'Đã duyệt', mau: 'green' },
   TU_CHOI: { nhan: 'Từ chối', mau: 'red' },
@@ -96,5 +101,10 @@ export function layNhanTrangThai(ma?: string | null): ThongTinNhanTrangThai {
   const tim = NHAN_TRANG_THAI[ma];
   if (tim) return tim;
   return { nhan: ma, mau: 'default' };
+}
+
+export function layNhanTrangThaiDonHang(ma?: string | null): ThongTinNhanTrangThai {
+  if (ma === 'LOI') return { nhan: 'Có hàng lỗi', mau: 'red' };
+  return layNhanTrangThai(ma);
 }
 

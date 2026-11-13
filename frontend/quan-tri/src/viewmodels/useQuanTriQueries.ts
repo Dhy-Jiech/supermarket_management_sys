@@ -122,6 +122,18 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const capNhatDonViQuyDoi = useMutation({
+    mutationFn: (p: {
+      hangHoaId: string;
+      danhSach: Parameters<typeof quanTriApi.capNhatDonViQuyDoi>[1];
+    }) => quanTriApi.capNhatDonViQuyDoi(p.hangHoaId, p.danhSach),
+    onSuccess: () => {
+      message.success('Đã cập nhật đơn vị quy đổi & giá');
+      void qc.invalidateQueries({ queryKey: ['danh-muc', 'hang-hoa'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const xoaMemNhomHang = useMutation({
     mutationFn: (id: string) => quanTriApi.xoaMemNhomHang(id),
     onSuccess: () => {
@@ -182,14 +194,22 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
     doiGia,
     taoHangHoa,
     capNhatHangHoa,
+    capNhatDonViQuyDoi,
     xoaMemHangHoa,
     khoiPhucHangHoa,
     xoaVinhVienHangHoa,
   };
 }
 
-export function useMuaHangQueries(chiLayDaXoaNcc = false) {
+export function useMuaHangQueries(
+  chiLayDaXoaNcc = false,
+  quyen?: { coQuyenMuaHang?: boolean; coQuyenCongNo?: boolean; coQuyenNhanHang?: boolean },
+) {
   const qc = useQueryClient();
+  const coMuaHang = quyen?.coQuyenMuaHang ?? true;
+  const coCongNo = quyen?.coQuyenCongNo ?? true;
+  const coNhanHang = quyen?.coQuyenNhanHang ?? true;
+
   const nhaCungCap = useQuery({
     queryKey: ['mua-hang', 'ncc', chiLayDaXoaNcc],
     queryFn: () => quanTriApi.layNhaCungCap(chiLayDaXoaNcc),
@@ -197,14 +217,32 @@ export function useMuaHangQueries(chiLayDaXoaNcc = false) {
   const deXuat = useQuery({
     queryKey: ['mua-hang', 'de-xuat'],
     queryFn: () => quanTriApi.layDeXuatMuaHang(),
+    enabled: coMuaHang,
   });
   const lichSu = useQuery({
     queryKey: ['mua-hang', 'lich-su'],
     queryFn: () => quanTriApi.layLichSuMuaHang(),
+    enabled: coMuaHang,
   });
   const congNo = useQuery({
     queryKey: ['mua-hang', 'cong-no'],
     queryFn: () => quanTriApi.layCongNoNcc(),
+    enabled: coCongNo,
+  });
+  const donDatHang = useQuery({
+    queryKey: ['mua-hang', 'don-dat-hang'],
+    queryFn: () => quanTriApi.layDonDatHang(),
+    enabled: coMuaHang || coNhanHang,
+  });
+  const phieuNhanHang = useQuery({
+    queryKey: ['mua-hang', 'phieu-nhan-hang'],
+    queryFn: () => quanTriApi.layPhieuNhanHang(),
+    enabled: coNhanHang,
+  });
+  const phieuTraHang = useQuery({
+    queryKey: ['mua-hang', 'phieu-tra-hang'],
+    queryFn: () => quanTriApi.layPhieuTraHang(),
+    enabled: coNhanHang,
   });
 
   const taoNcc = useMutation({
@@ -262,17 +300,129 @@ export function useMuaHangQueries(chiLayDaXoaNcc = false) {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const taoDonDatHang = useMutation({
+    mutationFn: (body: Parameters<typeof quanTriApi.taoDonDatHang>[0]) =>
+      quanTriApi.taoDonDatHang(body),
+    onSuccess: () => {
+      message.success('Đã tạo đơn đặt hàng nháp');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const capNhatDonDatHang = useMutation({
+    mutationFn: (p: { id: string; body: Parameters<typeof quanTriApi.capNhatDonDatHang>[1] }) =>
+      quanTriApi.capNhatDonDatHang(p.id, p.body),
+    onSuccess: () => {
+      message.success('Đã cập nhật đơn đặt hàng');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const guiDonDatHang = useMutation({
+    mutationFn: (p: { id: string; kenhGui: 'ZALO' | 'PDF'; xacNhanDaXemXet?: boolean }) =>
+      quanTriApi.guiDonDatHang(p.id, { kenhGui: p.kenhGui, xacNhanDaXemXet: p.xacNhanDaXemXet }),
+    onSuccess: () => {
+      message.success('Đã gửi đơn đặt hàng cho nhà cung cấp');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const huyDonDatHang = useMutation({
+    mutationFn: (id: string) => quanTriApi.huyDonDatHang(id),
+    onSuccess: () => {
+      message.success('Đã hủy đơn đặt hàng');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const yeuCauBoSung = useMutation({
+    mutationFn: (p: { id: string; ghiChu: string }) =>
+      quanTriApi.yeuCauBoSungDonHang(p.id, p.ghiChu),
+    onSuccess: () => {
+      message.success('Đã ghi nhận yêu cầu NCC giao bổ sung');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const taoPhieuNhanHang = useMutation({
+    mutationFn: (p: {
+      body: Parameters<typeof quanTriApi.taoPhieuNhanHang>[0];
+      idempotencyKey?: string;
+    }) => quanTriApi.taoPhieuNhanHang(p.body, p.idempotencyKey),
+    onSuccess: () => {
+      message.success('Đã xác nhận nhận hàng & nhập kho FEFO');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['danh-muc'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const taoPhieuTraHang = useMutation({
+    mutationFn: (body: Parameters<typeof quanTriApi.taoPhieuTraHang>[0]) =>
+      quanTriApi.taoPhieuTraHang(body),
+    onSuccess: () => {
+      message.success('Đã lập phiếu trả hàng nhà cung cấp');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const xacNhanPhieuTraHang = useMutation({
+    mutationFn: (id: string) => quanTriApi.xacNhanPhieuTraHang(id),
+    onSuccess: () => {
+      message.success('Đã xác nhận hoàn tất phiếu trả hàng & giảm công nợ');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const ganHangHoaNcc = useMutation({
+    mutationFn: (p: { nccId: string; danhSach: { hangHoaId: string; donGiaNcc: number }[] }) =>
+      quanTriApi.ganHangHoaChoNcc(p.nccId, p.danhSach),
+    onSuccess: () => {
+      message.success('Đã cập nhật danh sách hàng hóa & giá nhập của nhà cung cấp');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const chotDoiSoatPhieuNhan = useMutation({
+    mutationFn: (p: {
+      id: string;
+      body: Parameters<typeof quanTriApi.chotDoiSoatPhieuNhan>[1];
+    }) => quanTriApi.chotDoiSoatPhieuNhan(p.id, p.body),
+    onSuccess: () => {
+      message.success('Đã chốt đối soát phiếu nhận hàng & đồng bộ kho/công nợ');
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['danh-muc'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   return {
     nhaCungCap,
     deXuat,
     lichSu,
     congNo,
+    donDatHang,
+    phieuNhanHang,
+    phieuTraHang,
     taoNcc,
     capNhatNcc,
     xoaMemNcc,
     khoiPhucNcc,
     xoaVinhVienNcc,
+    ganHangHoaNcc,
     thanhToanNo,
+    taoDonDatHang,
+    capNhatDonDatHang,
+    guiDonDatHang,
+    huyDonDatHang,
+    yeuCauBoSung,
+    taoPhieuNhanHang,
+    chotDoiSoatPhieuNhan,
+    taoPhieuTraHang,
+    xacNhanPhieuTraHang,
   };
 }
 

@@ -7,11 +7,14 @@ import {
   RollbackOutlined,
   SearchOutlined,
   StopOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import { layNhanTrangThai } from '@sieuthi/shared';
 import {
+  Alert,
   Button,
   Card,
+  Divider,
   Form,
   Input,
   type InputRef,
@@ -49,6 +52,7 @@ export const DanhMucPage: React.FC = () => {
     doiGia,
     taoHangHoa,
     capNhatHangHoa,
+    capNhatDonViQuyDoi,
     xoaMemHangHoa,
     khoiPhucHangHoa,
     xoaVinhVienHangHoa,
@@ -61,6 +65,29 @@ export const DanhMucPage: React.FC = () => {
   const [donViDoiGia, setDonViDoiGia] = useState<{ donVi: DonViQuyDoiQt; tenHang: string } | null>(
     null,
   );
+  const [donViQuyDoiForm, setDonViQuyDoiForm] = useState<
+    {
+      key: string;
+      id?: string;
+      tenDv: string;
+      heSoQuyDoi: number;
+      giaBan: number;
+      giaNhap: number;
+      maVach: string;
+    }[]
+  >([]);
+  const [hangQuyDoiModal, setHangQuyDoiModal] = useState<HangHoaQt | null>(null);
+  const [dsQuyDoiRieng, setDsQuyDoiRieng] = useState<
+    {
+      key: string;
+      id?: string;
+      tenDv: string;
+      heSoQuyDoi: number;
+      giaBan: number;
+      giaNhap: number;
+      maVach: string;
+    }[]
+  >([]);
 
   const [formHang] = Form.useForm();
   const [formNhom] = Form.useForm();
@@ -116,6 +143,16 @@ export const DanhMucPage: React.FC = () => {
 
   const xuLyLuuHang = async () => {
     const vals = await formHang.validateFields();
+    const dsQuyDoiHopLe = donViQuyDoiForm
+      .filter((d) => d.tenDv.trim() && d.heSoQuyDoi > 0)
+      .map((d) => ({
+        id: d.id,
+        tenDv: d.tenDv.trim(),
+        heSoQuyDoi: Number(d.heSoQuyDoi),
+        giaBan: Number(d.giaBan ?? 0),
+        giaNhap: Number(d.giaNhap ?? 0),
+        maVach: d.maVach.trim() || undefined,
+      }));
     if (hangDangSua) {
       await capNhatHangHoa.mutateAsync({
         id: hangDangSua.id,
@@ -126,6 +163,7 @@ export const DanhMucPage: React.FC = () => {
           loaiHang: vals.loaiHang,
           donViCoSo: vals.donViCoSo,
           tonToiThieu: Number(vals.tonToiThieu ?? 0),
+          donViQuyDoiList: dsQuyDoiHopLe,
         },
       });
     } else {
@@ -139,11 +177,56 @@ export const DanhMucPage: React.FC = () => {
         giaBan: Number(vals.giaBanCoSo),
         giaBanCoSo: Number(vals.giaBanCoSo),
         tonToiThieu: Number(vals.tonToiThieu ?? 5),
+        donViQuyDoiList: dsQuyDoiHopLe,
       });
     }
     formHang.resetFields();
     setHangDangSua(null);
+    setDonViQuyDoiForm([]);
     setMoHangModal(false);
+  };
+
+  const moModalQuyDoiRieng = (r: HangHoaQt) => {
+    setHangQuyDoiModal(r);
+    setDsQuyDoiRieng(
+      r.donViQuyDoi
+        .filter((d) => !d.laCoSo)
+        .map((d) => ({
+          key: d.id,
+          id: d.id,
+          tenDv: d.tenDV,
+          heSoQuyDoi: d.heSoQuyDoi,
+          giaBan: d.giaBan,
+          giaNhap: d.giaNhap ?? 0,
+          maVach: d.maVach || '',
+        })),
+    );
+  };
+
+  const xuLyLuuQuyDoiRieng = async () => {
+    if (!hangQuyDoiModal) return;
+    for (const d of dsQuyDoiRieng) {
+      if (!d.tenDv.trim()) {
+        message.warning('Vui lòng nhập đầy đủ Tên đơn vị quy đổi');
+        return;
+      }
+      if (d.heSoQuyDoi <= 0) {
+        message.warning(`Hệ số quy đổi của "${d.tenDv}" phải lớn hơn 0`);
+        return;
+      }
+    }
+    await capNhatDonViQuyDoi.mutateAsync({
+      hangHoaId: hangQuyDoiModal.id,
+      danhSach: dsQuyDoiRieng.map((d) => ({
+        id: d.id,
+        tenDv: d.tenDv.trim(),
+        heSoQuyDoi: Number(d.heSoQuyDoi),
+        giaBan: Number(d.giaBan ?? 0),
+        giaNhap: Number(d.giaNhap ?? 0),
+        maVach: d.maVach.trim() || undefined,
+      })),
+    });
+    setHangQuyDoiModal(null);
   };
 
   const xuLyLuuNhom = async () => {
@@ -252,6 +335,7 @@ export const DanhMucPage: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setHangDangSua(null);
+                        setDonViQuyDoiForm([]);
                         formHang.resetFields();
                         setMoHangModal(true);
                       }}
@@ -318,10 +402,10 @@ export const DanhMucPage: React.FC = () => {
                       },
                       {
                         title: 'Thao tác',
-                        width: 245,
+                        width: 195,
                         render: (_, r) =>
                           xemThungRac ? (
-                            <Space size={4}>
+                            <Space size={4} wrap>
                               <Button
                                 size="small"
                                 type="primary"
@@ -341,59 +425,83 @@ export const DanhMucPage: React.FC = () => {
                               </Popconfirm>
                             </Space>
                           ) : (
-                            <Space size={4}>
-                              <Button
-                                size="small"
-                                icon={<EditOutlined />}
-                                onClick={() => {
-                                  setHangDangSua(r);
-                                  formHang.setFieldsValue({
-                                    maHang: r.maHang,
-                                    tenHang: r.tenHang,
-                                    maVach: r.maVach,
-                                    nhomHangId: r.nhomHangId,
-                                    loaiHang: r.loaiHang,
-                                    donViCoSo: r.donViCoSo,
-                                    tonToiThieu: r.tonToiThieu,
-                                  });
-                                  setMoHangModal(true);
-                                }}
-                              >
-                                Sửa
-                              </Button>
-                              <Popconfirm
-                                title={
-                                  r.trangThai === 'DANG_BAN'
-                                    ? 'Chuyển hàng này sang Ngừng bán?'
-                                    : 'Mở bán lại hàng này?'
-                                }
-                                onConfirm={() =>
-                                  capNhatHangHoa.mutate({
-                                    id: r.id,
-                                    body: {
-                                      trangThai: r.trangThai === 'DANG_BAN' ? 'NGUNG_BAN' : 'DANG_BAN',
-                                    },
-                                  })
-                                }
-                              >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <Space size={4}>
                                 <Button
                                   size="small"
-                                  danger={r.trangThai === 'DANG_BAN'}
-                                  icon={<StopOutlined />}
+                                  icon={<EditOutlined />}
+                                  onClick={() => {
+                                    setHangDangSua(r);
+                                    formHang.setFieldsValue({
+                                      maHang: r.maHang,
+                                      tenHang: r.tenHang,
+                                      maVach: r.maVach,
+                                      nhomHangId: r.nhomHangId,
+                                      loaiHang: r.loaiHang,
+                                      donViCoSo: r.donViCoSo,
+                                      tonToiThieu: r.tonToiThieu,
+                                    });
+                                    setDonViQuyDoiForm(
+                                      r.donViQuyDoi
+                                        .filter((d) => !d.laCoSo)
+                                        .map((d) => ({
+                                          key: d.id,
+                                          id: d.id,
+                                          tenDv: d.tenDV,
+                                          heSoQuyDoi: d.heSoQuyDoi,
+                                          giaBan: d.giaBan,
+                                          giaNhap: d.giaNhap ?? 0,
+                                          maVach: d.maVach || '',
+                                        })),
+                                    );
+                                    setMoHangModal(true);
+                                  }}
                                 >
-                                  {r.trangThai === 'DANG_BAN' ? 'Ngừng' : 'Mở bán'}
+                                  Sửa
                                 </Button>
-                              </Popconfirm>
-                              <Popconfirm
-                                title="Chuyển hàng hóa vào Thùng rác?"
-                                description="Có thể khôi phục trong mục Thùng rác."
-                                onConfirm={() => xoaMemHangHoa.mutate(r.id)}
-                              >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
-                                  Xóa
+                                <Button
+                                  size="small"
+                                  icon={<SwapOutlined />}
+                                  onClick={() => moModalQuyDoiRieng(r)}
+                                >
+                                  Quy đổi ĐVT
                                 </Button>
-                              </Popconfirm>
-                            </Space>
+                              </Space>
+                              <Space size={4}>
+                                <Popconfirm
+                                  title={
+                                    r.trangThai === 'DANG_BAN'
+                                      ? 'Chuyển hàng này sang Ngừng bán?'
+                                      : 'Mở bán lại hàng này?'
+                                  }
+                                  onConfirm={() =>
+                                    capNhatHangHoa.mutate({
+                                      id: r.id,
+                                      body: {
+                                        trangThai: r.trangThai === 'DANG_BAN' ? 'NGUNG_BAN' : 'DANG_BAN',
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Button
+                                    size="small"
+                                    danger={r.trangThai === 'DANG_BAN'}
+                                    icon={<StopOutlined />}
+                                  >
+                                    {r.trangThai === 'DANG_BAN' ? 'Ngừng' : 'Mở bán'}
+                                  </Button>
+                                </Popconfirm>
+                                <Popconfirm
+                                  title="Chuyển hàng hóa vào Thùng rác?"
+                                  description="Có thể khôi phục trong mục Thùng rác."
+                                  onConfirm={() => xoaMemHangHoa.mutate(r.id)}
+                                >
+                                  <Button size="small" danger icon={<DeleteOutlined />}>
+                                    Xóa
+                                  </Button>
+                                </Popconfirm>
+                              </Space>
+                            </div>
                           ),
                       },
                     ]}
@@ -552,6 +660,284 @@ export const DanhMucPage: React.FC = () => {
             </Form.Item>
           )}
         </Form>
+
+        <Divider orientation="left" style={{ margin: '12px 0' }}>
+          Đơn vị quy đổi khác (VD: 1 Cọc = 6 Chai)
+        </Divider>
+        <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Button
+            icon={<PlusOutlined />}
+            onClick={() =>
+              setDonViQuyDoiForm((prev) => [
+                ...prev,
+                {
+                  key: `qd-${Date.now()}-${prev.length}`,
+                  tenDv: '',
+                  heSoQuyDoi: 6,
+                  giaBan: 0,
+                  giaNhap: 0,
+                  maVach: '',
+                },
+              ])
+            }
+          >
+            Thêm đơn vị quy đổi
+          </Button>
+          {donViQuyDoiForm.length > 0 && (
+            <Table
+              size="small"
+              rowKey="key"
+              pagination={false}
+              dataSource={donViQuyDoiForm}
+              columns={[
+                {
+                  title: 'Tên ĐVT',
+                  width: 110,
+                  render: (_, r, idx) => (
+                    <Input
+                      size="small"
+                      placeholder="Cọc / Thùng"
+                      value={r.tenDv}
+                      onChange={(e) =>
+                        setDonViQuyDoiForm((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, tenDv: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: 'Hệ số QĐ',
+                  width: 90,
+                  render: (_, r, idx) => (
+                    <InputNumber
+                      size="small"
+                      min={0.001}
+                      step={1}
+                      style={{ width: '100%' }}
+                      value={r.heSoQuyDoi}
+                      onChange={(v) =>
+                        setDonViQuyDoiForm((prev) =>
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, heSoQuyDoi: Number(v ?? 1) } : x,
+                          ),
+                        )
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: 'Giá bán (đ)',
+                  width: 120,
+                  render: (_, r, idx) => (
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      step={1000}
+                      style={{ width: '100%' }}
+                      value={r.giaBan}
+                      onChange={(v) =>
+                        setDonViQuyDoiForm((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, giaBan: Number(v ?? 0) } : x)),
+                        )
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: 'Giá nhập (đ)',
+                  width: 120,
+                  render: (_, r, idx) => (
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      step={1000}
+                      style={{ width: '100%' }}
+                      value={r.giaNhap}
+                      onChange={(v) =>
+                        setDonViQuyDoiForm((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, giaNhap: Number(v ?? 0) } : x)),
+                        )
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: 'Mã vạch (tùy chọn)',
+                  width: 130,
+                  render: (_, r, idx) => (
+                    <Input
+                      size="small"
+                      placeholder="Tự sinh nếu trống"
+                      value={r.maVach}
+                      onChange={(e) =>
+                        setDonViQuyDoiForm((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, maVach: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  ),
+                },
+                {
+                  title: '',
+                  width: 45,
+                  render: (_, r) => (
+                    <Button
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() =>
+                        setDonViQuyDoiForm((prev) => prev.filter((x) => x.key !== r.key))
+                      }
+                    />
+                  ),
+                },
+              ]}
+            />
+          )}
+        </Space>
+      </Modal>
+
+      <Modal
+        title={`Đơn vị quy đổi: ${hangQuyDoiModal?.tenHang || ''} (Đơn vị gốc: ${hangQuyDoiModal?.donViCoSo || ''})`}
+        open={Boolean(hangQuyDoiModal)}
+        onCancel={() => setHangQuyDoiModal(null)}
+        onOk={() => void xuLyLuuQuyDoiRieng()}
+        okText="Lưu đơn vị quy đổi"
+        confirmLoading={capNhatDonViQuyDoi.isPending}
+        width={780}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message={`Đơn vị cơ sở hiện tại: "${hangQuyDoiModal?.donViCoSo || ''}" (hệ số = 1). Thêm các đơn vị lớn hơn (VD: Cọc = 6, Thùng = 24) kèm giá bán & giá nhập dự kiến.`}
+          />
+          <Button
+            type="dashed"
+            icon={<PlusOutlined />}
+            onClick={() =>
+              setDsQuyDoiRieng((prev) => [
+                ...prev,
+                {
+                  key: `qd-r-${Date.now()}-${prev.length}`,
+                  tenDv: '',
+                  heSoQuyDoi: 6,
+                  giaBan: 0,
+                  giaNhap: 0,
+                  maVach: '',
+                },
+              ])
+            }
+          >
+            Thêm đơn vị quy đổi
+          </Button>
+          <Table
+            size="small"
+            rowKey="key"
+            pagination={false}
+            dataSource={dsQuyDoiRieng}
+            columns={[
+              {
+                title: 'Tên đơn vị',
+                width: 120,
+                render: (_, r, idx) => (
+                  <Input
+                    placeholder="Cọc / Lốc / Thùng"
+                    value={r.tenDv}
+                    onChange={(e) =>
+                      setDsQuyDoiRieng((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, tenDv: e.target.value } : x)),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: `Hệ số (1 ĐVT = ? ${hangQuyDoiModal?.donViCoSo || 'cơ sở'})`,
+                width: 130,
+                render: (_, r, idx) => (
+                  <InputNumber
+                    min={0.001}
+                    step={1}
+                    style={{ width: '100%' }}
+                    value={r.heSoQuyDoi}
+                    onChange={(v) =>
+                      setDsQuyDoiRieng((prev) =>
+                        prev.map((x, i) =>
+                          i === idx ? { ...x, heSoQuyDoi: Number(v ?? 1) } : x,
+                        ),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: 'Giá bán (đ)',
+                width: 135,
+                render: (_, r, idx) => (
+                  <InputNumber
+                    min={0}
+                    step={1000}
+                    style={{ width: '100%' }}
+                    value={r.giaBan}
+                    onChange={(v) =>
+                      setDsQuyDoiRieng((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, giaBan: Number(v ?? 0) } : x)),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: 'Giá nhập (đ)',
+                width: 135,
+                render: (_, r, idx) => (
+                  <InputNumber
+                    min={0}
+                    step={1000}
+                    style={{ width: '100%' }}
+                    value={r.giaNhap}
+                    onChange={(v) =>
+                      setDsQuyDoiRieng((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, giaNhap: Number(v ?? 0) } : x)),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: 'Mã vạch (tùy chọn)',
+                width: 140,
+                render: (_, r, idx) => (
+                  <Input
+                    placeholder="Tự sinh nếu trống"
+                    value={r.maVach}
+                    onChange={(e) =>
+                      setDsQuyDoiRieng((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, maVach: e.target.value } : x)),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: '',
+                width: 45,
+                render: (_, r) => (
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() =>
+                      setDsQuyDoiRieng((prev) => prev.filter((x) => x.key !== r.key))
+                    }
+                  />
+                ),
+              },
+            ]}
+          />
+        </Space>
       </Modal>
 
       <Modal

@@ -294,5 +294,57 @@ export const posApi = {
   ): Promise<KetQuaKiemThuPos> {
     return kiemThuNhanDienAi(nhomHang, anhBase64, maHang, epKetQua);
   },
+
+  layDonDatHangChoNhan(): Promise<
+    Array<{
+      id: string;
+      maDon: string;
+      trangThai: string;
+      nccId: string;
+      ncc: { id: string; maNcc: string; tenNcc: string } | null;
+      chiTietList: Array<{
+        hangHoaId: string;
+        maHang: string;
+        tenHang: string;
+        donViCoSo: string;
+        batBuocLo: boolean;
+        batBuocHanDung: boolean;
+        slDat: number;
+        slDaNhan: number;
+        slConLai: number;
+        donGiaDuKien: number;
+      }>;
+    }>
+  > {
+    return goiApi('/don-dat-hang');
+  },
+
+  layNhaCungCapPos(): Promise<Array<{ id: string; ma_ncc?: string; maNcc?: string; ten_ncc?: string; tenNcc?: string }>> {
+    return goiApi('/nha-cung-cap');
+  },
+
+  taoPhieuNhanHangPos(
+    body: {
+      donDatHangId?: string;
+      nccId: string;
+      chiTietList: Array<{
+        hangHoaId: string;
+        slDat?: number;
+        slThucNhan: number;
+        slLoi?: number;
+        loaiLoi?: 'HONG' | 'LOI';
+        maLo?: string;
+        hanSuDung?: string;
+        giaNhap: number;
+      }>;
+    },
+    idempotencyKey: string,
+  ): Promise<{ id: string; ma_phieu: string; ket_qua: string; trangThaiDonHang?: string; tongTienNhap: number }> {
+    return goiApi('/phieu-nhan-hang', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body,
+    });
+  },
 };
 

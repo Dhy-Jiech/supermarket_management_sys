@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Patch,
   Delete,
   Body,
@@ -19,6 +20,7 @@ import {
   CapNhatNhomHangDto,
   TaoHangHoaDto,
   CapNhatHangHoaDto,
+  CapNhatDonViQuyDoiDto,
   DoiGiaDonViDto,
   XacNhanNhapExcelDto,
 } from './dto/danh-muc.dto';
@@ -154,6 +156,21 @@ export class DanhMucController {
   @GhiNhatKy('CAP_NHAT_HANG_HOA', 'HANG_HOA')
   capNhatHangHoa(@Param('id') id: string, @Body() dto: CapNhatHangHoaDto) {
     return this.danhMucService.capNhatHangHoa(id, dto);
+  }
+
+  @Put('hang-hoa/:id/don-vi-quy-doi')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('CAP_NHAT_DON_VI_QUY_DOI', 'HANG_HOA')
+  capNhatDonViQuyDoi(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: CapNhatDonViQuyDoiDto,
+  ) {
+    return this.danhMucService.capNhatDanhSachDonViQuyDoi(
+      id,
+      nguoiDung.hoTen,
+      dto.danhSach || [],
+    );
   }
 
   @Delete('hang-hoa/:id')

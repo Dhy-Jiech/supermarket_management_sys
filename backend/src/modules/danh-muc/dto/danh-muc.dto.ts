@@ -82,9 +82,13 @@ export class CapNhatNhomHangDto {
 }
 
 export class DonViQuyDoiDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã đơn vị không được để trống' })
-  maDv: string;
+  id?: string;
+
+  @IsOptional()
+  @IsString()
+  maDv?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Tên đơn vị không được để trống' })
@@ -94,13 +98,25 @@ export class DonViQuyDoiDto {
   @Min(0.001, { message: 'Hệ số quy đổi phải lớn hơn 0' })
   heSoQuyDoi: number;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã vạch đơn vị quy đổi không được để trống' })
-  maVach: string;
+  maVach?: string;
 
   @IsNumber()
   @Min(0, { message: 'Giá bán đơn vị quy đổi không được âm' })
   giaBan: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Giá nhập đơn vị quy đổi không được âm' })
+  giaNhap?: number;
+}
+
+export class CapNhatDonViQuyDoiDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DonViQuyDoiDto)
+  danhSach: DonViQuyDoiDto[];
 }
 
 export class TaoHangHoaDto {
@@ -139,6 +155,11 @@ export class TaoHangHoaDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0, { message: 'Giá nhập cơ sở không được âm' })
+  giaNhapCoSo?: number;
+
+  @IsOptional()
+  @IsNumber()
   @Min(0, { message: 'Tồn tối thiểu không được âm' })
   tonToiThieu?: number;
 
@@ -173,6 +194,12 @@ export class CapNhatHangHoaDto {
   @IsOptional()
   @IsString()
   trangThai?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DonViQuyDoiDto)
+  donViQuyDoiList?: DonViQuyDoiDto[];
 }
 
 export class DoiGiaDonViDto {

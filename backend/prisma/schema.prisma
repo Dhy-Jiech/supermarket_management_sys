@@ -538,6 +538,7 @@ model DonViQuyDoi {
   he_so_quy_doi Decimal  @default(1) @db.Decimal(12, 3)
   ma_vach       String   @unique @db.VarChar(50)
   gia_ban       BigInt   @default(0)
+  gia_nhap      BigInt   @default(0)
   la_co_so      Boolean  @default(false)
   tao_luc       DateTime @default(now()) @db.Timestamptz
   cap_nhat_luc  DateTime @updatedAt @db.Timestamptz
@@ -674,8 +675,10 @@ model NhaCungCap {
 }
 
 model NccHangHoa {
-  nha_cung_cap_id String @db.Uuid
-  hang_hoa_id     String @db.Uuid
+  nha_cung_cap_id String   @db.Uuid
+  hang_hoa_id     String   @db.Uuid
+  don_gia_ncc     BigInt   @default(0)
+  cap_nhat_luc    DateTime @default(now()) @updatedAt @db.Timestamptz
 
   nha_cung_cap NhaCungCap @relation(fields: [nha_cung_cap_id], references: [id], onDelete: Cascade)
   hang_hoa     HangHoa    @relation(fields: [hang_hoa_id], references: [id], onDelete: Cascade)
@@ -685,21 +688,22 @@ model NccHangHoa {
 }
 
 model DonDatHang {
-  id           String           @id @default(uuid()) @db.Uuid
-  chi_nhanh_id String           @db.Uuid
-  ma_don       String           @unique @db.VarChar(50)
-  ngay_lap     DateTime         @default(now()) @db.Timestamptz
-  nguoi_lap_id String           @db.Uuid
-  ncc_id       String           @db.Uuid
-  tong_tien    BigInt           @default(0)
-  trang_thai   TrangThaiDonHang @default(NHAP)
-  kenh_gui     KenhGuiDon?
-  gui_luc      DateTime?        @db.Timestamptz
-  ghi_chu      String?          @db.Text
-  tao_luc      DateTime         @default(now()) @db.Timestamptz
-  cap_nhat_luc DateTime         @updatedAt @db.Timestamptz
-  tao_boi      String?          @db.VarChar(100)
-  phien_ban    Int              @default(1)
+  id                    String           @id @default(uuid()) @db.Uuid
+  chi_nhanh_id          String           @db.Uuid
+  ma_don                String           @unique @db.VarChar(50)
+  ngay_lap              DateTime         @default(now()) @db.Timestamptz
+  nguoi_lap_id          String           @db.Uuid
+  ncc_id                String           @db.Uuid
+  tong_tien             BigInt           @default(0)
+  trang_thai            TrangThaiDonHang @default(NHAP)
+  kenh_gui              KenhGuiDon?
+  gui_luc               DateTime?        @db.Timestamptz
+  ghi_chu               String?          @db.Text
+  cho_phep_nhan_bo_sung Boolean          @default(false)
+  tao_luc               DateTime         @default(now()) @db.Timestamptz
+  cap_nhat_luc          DateTime         @updatedAt @db.Timestamptz
+  tao_boi               String?          @db.VarChar(100)
+  phien_ban             Int              @default(1)
 
   chi_nhanh ChiNhanh   @relation(fields: [chi_nhanh_id], references: [id])
   nguoi_lap TaiKhoan   @relation(fields: [nguoi_lap_id], references: [id])
@@ -739,6 +743,8 @@ model PhieuNhanHang {
   ngay_nhan       DateTime       @default(now()) @db.Timestamptz
   nguoi_nhan_id   String         @db.Uuid
   ket_qua         KetQuaNhanHang @default(DU)
+  da_doi_soat     Boolean        @default(false)
+  doi_soat_luc    DateTime?      @db.Timestamptz
   tao_luc         DateTime       @default(now()) @db.Timestamptz
   cap_nhat_luc    DateTime       @updatedAt @db.Timestamptz
   tao_boi         String?        @db.VarChar(100)

@@ -63,7 +63,8 @@ export enum TrangThaiDonHang {
   DU = 'DU',
   THIEU = 'THIEU',
   HONG = 'HONG',
-  LOI = 'LOI'
+  LOI = 'LOI',
+  DA_HUY = 'DA_HUY'
 }
 
 export enum LoaiBienDongDiem {

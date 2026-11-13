@@ -242,6 +242,7 @@ export class DanhMucService {
           don_vi_quy_dois: h.don_vi_quy_dois.map((d) => ({
             ...d,
             gia_ban: Number(d.gia_ban),
+            gia_nhap: Number(d.gia_nhap),
             he_so_quy_doi: Number(d.he_so_quy_doi),
           })),
           tongTon,
@@ -501,6 +502,7 @@ export class DanhMucService {
       don_vi_quy_dois: hang.don_vi_quy_dois.map((d) => ({
         ...d,
         gia_ban: Number(d.gia_ban),
+        gia_nhap: Number(d.gia_nhap),
         he_so_quy_doi: Number(d.he_so_quy_doi),
         lich_su_doi_gias: d.lich_su_doi_gias.map((ls) => ({
           ...ls,
@@ -584,6 +586,7 @@ export class DanhMucService {
           he_so_quy_doi: 1,
           ma_vach: maVachCoSo,
           gia_ban: BigInt(Math.round(giaBanSo)),
+          gia_nhap: BigInt(Math.round(dto.giaNhapCoSo ?? 0)),
           la_co_so: true,
           tao_boi: creatorName,
         },
@@ -591,15 +594,23 @@ export class DanhMucService {
 
       // 3. Tạo các đơn vị quy đổi khác nếu có
       if (dto.donViQuyDoiList && dto.donViQuyDoiList.length > 0) {
-        for (const dv of dto.donViQuyDoiList) {
+        for (let idx = 0; idx < dto.donViQuyDoiList.length; idx++) {
+          const dv = dto.donViQuyDoiList[idx];
+          const maDvAuto =
+            dv.maDv?.trim() ||
+            `DV-${boDauTiengViet(dv.tenDv).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'QD'}-${idx + 1}`;
+          const maVachAuto =
+            dv.maVach?.trim() ||
+            `MV-QD-${Date.now()}-${idx + 1}-${Math.floor(100 + Math.random() * 900)}`;
           await tx.donViQuyDoi.create({
             data: {
               hang_hoa_id: hangMoi.id,
-              ma_dv: dv.maDv,
-              ten_dv: dv.tenDv,
+              ma_dv: maDvAuto,
+              ten_dv: dv.tenDv.trim(),
               he_so_quy_doi: dv.heSoQuyDoi,
-              ma_vach: dv.maVach,
+              ma_vach: maVachAuto,
               gia_ban: BigInt(Math.round(dv.giaBan)),
+              gia_nhap: BigInt(Math.round(dv.giaNhap ?? 0)),
               la_co_so: false,
               tao_boi: creatorName,
             },
@@ -622,7 +633,7 @@ export class DanhMucService {
 
     const tenKhongDau = dto.tenHang ? boDauTiengViet(dto.tenHang) : undefined;
 
-    return this.prisma.hangHoa.update({
+    const updated = await this.prisma.hangHoa.update({
       where: { id },
       data: {
         ten_hang: dto.tenHang,
@@ -633,6 +644,141 @@ export class DanhMucService {
         ton_toi_thieu: dto.tonToiThieu,
         trang_thai: dto.trangThai,
       },
+    });
+
+    if (dto.donViQuyDoiList !== undefined) {
+      await this.capNhatDanhSachDonViQuyDoi(id, 'system', dto.donViQuyDoiList);
+    }
+
+    return updated;
+  }
+
+  /**
+   * Đồng bộ danh sách đơn vị quy đổi (non-base) của một sản phẩm (FR-DM-02/03)
+   */
+  async capNhatDanhSachDonViQuyDoi(
+    hangHoaId: string,
+    creatorName: string,
+    danhSach: {
+      id?: string;
+      maDv?: string;
+      tenDv: string;
+      heSoQuyDoi: number;
+      maVach?: string;
+      giaBan: number;
+      giaNhap?: number;
+    }[],
+  ) {
+    const hang = await this.prisma.hangHoa.findUnique({
+      where: { id: hangHoaId },
+      include: { don_vi_quy_dois: true },
+    });
+    if (!hang) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Sản phẩm không tồn tại',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const hienCo = hang.don_vi_quy_dois.filter((d) => !d.la_co_so);
+      const giuLaiIds = new Set(
+        danhSach.map((d) => d.id).filter((id): id is string => Boolean(id)),
+      );
+
+      // Xóa các đơn vị quy đổi bị gỡ bỏ (chỉ cho phép nếu chưa phát sinh hóa đơn)
+      for (const dvCu of hienCo) {
+        if (!giuLaiIds.has(dvCu.id)) {
+          const soLanDung = await tx.chiTietHoaDon.count({
+            where: { don_vi_id: dvCu.id },
+          });
+          if (soLanDung > 0) {
+            throw new ConflictException({
+              maLoi: 'DON_VI_DA_SU_DUNG',
+              thongDiep: `Đơn vị "${dvCu.ten_dv}" đã phát sinh giao dịch bán hàng, không thể xóa`,
+            });
+          }
+          await tx.donViQuyDoi.delete({ where: { id: dvCu.id } });
+        }
+      }
+
+      for (let idx = 0; idx < danhSach.length; idx++) {
+        const item = danhSach[idx];
+        const tenDv = item.tenDv.trim();
+        if (!tenDv) {
+          throw new BadRequestException({
+            maLoi: 'DU_LIEU_KHONG_HOP_LE',
+            thongDiep: 'Tên đơn vị quy đổi không được để trống',
+          });
+        }
+        if (item.heSoQuyDoi <= 0) {
+          throw new BadRequestException({
+            maLoi: 'DU_LIEU_KHONG_HOP_LE',
+            thongDiep: `Hệ số quy đổi của "${tenDv}" phải lớn hơn 0`,
+          });
+        }
+
+        const dvCu = item.id ? hienCo.find((d) => d.id === item.id) : undefined;
+        if (item.maVach?.trim()) {
+          const trungMaVach = await tx.donViQuyDoi.findFirst({
+            where: {
+              ma_vach: item.maVach.trim(),
+              id: dvCu ? { not: dvCu.id } : undefined,
+            },
+          });
+          if (trungMaVach) {
+            throw new ConflictException({
+              maLoi: 'TRUNG_MA_VACH',
+              thongDiep: `Mã vạch '${item.maVach.trim()}' đã thuộc về một đơn vị khác`,
+            });
+          }
+        }
+
+        if (dvCu) {
+          await tx.donViQuyDoi.update({
+            where: { id: dvCu.id },
+            data: {
+              ten_dv: tenDv,
+              ma_dv: item.maDv?.trim() || dvCu.ma_dv,
+              he_so_quy_doi: item.heSoQuyDoi,
+              gia_ban: BigInt(Math.round(item.giaBan)),
+              gia_nhap: BigInt(Math.round(item.giaNhap ?? Number(dvCu.gia_nhap))),
+              ma_vach: item.maVach?.trim() || dvCu.ma_vach,
+            },
+          });
+        } else {
+          const maDvAuto =
+            item.maDv?.trim() ||
+            `DV-${boDauTiengViet(tenDv).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'QD'}-${idx + 1}`;
+          const maVachAuto =
+            item.maVach?.trim() ||
+            `MV-QD-${Date.now()}-${idx + 1}-${Math.floor(100 + Math.random() * 900)}`;
+          await tx.donViQuyDoi.create({
+            data: {
+              hang_hoa_id: hangHoaId,
+              ma_dv: maDvAuto,
+              ten_dv: tenDv,
+              he_so_quy_doi: item.heSoQuyDoi,
+              ma_vach: maVachAuto,
+              gia_ban: BigInt(Math.round(item.giaBan)),
+              gia_nhap: BigInt(Math.round(item.giaNhap ?? 0)),
+              la_co_so: false,
+              tao_boi: creatorName,
+            },
+          });
+        }
+      }
+
+      const kq = await tx.donViQuyDoi.findMany({
+        where: { hang_hoa_id: hangHoaId },
+        orderBy: [{ la_co_so: 'desc' }, { he_so_quy_doi: 'asc' }],
+      });
+      return kq.map((d) => ({
+        ...d,
+        he_so_quy_doi: Number(d.he_so_quy_doi),
+        gia_ban: Number(d.gia_ban),
+        gia_nhap: Number(d.gia_nhap),
+      }));
     });
   }
 

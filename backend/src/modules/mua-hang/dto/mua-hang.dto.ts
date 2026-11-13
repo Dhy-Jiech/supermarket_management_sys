@@ -62,14 +62,37 @@ export class CapNhatNhaCungCapDto {
   dieuKhoanTt?: string;
 }
 
+export class ChiTietHangHoaNccDto {
+  @ApiProperty({ description: 'ID hàng hóa nhà cung cấp cung ứng' })
+  @IsString()
+  @IsNotEmpty({ message: 'Hàng hóa ID không được để trống' })
+  hangHoaId: string;
+
+  @ApiProperty({ description: 'Đơn giá bán của NCC (giá nhập mặc định của siêu thị, đồng)', example: 18000 })
+  @IsNumber()
+  @Min(0, { message: 'Đơn giá NCC không được âm' })
+  donGiaNcc: number;
+}
+
 export class GanHangHoaNccDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     description: 'Danh sách ID hàng hóa mà nhà cung cấp cung cấp (FR-MH-01)',
     type: [String],
   })
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  hangHoaIds: string[];
+  hangHoaIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách mặt hàng kèm đơn giá bán của nhà cung cấp',
+    type: [ChiTietHangHoaNccDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChiTietHangHoaNccDto)
+  danhSach?: ChiTietHangHoaNccDto[];
 }
 
 export class ChiTietDonDatDto {
@@ -78,15 +101,21 @@ export class ChiTietDonDatDto {
   @IsNotEmpty({ message: 'Hàng hóa ID không được để trống' })
   hangHoaId: string;
 
+  @ApiPropertyOptional({ description: 'ID đơn vị quy đổi (nếu đặt theo đơn vị quy đổi như Cọc/Thùng; bỏ trống = đơn vị cơ sở)' })
+  @IsOptional()
+  @IsString()
+  donViId?: string;
+
   @ApiProperty({ description: 'Số lượng đặt mua', example: 20 })
   @IsNumber()
   @Min(0.001, { message: 'Số lượng đặt phải lớn hơn 0' })
   slDat: number;
 
-  @ApiProperty({ description: 'Đơn giá dự kiến (đồng)', example: 8000 })
+  @ApiPropertyOptional({ description: 'Đơn giá dự kiến (đồng) — nếu bỏ trống sẽ tự lấy giá NCC', example: 8000 })
+  @IsOptional()
   @IsNumber()
   @Min(0, { message: 'Đơn giá dự kiến không được âm' })
-  donGiaDuKien: number;
+  donGiaDuKien?: number;
 
   @ApiPropertyOptional({ description: 'Số lượng hệ thống đề xuất (D10)' })
   @IsOptional()
@@ -173,6 +202,11 @@ export class ChiTietNhanHangDto {
   @IsNumber()
   slDat?: number;
 
+  @ApiPropertyOptional({ description: 'ID đơn vị quy đổi (nếu nhận theo đơn vị quy đổi như Cọc/Thùng; bỏ trống = đơn vị cơ sở)' })
+  @IsOptional()
+  @IsString()
+  donViId?: string;
+
   @ApiProperty({ description: 'Số lượng thực nhận', example: 20 })
   @IsNumber()
   @Min(0, { message: 'Số lượng thực nhận không được âm' })
@@ -217,10 +251,11 @@ export class ChiTietNhanHangDto {
   @IsNumber()
   mucCanhBao2?: number;
 
-  @ApiProperty({ description: 'Giá nhập đơn vị cơ sở (đồng)', example: 8000 })
+  @ApiPropertyOptional({ description: 'Giá nhập đơn vị cơ sở (đồng) — nếu bỏ trống sẽ tự lấy từ đơn đặt hoặc giá NCC', example: 8000 })
+  @IsOptional()
   @IsNumber()
   @Min(0, { message: 'Giá nhập không được âm' })
-  giaNhap: number;
+  giaNhap?: number;
 
   @ApiPropertyOptional({ description: 'Mã lô nhà sản xuất/nhập kho' })
   @IsOptional()
@@ -357,4 +392,70 @@ export class GhiGiamCongNoDto {
   @IsOptional()
   @IsString()
   ghiChu?: string;
+}
+
+export class ChiTietChotDoiSoatDto {
+  @ApiPropertyOptional({ description: 'ID dòng chi tiết phiếu nhận' })
+  @IsOptional()
+  @IsString()
+  chiTietId?: string;
+
+  @ApiProperty({ description: 'ID hàng hóa' })
+  @IsString()
+  @IsNotEmpty()
+  hangHoaId: string;
+
+  @ApiProperty({ description: 'Tổng số lượng giao tới thực tế (trước khi trừ lỗi) hoặc SL đạt chuẩn nếu truyền kèm slThieu' })
+  @IsNumber()
+  @Min(0)
+  slThucNhan: number;
+
+  @ApiPropertyOptional({ description: 'Số lượng hàng lỗi trả lại trực tiếp tại chỗ cho NCC' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  slLoi?: number;
+
+  @ApiPropertyOptional({ description: 'Loại lỗi: HONG hoặc LOI' })
+  @IsOptional()
+  @IsString()
+  loaiLoi?: 'HONG' | 'LOI';
+
+  @ApiPropertyOptional({ description: 'Đơn giá nhập NCC (đồng)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  giaNhap?: number;
+
+  @ApiPropertyOptional({ description: 'Mã lô cập nhật (nếu sửa)' })
+  @IsOptional()
+  @IsString()
+  maLo?: string;
+
+  @ApiPropertyOptional({ description: 'Hạn sử dụng cập nhật YYYY-MM-DD (nếu sửa)' })
+  @IsOptional()
+  @IsString()
+  hanSuDung?: string;
+}
+
+export class ChotDoiSoatPhieuNhanDto {
+  @ApiPropertyOptional({
+    description: 'Danh sách dòng chỉnh sửa trước khi chốt đối soát (nếu không truyền thì chốt nguyên trạng)',
+    type: [ChiTietChotDoiSoatDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChiTietChotDoiSoatDto)
+  chiTietList?: ChiTietChotDoiSoatDto[];
+
+  @ApiPropertyOptional({
+    description: 'Alias của chiTietList',
+    type: [ChiTietChotDoiSoatDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChiTietChotDoiSoatDto)
+  dong?: ChiTietChotDoiSoatDto[];
 }
