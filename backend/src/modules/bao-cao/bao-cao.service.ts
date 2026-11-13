@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
+import * as XLSX from 'xlsx';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   TrangThaiHoaDon,
@@ -15,15 +16,153 @@ export class BaoCaoService {
   constructor(private readonly prisma: PrismaService) {}
 
   private chuanHoaKhoangThoiGian(tuNgay?: string, denNgay?: string) {
-    const tu = tuNgay ? new Date(tuNgay) : new Date(Date.now() - 30 * 86400000);
-    if (tuNgay && tuNgay.length <= 10) {
-      tu.setHours(0, 0, 0, 0);
+    let tu: Date;
+    let den: Date;
+
+    if (tuNgay) {
+      tu = new Date(tuNgay);
+      if (isNaN(tu.getTime())) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: `Tham số tuNgay không hợp lệ: ${tuNgay}`,
+        });
+      }
+      if (tuNgay.length <= 10) {
+        tu.setHours(0, 0, 0, 0);
+      }
+    } else {
+      tu = new Date(Date.now() - 30 * 86400000);
     }
-    const den = denNgay ? new Date(denNgay) : new Date();
-    if (denNgay && denNgay.length <= 10) {
-      den.setHours(23, 59, 59, 999);
+
+    if (denNgay) {
+      den = new Date(denNgay);
+      if (isNaN(den.getTime())) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: `Tham số denNgay không hợp lệ: ${denNgay}`,
+        });
+      }
+      if (denNgay.length <= 10) {
+        den.setHours(23, 59, 59, 999);
+      }
+    } else {
+      den = new Date();
     }
+
+    if (tu > den) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'tuNgay không được lớn hơn denNgay',
+      });
+    }
+
     return { tu, den };
+  }
+
+  sinhTepExcel(loaiBc: string, ketQua: any): Buffer {
+    const wb = XLSX.utils.book_new();
+
+    if (loaiBc === 'DOANH_THU') {
+      const tongHopRows = [
+        { ChiTieu: 'Tổng doanh thu bán', GiaTri: ketQua.tongHop?.tongDoanhThuBan ?? 0 },
+        { ChiTieu: 'Tổng giá gốc', GiaTri: ketQua.tongHop?.tongGiaGoc ?? 0 },
+        { ChiTieu: 'Tổng giảm giá', GiaTri: ketQua.tongHop?.tongGiamGia ?? 0 },
+        { ChiTieu: 'Tổng doanh thu thuần', GiaTri: ketQua.tongHop?.tongDoanhThuThuan ?? 0 },
+        { ChiTieu: 'Tổng giá vốn', GiaTri: ketQua.tongHop?.tongGiaVon ?? 0 },
+        { ChiTieu: 'Tổng hoàn đổi trả', GiaTri: ketQua.tongHop?.tongDoanhThuDoiTra ?? 0 },
+        { ChiTieu: 'Giá vốn thuần', GiaTri: ketQua.tongHop?.giaVonThuan ?? 0 },
+        { ChiTieu: 'Lợi nhuận gộp', GiaTri: ketQua.tongHop?.loiNhuanGop ?? 0 },
+      ];
+      const wsTongHop = XLSX.utils.json_to_sheet(tongHopRows);
+      XLSX.utils.book_append_sheet(wb, wsTongHop, 'TongHop');
+
+      if (Array.isArray(ketQua.chiTietNhom) && ketQua.chiTietNhom.length > 0) {
+        const wsNhom = XLSX.utils.json_to_sheet(ketQua.chiTietNhom);
+        XLSX.utils.book_append_sheet(wb, wsNhom, 'ChiTietNhom');
+      }
+    } else if (loaiBc === 'HANG_BAN') {
+      const danhSach = Array.isArray(ketQua.danhSach) ? ketQua.danhSach : [];
+      const rows = danhSach.map((h: any, idx: number) => ({
+        STT: idx + 1,
+        'Mã hàng': h.maHang ?? '',
+        'Tên hàng': h.tenHang ?? '',
+        'Đơn vị': h.tenDonVi ?? '',
+        'Số lượng bán': h.soLuongBan ?? 0,
+        'Doanh thu (đ)': h.doanhThu ?? 0,
+        'Giá vốn (đ)': h.giaVon ?? 0,
+        'Lợi nhuận gộp (đ)': h.loiNhuanGop ?? 0,
+      }));
+      const ws = XLSX.utils.json_to_sheet(
+        rows.length > 0 ? rows : [{ ThongBao: 'Không có dữ liệu' }],
+      );
+      XLSX.utils.book_append_sheet(wb, ws, 'HangBan');
+    } else if (loaiBc === 'KHO') {
+      const tongHopKho = [
+        { ChiTieu: 'Tổng giá trị tồn kho', GiaTri: ketQua.tongGiaTriTon ?? 0 },
+        { ChiTieu: 'Số lô cận date hoặc hết hạn', GiaTri: ketQua.soLoCanDateHoacHetHan ?? 0 },
+        { ChiTieu: 'Số mặt hàng dưới định mức', GiaTri: ketQua.soHangDuoiDinhMuc ?? 0 },
+        { ChiTieu: 'Chi phí hủy hàng', GiaTri: ketQua.haoHut?.chiPhiHuyHang ?? 0 },
+        { ChiTieu: 'Giá trị điều chỉnh âm', GiaTri: ketQua.haoHut?.giaTriDieuChinhAm ?? 0 },
+        { ChiTieu: 'Tổng hao hụt', GiaTri: ketQua.haoHut?.tongHaoHut ?? 0 },
+      ];
+      const wsTongHop = XLSX.utils.json_to_sheet(tongHopKho);
+      XLSX.utils.book_append_sheet(wb, wsTongHop, 'TongQuanKho');
+
+      if (Array.isArray(ketQua.danhSachCanDate) && ketQua.danhSachCanDate.length > 0) {
+        const wsCanDate = XLSX.utils.json_to_sheet(ketQua.danhSachCanDate);
+        XLSX.utils.book_append_sheet(wb, wsCanDate, 'CanDate');
+      }
+      if (Array.isArray(ketQua.hangDuoiDinhMuc) && ketQua.hangDuoiDinhMuc.length > 0) {
+        const wsDuoiDinhMuc = XLSX.utils.json_to_sheet(ketQua.hangDuoiDinhMuc);
+        XLSX.utils.book_append_sheet(wb, wsDuoiDinhMuc, 'DuoiDinhMuc');
+      }
+    } else if (loaiBc === 'TAI_CHINH') {
+      const dongTienRows = [
+        {
+          KhoanMuc: 'Thu bán hàng (tiền mặt)',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.tienMat?.thuBanHang ?? 0,
+        },
+        {
+          KhoanMuc: 'Chi đổi trả (tiền mặt)',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.tienMat?.chiDoiTra ?? 0,
+        },
+        {
+          KhoanMuc: 'Dòng tiền mặt ròng',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.tienMat?.dongTienRong ?? 0,
+        },
+        {
+          KhoanMuc: 'Thu bán hàng (chuyển khoản)',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.chuyenKhoan?.thuBanHang ?? 0,
+        },
+        {
+          KhoanMuc: 'Dòng tiền chuyển khoản ròng',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.chuyenKhoan?.dongTienRong ?? 0,
+        },
+        {
+          KhoanMuc: 'Tổng dòng tiền ròng',
+          SoTien: ketQua.dongTienTheoPhuongThuc?.tongDongTienRong ?? 0,
+        },
+      ];
+      const wsDongTien = XLSX.utils.json_to_sheet(dongTienRows);
+      XLSX.utils.book_append_sheet(wb, wsDongTien, 'DongTien');
+
+      if (Array.isArray(ketQua.congNoNhaCungCap) && ketQua.congNoNhaCungCap.length > 0) {
+        const wsCongNo = XLSX.utils.json_to_sheet(ketQua.congNoNhaCungCap);
+        XLSX.utils.book_append_sheet(wb, wsCongNo, 'CongNoNCC');
+      }
+      if (
+        Array.isArray(ketQua.chenhLechCa?.danhSachCa) &&
+        ketQua.chenhLechCa.danhSachCa.length > 0
+      ) {
+        const wsChenhLech = XLSX.utils.json_to_sheet(ketQua.chenhLechCa.danhSachCa);
+        XLSX.utils.book_append_sheet(wb, wsChenhLech, 'ChenhLechCa');
+      }
+    } else {
+      const wsDefault = XLSX.utils.json_to_sheet([ketQua]);
+      XLSX.utils.book_append_sheet(wb, wsDefault, 'BaoCao');
+    }
+
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 
   private async ghiNhanBaoCaoXuat(
@@ -278,7 +417,11 @@ export class BaoCaoService {
         den,
         query.dinhDang,
       );
-      return { ...ketQua, baoCaoXuat };
+      const buffer =
+        query.dinhDang.toLowerCase() === 'xlsx'
+          ? this.sinhTepExcel('DOANH_THU', ketQua)
+          : undefined;
+      return { ...ketQua, baoCaoXuat, buffer };
     }
 
     return ketQua;
@@ -303,7 +446,7 @@ export class BaoCaoService {
       query.denNgay,
     );
     const sapXep = query.sapXep === 'cham' ? 'cham' : 'chay';
-    const top = Math.min(100, Math.max(1, Number(query.top) || 10));
+    const top = Math.min(1000, Math.max(1, Number(query.top) || 10));
 
     const [hangHoas, chiTietBans] = await Promise.all([
       this.prisma.hangHoa.findMany({
@@ -407,7 +550,11 @@ export class BaoCaoService {
         den,
         query.dinhDang,
       );
-      return { ...ketQua, baoCaoXuat };
+      const buffer =
+        query.dinhDang.toLowerCase() === 'xlsx'
+          ? this.sinhTepExcel('HANG_BAN', ketQua)
+          : undefined;
+      return { ...ketQua, baoCaoXuat, buffer };
     }
 
     return ketQua;
@@ -560,7 +707,11 @@ export class BaoCaoService {
         den,
         query.dinhDang,
       );
-      return { ...ketQua, baoCaoXuat };
+      const buffer =
+        query.dinhDang.toLowerCase() === 'xlsx'
+          ? this.sinhTepExcel('KHO', ketQua)
+          : undefined;
+      return { ...ketQua, baoCaoXuat, buffer };
     }
 
     return ketQua;
@@ -749,7 +900,11 @@ export class BaoCaoService {
         den,
         query.dinhDang,
       );
-      return { ...ketQua, baoCaoXuat };
+      const buffer =
+        query.dinhDang.toLowerCase() === 'xlsx'
+          ? this.sinhTepExcel('TAI_CHINH', ketQua)
+          : undefined;
+      return { ...ketQua, baoCaoXuat, buffer };
     }
 
     return ketQua;

@@ -122,6 +122,7 @@ export class DanhMucController {
   }
 
   @Get('hang-hoa/quet-ma-vach/:maVach')
+  @Get('hang-hoa/ma-vach/:maVach')
   quetMaVach(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Param('maVach') maVach: string,

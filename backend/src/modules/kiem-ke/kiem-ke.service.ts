@@ -996,8 +996,9 @@ export class KiemKeService {
         });
       }
 
-      const lyDoCapNhat = dto.lyDo
-        ? `${phieu.ly_do} | [KHÔNG DUYỆT: ${dto.lyDo}]`
+      const lyDoNoiDung = (dto.lyDo || dto.lyDoTuChoi || '').trim();
+      const lyDoCapNhat = lyDoNoiDung
+        ? `${phieu.ly_do} | [KHÔNG DUYỆT: ${lyDoNoiDung}]`
         : phieu.ly_do;
 
       const capNhat = await tx.phieuDieuChinh.update({
@@ -1031,7 +1032,7 @@ export class KiemKeService {
           gia_tri_truoc: { trangThai: TrangThaiPhieu.CHO_DUYET },
           gia_tri_sau: {
             trangThai: TrangThaiPhieu.KHONG_DUYET,
-            lyDoKhongDuyet: dto.lyDo || null,
+            lyDoKhongDuyet: lyDoNoiDung || null,
           },
         },
       });

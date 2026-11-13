@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppstoreOutlined,
   AuditOutlined,
@@ -49,7 +49,7 @@ import {
 } from './pages/NghiepVuKhacPages';
 import { TongQuanPage } from './pages/TongQuanPage';
 
-type MucMenu =
+export type MucMenu =
   | 'tong-quan'
   | 'danh-muc'
   | 'mua-hang'
@@ -60,9 +60,103 @@ type MucMenu =
   | 'khach-hang'
   | 'he-thong';
 
+export interface ThietLapMucMenu {
+  key: MucMenu;
+  icon: React.ReactNode;
+  label: string;
+  quyen: string | string[];
+}
+
+export const CAC_MUC_MENU: ThietLapMucMenu[] = [
+  {
+    key: 'tong-quan',
+    icon: <BarChartOutlined />,
+    label: 'Tổng quan & Báo cáo',
+    quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
+  },
+  {
+    key: 'danh-muc',
+    icon: <AppstoreOutlined />,
+    label: 'Danh mục & Giá',
+    quyen: ['danh_muc.ghi', 'gia.sua'],
+  },
+  {
+    key: 'mua-hang',
+    icon: <ShoppingCartOutlined />,
+    label: 'Mua hàng & Công nợ',
+    quyen: ['mua_hang.ghi', 'nhan_hang.ghi'],
+  },
+  {
+    key: 'kho-can-date',
+    icon: <DatabaseOutlined />,
+    label: 'Kho & Cận date',
+    quyen: ['kho.duyet', 'can_date.xu_ly'],
+  },
+  {
+    key: 'khuyen-mai',
+    icon: <GiftOutlined />,
+    label: 'Khuyến mãi & Combo',
+    quyen: ['danh_muc.ghi', 'gia.giam_tay'],
+  },
+  {
+    key: 'kiem-ke',
+    icon: <AuditOutlined />,
+    label: 'Kiểm kê & Điều chỉnh',
+    quyen: ['kiem_ke.thuc_hien', 'kiem_ke.ke_hoach'],
+  },
+  {
+    key: 'ca-hoa-don',
+    icon: <ClockCircleOutlined />,
+    label: 'Ca làm việc & Hóa đơn',
+    quyen: [
+      'ca.xac_nhan_chenh_lech',
+      'hoa_don.huy_doi_tra_duyet',
+      'ca.lap_lich',
+    ],
+  },
+  {
+    key: 'khach-hang',
+    icon: <TeamOutlined />,
+    label: 'Khách hàng & Điểm',
+    quyen: [
+      'khach_hang.quan_ly',
+      'khach_hang.dieu_chinh_diem',
+      'ban_hang.tich_diem',
+    ],
+  },
+  {
+    key: 'he-thong',
+    icon: <SettingOutlined />,
+    label: 'Hệ thống & Vận hành',
+    quyen: ['tai_khoan.quan_ly', 'cau_hinh.diem_voucher'],
+  },
+];
+
+export function layMucMenuMacDinh(coQuyen: (ma: string) => boolean): MucMenu {
+  const allowed = CAC_MUC_MENU.find((m) =>
+    Array.isArray(m.quyen)
+      ? m.quyen.some((q) => coQuyen(q))
+      : coQuyen(m.quyen),
+  );
+  return allowed ? allowed.key : 'tong-quan';
+}
+
 export const KhungQuanTriView: React.FC = () => {
   const { nguoiDung, dangXuat, coQuyen } = useAuthQuanTri();
-  const [mucDangChon, setMucDangChon] = useState<MucMenu>('tong-quan');
+  const [mucDangChon, setMucDangChon] = useState<MucMenu>(() => layMucMenuMacDinh(coQuyen));
+
+  useEffect(() => {
+    const hopLe = CAC_MUC_MENU.some((m) => {
+      if (m.key !== mucDangChon) return false;
+      return Array.isArray(m.quyen)
+        ? m.quyen.some((q) => coQuyen(q))
+        : coQuyen(m.quyen);
+    });
+    if (!hopLe) {
+      setMucDangChon(layMucMenuMacDinh(coQuyen));
+    }
+  }, [coQuyen, mucDangChon]);
+
   const [moThongBao, setMoThongBao] = useState(false);
   const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
   const [formDoiMk] = Form.useForm();
@@ -81,19 +175,16 @@ export const KhungQuanTriView: React.FC = () => {
   );
 
   const menuItems = useMemo(() => {
-    const all = [
-      { key: 'tong-quan', icon: <BarChartOutlined />, label: 'Tổng quan & Báo cáo', quyen: 'bao_cao.xem' },
-      { key: 'danh-muc', icon: <AppstoreOutlined />, label: 'Danh mục & Giá', quyen: 'hang_hoa.xem' },
-      { key: 'mua-hang', icon: <ShoppingCartOutlined />, label: 'Mua hàng & Công nợ', quyen: 'mua_hang.xem' },
-      { key: 'kho-can-date', icon: <DatabaseOutlined />, label: 'Kho & Cận date', quyen: 'kho.xem' },
-      { key: 'khuyen-mai', icon: <GiftOutlined />, label: 'Khuyến mãi & Combo', quyen: 'khuyen_mai.xem' },
-      { key: 'kiem-ke', icon: <AuditOutlined />, label: 'Kiểm kê & Điều chỉnh', quyen: 'kiem_ke.xem' },
-      { key: 'ca-hoa-don', icon: <ClockCircleOutlined />, label: 'Ca làm việc & Hóa đơn', quyen: 'ca.xem' },
-      { key: 'khach-hang', icon: <TeamOutlined />, label: 'Khách hàng & Điểm', quyen: 'khach_hang.xem' },
-      { key: 'he-thong', icon: <SettingOutlined />, label: 'Hệ thống & Vận hành', quyen: 'cau_hinh.xem' },
-    ];
-    const loc = all.filter((m) => coQuyen(m.quyen));
-    return (loc.length > 0 ? loc : all).map(({ key, icon, label }) => ({ key, icon, label }));
+    const loc = CAC_MUC_MENU.filter((m) =>
+      Array.isArray(m.quyen)
+        ? m.quyen.some((q) => coQuyen(q))
+        : coQuyen(m.quyen),
+    );
+    return (loc.length > 0 ? loc : CAC_MUC_MENU).map(({ key, icon, label }) => ({
+      key,
+      icon,
+      label,
+    }));
   }, [coQuyen]);
 
   const noiDungTrang = () => {

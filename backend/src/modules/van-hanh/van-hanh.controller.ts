@@ -13,7 +13,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { VanHanhService } from './van-hanh.service';
-import { GhiNhanSaoLuuDto } from './dto/van-hanh.dto';
+import { GhiNhanSaoLuuDto, KiemThuAiDto } from './dto/van-hanh.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
 import { Quyen } from '../../common/decorators/quyen.decorator';
@@ -28,7 +28,7 @@ import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor
 @Controller()
 @UseInterceptors(NhatKyInterceptor)
 export class VanHanhController {
-  constructor(private readonly vanHanhService: VanHanhService) {}
+  constructor(private readonly vanHanhService: VanHanhService) { }
 
   /**
    * Endpoint kiểm tra sức khỏe công khai (không cần JWT) để POS kiểm tra mỗi 5 giây (SRS 4.5, NFR-12)
@@ -115,6 +115,15 @@ export class VanHanhController {
       nguoiDung.chiNhanhId,
       dto,
     );
+  }
+
+  @Post('ai/kiem-thu')
+  @ApiOperation({
+    summary:
+      'SRS 8.5 & NFR: Proxy kiểm thử ngoại quan AI từ camera POS (chuyển tiếp AI_URL hoặc mock fallback an toàn)',
+  })
+  kiemThuAi(@Body() dto: KiemThuAiDto) {
+    return this.vanHanhService.kiemThuNgoaiQuan(dto);
   }
 }
 

@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
+  ConflictException,
   Param,
   Query,
   Body,
@@ -191,5 +193,23 @@ export class BanHangController {
       id,
       dto,
     );
+  }
+
+  @Delete('hoa-don/:id')
+  @ApiOperation({ summary: 'Chặn xóa hóa đơn bán hàng bất biến (SRS 1.4 & 8.1)' })
+  xoaHoaDon(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
+  }
+
+  @Delete('phieu-doi-tra/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu đổi trả bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuDoiTra(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
   }
 }

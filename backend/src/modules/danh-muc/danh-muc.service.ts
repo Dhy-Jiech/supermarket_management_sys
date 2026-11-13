@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   TaoNhomHangDto,
@@ -20,6 +21,42 @@ import {
   xoaMemBanGhi,
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
+
+const DANH_MUC_MO_RONG_MOCK: Record<
+  string,
+  { tenHang: string; tenNhom?: string; donVi?: string; giaBan?: number }
+> = {
+  '8934567890123': {
+    tenHang: 'Mì Hảo Hảo tôm chua cay 75g',
+    tenNhom: 'Mì & Thực phẩm ăn liền',
+    donVi: 'Gói',
+    giaBan: 4500,
+  },
+  '8934567890124': {
+    tenHang: "Snack khoai tây O'Star vị kim chi 63g",
+    tenNhom: 'Bánh kẹo & Ăn vặt',
+    donVi: 'Gói',
+    giaBan: 12000,
+  },
+  '8935001701123': {
+    tenHang: 'Bánh mì sandwich Kinh Đô 250g',
+    tenNhom: 'Bánh tươi',
+    donVi: 'Gói',
+    giaBan: 18000,
+  },
+  '8936036010019': {
+    tenHang: 'Nước mắm Nam Ngư Đệ Nhị 900ml',
+    tenNhom: 'Gia vị & Dầu ăn',
+    donVi: 'Chai',
+    giaBan: 24000,
+  },
+  '8934822001111': {
+    tenHang: 'Trà xanh không độ 455ml',
+    tenNhom: 'Đồ uống giải khát',
+    donVi: 'Chai',
+    giaBan: 10000,
+  },
+};
 
 export function boDauTiengViet(str: string): string {
   if (!str) return '';
@@ -155,7 +192,7 @@ export class DanhMucService {
             )
           )
         GROUP BY h.id, n.ten_nhom
-        ORDER BY h.ten_hang ASC
+        ORDER BY h.ten_hang ASC, h.tao_luc DESC
         OFFSET ${skip}
         LIMIT ${take};
       `;
@@ -214,12 +251,21 @@ export class DanhMucService {
   }
 
   /**
-   * Quét mã vạch nhanh cho màn hình POS (FR-DM-05)
+   * Quét mã vạch nhanh cho màn hình POS & Quản trị (FR-DM-05, R2)
+   * Trả về cấu trúc chi tiết Danh mục, Giá, Đơn vị từ Nội bộ hoặc Mở rộng
    */
   async quetMaVach(chiNhanhId: string, maVach: string) {
+    const ma = (maVach || '').trim();
+    if (!ma) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Mã vạch không được để trống',
+      });
+    }
+
     // 1. Kiểm tra trong bảng don_vi_quy_doi (bao gồm cả đơn vị cơ sở)
     const donVi = await this.prisma.donViQuyDoi.findUnique({
-      where: { ma_vach: maVach },
+      where: { ma_vach: ma },
       include: {
         hang_hoa: {
           include: {
@@ -236,7 +282,11 @@ export class DanhMucService {
       },
     });
 
-    if (donVi && donVi.hang_hoa.chi_nhanh_id === chiNhanhId) {
+    if (
+      donVi &&
+      donVi.hang_hoa.chi_nhanh_id === chiNhanhId &&
+      !donVi.hang_hoa.da_xoa_luc
+    ) {
       const tongTonCoSo = donVi.hang_hoa.lo_hangs.reduce(
         (acc, l) => acc + Number(l.so_luong_ton),
         0,
@@ -250,19 +300,24 @@ export class DanhMucService {
         maHang: donVi.hang_hoa.ma_hang,
         tenHang: donVi.hang_hoa.ten_hang,
         maVach: donVi.ma_vach,
+        nhomHangId: donVi.hang_hoa.nhom_hang_id,
+        tenNhom: donVi.hang_hoa.nhom_hang?.ten_nhom || '',
         loaiHang: donVi.hang_hoa.loai_hang,
+        donViCoSo: donVi.hang_hoa.don_vi_co_so,
         tenDonVi: donVi.ten_dv,
         heSoQuyDoi: heSo,
         giaBan: Number(donVi.gia_ban),
         laCoSo: donVi.la_co_so,
         tongTon: tongTonQuyDoi,
+        nguonTraCuu: 'NOI_BO' as const,
       };
     }
 
     // 2. Kiểm tra mã vạch trong HangHoa (nếu đơn vị cơ sở chưa trùng)
     const hangHoa = await this.prisma.hangHoa.findFirst({
-      where: { chi_nhanh_id: chiNhanhId, ma_vach: maVach },
+      where: { chi_nhanh_id: chiNhanhId, ma_vach: ma, da_xoa_luc: null },
       include: {
+        nhom_hang: true,
         don_vi_quy_dois: true,
         lo_hangs: {
           where: { trang_thai: { not: TrangThaiLo.HET_HAN } },
@@ -271,7 +326,9 @@ export class DanhMucService {
     });
 
     if (hangHoa) {
-      const dvCoSo = hangHoa.don_vi_quy_dois.find((d) => d.la_co_so) || hangHoa.don_vi_quy_dois[0];
+      const dvCoSo =
+        hangHoa.don_vi_quy_dois.find((d) => d.la_co_so) ||
+        hangHoa.don_vi_quy_dois[0];
       const tongTon = hangHoa.lo_hangs.reduce(
         (acc, l) => acc + Number(l.so_luong_ton),
         0,
@@ -282,19 +339,118 @@ export class DanhMucService {
         maHang: hangHoa.ma_hang,
         tenHang: hangHoa.ten_hang,
         maVach: hangHoa.ma_vach,
+        nhomHangId: hangHoa.nhom_hang_id,
+        tenNhom: hangHoa.nhom_hang?.ten_nhom || '',
         loaiHang: hangHoa.loai_hang,
+        donViCoSo: hangHoa.don_vi_co_so,
         tenDonVi: hangHoa.don_vi_co_so,
         heSoQuyDoi: 1,
         giaBan: dvCoSo ? Number(dvCoSo.gia_ban) : 0,
         laCoSo: true,
         tongTon,
+        nguonTraCuu: 'NOI_BO' as const,
       };
     }
 
+    // 3. Tra cứu mở rộng (Open Food Facts API hoặc danh mục chuẩn fallback)
+    const moRong = await this.traCuuMoRong(chiNhanhId, ma);
+    if (moRong) {
+      return moRong;
+    }
+
     throw new NotFoundException({
+      statusCode: 404,
       maLoi: 'KHONG_TIM_THAY',
-      thongDiep: `Không tìm thấy sản phẩm có mã vạch '${maVach}'`,
+      thongDiep: `Không tìm thấy sản phẩm có mã vạch '${ma}'`,
     });
+  }
+
+  private async traCuuMoRong(chiNhanhId: string, maVach: string) {
+    let tenHangTimDuoc: string | null = null;
+    let donViGoiY = 'Cái';
+    let tenNhomGoiY: string | undefined;
+    let giaBanGoiY = 0;
+
+    // 1. Thử tra cứu qua Open Food Facts API với timeout 2.5s
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(
+        `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(maVach)}.json`,
+        {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'MiniSupermarketApp/1.0 (contact@sieuthimini.vn)' },
+        },
+      );
+      clearTimeout(timer);
+      if (res.ok) {
+        const json: any = await res.json();
+        if (
+          json &&
+          (json.status === 1 || json.status_verbose === 'product found') &&
+          json.code === maVach &&
+          json.product
+        ) {
+          const p = json.product;
+          const ten = p.product_name_vi || p.product_name || p.generic_name || p.brands;
+          if (ten) {
+            tenHangTimDuoc = String(ten).trim();
+            if (p.quantity || p.packaging) donViGoiY = 'Hộp';
+            tenNhomGoiY = p.categories ? String(p.categories).split(',')[0].trim() : undefined;
+          }
+        }
+      }
+    } catch {
+      // Bỏ qua lỗi mạng / timeout để rơi xuống nguồn dự phòng
+    }
+
+    // 2. Nếu Open Food Facts không có, kiểm tra danh mục mock / fallback ngoại tuyến
+    if (!tenHangTimDuoc) {
+      const mockItem = DANH_MUC_MO_RONG_MOCK[maVach];
+      if (mockItem) {
+        tenHangTimDuoc = mockItem.tenHang;
+        donViGoiY = mockItem.donVi || 'Cái';
+        tenNhomGoiY = mockItem.tenNhom;
+        giaBanGoiY = mockItem.giaBan || 0;
+      }
+    }
+
+    if (!tenHangTimDuoc) {
+      return null;
+    }
+
+    // Gán nhóm hàng phù hợp trong chi nhánh nếu có
+    const nhomList = await this.prisma.nhomHang.findMany({
+      where: { chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
+      orderBy: { ma_nhom: 'asc' },
+    });
+    let nhom = tenNhomGoiY
+      ? nhomList.find((n) => n.ten_nhom.toLowerCase().includes(tenNhomGoiY!.toLowerCase()))
+      : undefined;
+    if (!nhom && nhomList.length > 0) {
+      nhom = nhomList[0];
+    }
+
+    const hangHoaId = randomUUID();
+    const donViId = randomUUID();
+
+    return {
+      hangHoaId,
+      donViId,
+      maHang: `EXT-${maVach.slice(-6)}`,
+      tenHang: tenHangTimDuoc,
+      maVach,
+      nhomHangId: nhom?.id || '',
+      tenNhom: nhom?.ten_nhom || 'Mở rộng',
+      loaiHang: 'THUONG',
+      donViCoSo: donViGoiY,
+      tenDonVi: donViGoiY,
+      heSoQuyDoi: 1,
+      giaBan: giaBanGoiY,
+      laCoSo: true,
+      tongTon: 0,
+      nguonTraCuu: 'MO_RONG' as const,
+    };
   }
 
   async xoaMemHangHoa(chiNhanhId: string, id: string) {
@@ -356,6 +512,11 @@ export class DanhMucService {
   }
 
   async taoHangHoa(chiNhanhId: string, creatorName: string, dto: TaoHangHoaDto) {
+    const giaBanSo = dto.giaBan !== undefined ? Number(dto.giaBan) : Number(dto.giaBanCoSo ?? 0);
+    if (isNaN(giaBanSo) || giaBanSo < 0) {
+      throw new BadRequestException({ maLoi: 'DU_LIEU_KHONG_HOP_LE', thongDiep: 'Giá bán không hợp lệ' });
+    }
+
     // Kiểm tra trùng mã hàng
     const tonTaiMa = await this.prisma.hangHoa.findFirst({
       where: { chi_nhanh_id: chiNhanhId, ma_hang: dto.maHang },
@@ -422,7 +583,7 @@ export class DanhMucService {
           ten_dv: dto.donViCoSo,
           he_so_quy_doi: 1,
           ma_vach: maVachCoSo,
-          gia_ban: BigInt(Math.round(dto.giaBan)),
+          gia_ban: BigInt(Math.round(giaBanSo)),
           la_co_so: true,
           tao_boi: creatorName,
         },

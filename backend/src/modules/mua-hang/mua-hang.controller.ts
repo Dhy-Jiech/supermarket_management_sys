@@ -5,6 +5,7 @@ import {
   Put,
   Patch,
   Delete,
+  ConflictException,
   Body,
   Param,
   Query,
@@ -331,5 +332,23 @@ export class MuaHangController {
       nguoiDung.hoTen,
       dto,
     );
+  }
+
+  @Delete('phieu-nhan-hang/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu nhận hàng bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuNhanHang(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
+  }
+
+  @Delete('phieu-tra-hang/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu trả hàng NCC bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuTraHang(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
   }
 }

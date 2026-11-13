@@ -172,5 +172,10 @@ export class KhongDuyetPhieuDieuChinhDto {
   @IsOptional()
   @IsString()
   lyDo?: string;
+
+  @ApiPropertyOptional({ description: 'Lý do từ chối (alias của lyDo)' })
+  @IsOptional()
+  @IsString()
+  lyDoTuChoi?: string;
 }
 

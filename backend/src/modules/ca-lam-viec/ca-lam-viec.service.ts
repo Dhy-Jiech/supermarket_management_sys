@@ -146,7 +146,17 @@ export class CaLamViecService {
       });
     }
 
-    const tienMatThucTe = BigInt(dto.tienDem);
+    let tienMatThucTe: bigint;
+    let chuyenKhoanTuObject: bigint | undefined;
+
+    if (typeof dto.tienDem === 'object' && dto.tienDem !== null) {
+      tienMatThucTe = BigInt(Math.round(dto.tienDem.tienMat));
+      if (dto.tienDem.chuyenKhoan !== undefined) {
+        chuyenKhoanTuObject = BigInt(Math.round(dto.tienDem.chuyenKhoan));
+      }
+    } else {
+      tienMatThucTe = BigInt(Math.round(Number(dto.tienDem)));
+    }
 
     const ketQua = await this.prisma.$transaction(async (tx) => {
       // Bước 1 (Blind Close): Lưu tien_mat_dem_duoc trước
@@ -211,8 +221,10 @@ export class CaLamViecService {
       const heThongChuyenKhoan = thuChuyenKhoan;
       const thucTeChuyenKhoan =
         dto.tienChuyenKhoanThucTe !== undefined
-          ? BigInt(dto.tienChuyenKhoanThucTe)
-          : heThongChuyenKhoan;
+          ? BigInt(Math.round(dto.tienChuyenKhoanThucTe))
+          : chuyenKhoanTuObject !== undefined
+            ? chuyenKhoanTuObject
+            : heThongChuyenKhoan;
 
       const chenhLechTienMat = tienMatThucTe - heThongTienMat;
       const chenhLechChuyenKhoan = thucTeChuyenKhoan - heThongChuyenKhoan;

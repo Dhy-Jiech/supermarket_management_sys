@@ -3,6 +3,8 @@ import {
   Get,
   Post,
   Put,
+  Delete,
+  ConflictException,
   Body,
   Param,
   Query,
@@ -280,6 +282,24 @@ export class KiemKeController {
       nguoiDuyetId,
       dto,
     );
+  }
+
+  @Delete('phieu-kiem-ke/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu kiểm kê bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuKiemKe(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
+  }
+
+  @Delete('phieu-dieu-chinh/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu điều chỉnh bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuDieuChinh(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
   }
 }
 

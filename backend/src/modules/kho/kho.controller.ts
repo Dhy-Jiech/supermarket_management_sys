@@ -3,6 +3,8 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
+  ConflictException,
   Body,
   Param,
   Query,
@@ -64,11 +66,14 @@ export class KhoController {
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('hangHoaId') hangHoaId?: string,
     @Query('trangThai') trangThai?: TrangThaiLo,
+    @Query('chiConTon') chiConTon?: string,
   ) {
+    const chiConTonBool = chiConTon === 'true' || chiConTon === '1';
     return this.khoService.layDanhSachLoHang(
       nguoiDung.chiNhanhId,
       hangHoaId,
       trangThai,
+      chiConTonBool,
     );
   }
 
@@ -353,5 +358,14 @@ export class KhoController {
     @Param('id') id: string,
   ) {
     return this.khoService.hoanTatDanhSachSoatHan(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('phieu-huy-hang/:id')
+  @ApiOperation({ summary: 'Chặn xóa phiếu hủy hàng bất biến (SRS 1.4 & 8.1)' })
+  xoaPhieuHuyHang(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
   }
 }

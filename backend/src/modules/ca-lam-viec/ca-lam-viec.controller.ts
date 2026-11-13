@@ -2,6 +2,8 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
+  ConflictException,
   Param,
   Body,
   Query,
@@ -167,5 +169,14 @@ export class CaLamViecController {
     @Param('id') id: string,
   ) {
     return this.caLamViecService.layBaoCaoDoiSoatCa(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Chặn xóa ca làm việc bất biến (SRS 1.4 & 8.1)' })
+  xoaCaLamViec(@Param('id') _id: string) {
+    throw new ConflictException({
+      maLoi: 'CHUNG_TU_BAT_BIEN',
+      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
+    });
   }
 }

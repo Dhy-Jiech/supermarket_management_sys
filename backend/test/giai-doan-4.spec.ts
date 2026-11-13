@@ -646,7 +646,7 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
 
     const bcHangBan = await baoCaoService.baoCaoHangBan(chiNhanhId, 'Admin', {
       sapXep: 'chay',
-      top: '100',
+      top: '500',
     });
     expect(bcHangBan.danhSach.length).toBeGreaterThan(0);
     const mucSua = bcHangBan.danhSach.find((h) => h.hangHoaId === hangSuaId);

@@ -298,3 +298,34 @@ export interface PhieuKiemKePos {
   dong: DongKiemKePos[];
 }
 
+export type NhomHangKiemThu = 'THUC_PHAM' | 'GIA_DUNG' | 'RAU_CU';
+
+export interface ChiTietTieuChi {
+  maTieuChi: string;
+  tenTieuChi: string;
+  trongSo: number; // 0.00 -> 1.00 (Tổng trọng số = 1.0)
+  diemSo: number; // 0.00 -> 1.00
+  nguongToiThieu: number;
+  datYeuCau: boolean;
+  ghiChu?: string;
+}
+
+export interface KetQuaKiemThuPos {
+  nhomHang: NhomHangKiemThu;
+  diemTongHop: number; // 0.00 -> 1.00
+  nguongDat: number; // 0.85, 0.80, 0.75
+  ketLuan: 'DAT' | 'LOI';
+  lyDoLoi?: string[];
+  nhanDien?: {
+    tenSanPhanGoiY?: string;
+    maHangGoiY?: string;
+    maVachPhatHien?: string;
+    doTinCayNhanDien: number;
+  };
+  tieuChi: ChiTietTieuChi[];
+  nguonKetQua: 'AI_SERVICE' | 'GIA_LAP_MOCK';
+  thoiGianXuLyMs: number;
+  khungHinhChup?: string; // DataURL base64
+}
+
+

@@ -169,6 +169,10 @@ export const quanTriApi = {
       };
     });
   },
+  async quetMaVach(maVach: string) {
+    const res = await httpClient.get<RawObj>(`/hang-hoa/quet-ma-vach/${encodeURIComponent(maVach)}`);
+    return res.data;
+  },
   async taoHangHoa(body: RawObj) {
     const res = await httpClient.post('/hang-hoa', body);
     return res.data;

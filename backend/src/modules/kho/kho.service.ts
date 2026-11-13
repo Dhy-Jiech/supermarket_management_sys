@@ -114,10 +114,12 @@ export class KhoService {
     chiNhanhId: string,
     hangHoaId?: string,
     trangThai?: TrangThaiLo,
+    chiConTon?: boolean,
   ) {
     const where: any = { chi_nhanh_id: chiNhanhId };
     if (hangHoaId) where.hang_hoa_id = hangHoaId;
     if (trangThai) where.trang_thai = trangThai;
+    if (chiConTon) where.so_luong_ton = { gt: 0 };
 
     const loHangs = await this.prisma.loHang.findMany({
       where,

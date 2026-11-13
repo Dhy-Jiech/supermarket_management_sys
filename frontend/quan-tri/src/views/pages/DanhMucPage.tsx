@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  BarcodeOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -13,6 +14,7 @@ import {
   Card,
   Form,
   Input,
+  type InputRef,
   InputNumber,
   Modal,
   Popconfirm,
@@ -23,9 +25,11 @@ import {
   Table,
   Tag,
   Typography,
+  message,
 } from 'antd';
 import type { DonViQuyDoiQt, HangHoaQt, NhomHangQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { quanTriApi } from '../../models/services/quanTriApi';
 import { useDanhMucQueries } from '../../viewmodels/useQuanTriQueries';
 
 export const DanhMucPage: React.FC = () => {
@@ -61,6 +65,38 @@ export const DanhMucPage: React.FC = () => {
   const [formHang] = Form.useForm();
   const [formNhom] = Form.useForm();
   const [formGia] = Form.useForm();
+  const inputTenHangRef = useRef<InputRef>(null);
+  const [dangQuetMa, setDangQuetMa] = useState(false);
+
+  const xuLyQuetMaVachForm = async (maVachValue?: string) => {
+    const mv = (maVachValue ?? formHang.getFieldValue('maVach'))?.toString().trim();
+    if (!mv) return;
+    setDangQuetMa(true);
+    try {
+      const res = await quanTriApi.quetMaVach(mv);
+      if (res) {
+        formHang.setFieldsValue({
+          tenHang: res.tenHang || formHang.getFieldValue('tenHang'),
+          nhomHangId: res.nhomHangId || formHang.getFieldValue('nhomHangId'),
+          giaBanCoSo: res.giaBan != null ? Number(res.giaBan) : formHang.getFieldValue('giaBanCoSo'),
+          donViCoSo: res.donViCoSo || res.tenDonVi || formHang.getFieldValue('donViCoSo') || 'Cái',
+          loaiHang: res.loaiHang || formHang.getFieldValue('loaiHang') || 'THUONG',
+        });
+        message.success(
+          res.nguonTraCuu === 'MO_RONG'
+            ? `Đã tìm thấy thông tin sản phẩm mở rộng cho mã "${mv}"!`
+            : `Đã tìm thấy sản phẩm "${res.tenHang}" và tự động điền danh mục, giá bán!`
+        );
+      }
+    } catch {
+      message.info(`Mã vạch "${mv}" chưa có trong hệ thống. Vui lòng nhập thông tin để tạo mới.`);
+      setTimeout(() => {
+        inputTenHangRef.current?.focus();
+      }, 100);
+    } finally {
+      setDangQuetMa(false);
+    }
+  };
 
   const dsHangLoc = useMemo(() => {
     return (hangHoa.data || []).filter((h) => {
@@ -100,6 +136,7 @@ export const DanhMucPage: React.FC = () => {
         nhomHangId: vals.nhomHangId,
         loaiHang: vals.loaiHang || 'THUONG',
         donViCoSo: vals.donViCoSo || 'Cái',
+        giaBan: Number(vals.giaBanCoSo),
         giaBanCoSo: Number(vals.giaBanCoSo),
         tonToiThieu: Number(vals.tonToiThieu ?? 5),
       });
@@ -471,7 +508,7 @@ export const DanhMucPage: React.FC = () => {
             </Form.Item>
           )}
           <Form.Item name="tenHang" label="Tên hàng hóa" rules={[{ required: true }]}>
-            <Input placeholder="Nước suối Aquafina 500ml" />
+            <Input ref={inputTenHangRef} placeholder="Nước suối Aquafina 500ml" />
           </Form.Item>
           <Form.Item name="nhomHangId" label="Nhóm hàng" rules={[{ required: true }]}>
             <Select
@@ -479,8 +516,20 @@ export const DanhMucPage: React.FC = () => {
               placeholder="Chọn nhóm hàng"
             />
           </Form.Item>
-          <Form.Item name="maVach" label="Mã vạch">
-            <Input placeholder="893..." />
+          <Form.Item
+            name="maVach"
+            label="Mã vạch (Quét hoặc nhấn Enter để tự động điền)"
+            extra="Nhấn Enter sau khi quét để tự động tra cứu danh mục & giá"
+          >
+            <Input
+              placeholder="893... (nhấn Enter để tra cứu)"
+              prefix={<BarcodeOutlined />}
+              onPressEnter={(e) => {
+                e.preventDefault();
+                void xuLyQuetMaVachForm((e.target as HTMLInputElement).value);
+              }}
+              disabled={dangQuetMa}
+            />
           </Form.Item>
           <Form.Item name="loaiHang" label="Loại hàng" initialValue="THUONG">
             <Select

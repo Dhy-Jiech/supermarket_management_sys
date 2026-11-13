@@ -1,4 +1,4 @@
-import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck, ClipboardList } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck, ClipboardList, Camera } from 'lucide-react';
 import type { CaLamViecPos, HangDoiHoaDon, ThongTinNguoiDungPos } from '../../models/types';
 
 interface ThanhTrenPosProps {
@@ -10,6 +10,7 @@ interface ThanhTrenPosProps {
   danhSachChoDongBo: HangDoiHoaDon[];
   onMoHangDoi: () => void;
   onMoKiemKe: () => void;
+  onMoKiemThu: () => void;
   onMoCaHoacKetCa: () => void;
   onDongBoDanhMuc: () => void;
   onDangXuat: () => void;
@@ -24,6 +25,7 @@ export function ThanhTrenPos({
   danhSachChoDongBo,
   onMoHangDoi,
   onMoKiemKe,
+  onMoKiemThu,
   onMoCaHoacKetCa,
   onDongBoDanhMuc,
   onDangXuat,
@@ -84,6 +86,16 @@ export function ThanhTrenPos({
         >
           <ClipboardList size={14} />
           Kiểm kê
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost-dark"
+          onClick={onMoKiemThu}
+          title="Kiểm thử nhận diện ngoại quan sản phẩm (Camera & AI)"
+        >
+          <Camera size={14} />
+          Kiểm thử
         </button>
 
         <button

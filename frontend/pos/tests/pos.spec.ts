@@ -316,4 +316,101 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     expect(dongSau.chenhLech).toBe(-2);
     expect(dongSau.ghiChu).toBe('Thiếu 2 hộp trên kệ');
   });
+
+  it('6. posApi.ketCa: gửi payload phẳng tienDem và tienChuyenKhoanThucTe lên backend', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ thanhCong: true, duLieu: { caId: 'ca-1' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await posApi.ketCa('ca-1', { tienMat: 2500000, chuyenKhoan: 500000 });
+
+    expect(fetchSpy).toHaveBeenCalled();
+    const callArgs = fetchSpy.mock.calls[0];
+    const reqBody = JSON.parse(callArgs[1]?.body as string);
+    expect(reqBody).toEqual({
+      tienDem: 2500000,
+      tienChuyenKhoanThucTe: 500000,
+    });
+  });
+
+  it('7. Quét mã vạch khi online nhưng chưa có trong Dexie: gọi posApi.quetMaVach, thêm vào giỏ, cập nhật Dexie & RAM cache', async () => {
+    const maMoi = '8934567890999';
+    const mockHangMoi = {
+      hangHoaId: 'hh-online-1',
+      donViId: 'dv-online-1',
+      maHang: 'SP-ONLINE-1',
+      tenHang: 'Bánh que Pocky socola 40g',
+      maVach: maMoi,
+      nhomHangId: 'nh-1',
+      tenNhom: 'Bánh kẹo',
+      loaiHang: 'THUONG',
+      donViCoSo: 'Hộp',
+      tenDonVi: 'Hộp',
+      heSoQuyDoi: 1,
+      giaBan: 15000,
+      laCoSo: true,
+      tongTon: 50,
+      nguonTraCuu: 'NOI_BO' as const,
+    };
+
+    const spyQuetApi = vi.spyOn(posApi, 'quetMaVach').mockResolvedValueOnce(mockHangMoi as any);
+
+    // Đảm bảo ban đầu Dexie chưa có sản phẩm này
+    expect(danhMucPosRepo.traCuuTheoMaVach(maMoi)).toBeNull();
+
+    // Gọi quét mã khi online
+    useDongBoStore.setState({ laOffline: false });
+    const res = await useGioHangStore.getState().quetHoacNhapMaVach(maMoi, false);
+
+    expect(spyQuetApi).toHaveBeenCalledWith(maMoi);
+    expect(res.thanhCong).toBe(true);
+
+    // Kiểm tra dòng hàng đã được thêm vào giỏ
+    const donHienTai = useGioHangStore.getState().danhSachDon.find(
+      (d) => d.id === useGioHangStore.getState().donDangChonId,
+    )!;
+    const dongVuaThem = donHienTai.dong.find((x) => x.hangHoaId === 'hh-online-1');
+    expect(dongVuaThem).toBeDefined();
+    expect(dongVuaThem!.tenHang).toBe('Bánh que Pocky socola 40g');
+    expect(dongVuaThem!.donGia).toBe(15000);
+
+    // Kiểm tra đã được lưu vào Dexie và nạp vào RAM cache
+    const spDexie = await posDb.sanPham.get('hh-online-1');
+    expect(spDexie).toBeDefined();
+    expect(spDexie!.maVach).toBe(maMoi);
+
+    const kqRam = danhMucPosRepo.traCuuTheoMaVach(maMoi);
+    expect(kqRam).toBeDefined();
+    expect(kqRam!.sanPham.id).toBe('hh-online-1');
+  });
+
+  it('8. Quét mã vạch khi offline và không có trong Dexie: báo lỗi ngoại tuyến rõ ràng', async () => {
+    const maChuaCo = '8939999999999';
+    useDongBoStore.setState({ laOffline: true });
+
+    const res = await useGioHangStore.getState().quetHoacNhapMaVach(maChuaCo, true);
+
+    expect(res.thanhCong).toBe(false);
+    expect(res.thongDiep).toContain('ngoại tuyến');
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('ngoại tuyến');
+  });
+
+  it('9. Quét mã vạch khi online nhưng không tìm thấy ở backend: báo lỗi không tìm thấy rõ ràng', async () => {
+    const maKhongCo = '8938888888888';
+    useDongBoStore.setState({ laOffline: false });
+    vi.spyOn(posApi, 'quetMaVach').mockRejectedValueOnce({
+      status: 404,
+      maLoi: 'KHONG_TIM_THAY',
+      thongDiep: `Không tìm thấy sản phẩm có mã vạch '${maKhongCo}'`,
+    });
+
+    const res = await useGioHangStore.getState().quetHoacNhapMaVach(maKhongCo, false);
+
+    expect(res.thanhCong).toBe(false);
+    expect(res.thongDiep).toContain(maKhongCo);
+    expect(useGioHangStore.getState().loiNghiepVu).toContain(maKhongCo);
+  });
 });

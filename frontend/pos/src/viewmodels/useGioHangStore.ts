@@ -15,15 +15,19 @@ import { posApi } from '../models/services/posApi';
 import type {
   DonLuuTam,
   DongGioHang,
+  DonViPos,
   DuLieuInHoaDon,
   GiuDiemDangChon,
   HangDoiHoaDon,
+  LoaiHangPos,
   PhuongThucThanhToan,
+  SanPhamPos,
   TaoHoaDonPayload,
   ThanhToanItemPayload,
   ThongTinKhachPos,
 } from '../models/types';
-import { taoMaHoaDonTam, taoUuidV7 } from '../models/utils/chuanHoa';
+import { boDauTiengViet, taoMaHoaDonTam, taoUuidV7 } from '../models/utils/chuanHoa';
+import { useDongBoStore } from './useDongBoStore';
 
 let timerLuuDexie: ReturnType<typeof setTimeout> | null = null;
 
@@ -96,7 +100,13 @@ interface GioHangState {
   huyDonHienTai: (nguoiThucHien: string, mayId: string, laOffline: boolean) => Promise<void>;
 
   themHangTuKetQuaTraCuu: (kq: KetQuaTraMaVach, soLuong?: number) => void;
-  quetHoacNhapMaVach: (maVach: string) => { thanhCong: boolean; thongDiep?: string };
+  quetHoacNhapMaVach: (
+    maVach: string,
+    laOffline?: boolean,
+  ) => {
+    thanhCong: boolean;
+    thongDiep?: string;
+  } & Promise<{ thanhCong: boolean; thongDiep?: string }>;
   capNhatSoLuongDong: (dongId: string, soLuongMoi: number) => void;
   docCanChoDong: (dongId: string) => Promise<void>;
   doiDonViDong: (dongId: string, donViId: string) => void;
@@ -353,15 +363,98 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     lenLichLuuDexie(moi, donDangChonId);
   },
 
-  quetHoacNhapMaVach: (maVach) => {
-    const kq = danhMucPosRepo.traCuuTheoMaVach(maVach);
-    if (!kq) {
-      const msg = `Không tìm thấy sản phẩm với mã "${maVach}"`;
+  quetHoacNhapMaVach: (maVach, laOfflineParam) => {
+    const ma = (maVach || '').trim();
+    if (!ma) {
+      const msg = 'Mã vạch không được để trống';
       set({ loiNghiepVu: msg });
-      return { thanhCong: false, thongDiep: msg };
+      const res = { thanhCong: false as const, thongDiep: msg };
+      return Object.assign(Promise.resolve(res), res);
     }
-    get().themHangTuKetQuaTraCuu(kq, 1);
-    return { thanhCong: true };
+
+    // 1. Tra cứu siêu tốc trong RAM cache của Dexie (NFR-01 < 0.3s)
+    const kq = danhMucPosRepo.traCuuTheoMaVach(ma);
+    if (kq) {
+      get().themHangTuKetQuaTraCuu(kq, 1);
+      set({ loiNghiepVu: null });
+      const res = { thanhCong: true as const };
+      return Object.assign(Promise.resolve(res), res);
+    }
+
+    // 2. Nếu không thấy trong Dexie RAM, kiểm tra trạng thái mạng
+    const laOffline = laOfflineParam ?? useDongBoStore.getState().laOffline;
+    if (laOffline) {
+      const msg = `Không tìm thấy sản phẩm với mã "${ma}" (đang ngoại tuyến)`;
+      set({ loiNghiepVu: msg });
+      const res = { thanhCong: false as const, thongDiep: msg };
+      return Object.assign(Promise.resolve(res), res);
+    }
+
+    // 3. Máy đang trực tuyến -> Gọi online fallback tới posApi.quetMaVach
+    const onlinePromise = (async () => {
+      try {
+        const data = await posApi.quetMaVach(ma);
+        if (data && (data.hangHoaId || data.maHang)) {
+          const spId = data.hangHoaId || taoUuidV7();
+          const dvId = data.donViId || taoUuidV7();
+
+          const spMoi: SanPhamPos = {
+            id: spId,
+            maHang: data.maHang,
+            tenHang: data.tenHang,
+            tenKhongDau: boDauTiengViet(data.tenHang),
+            maVach: data.maVach || ma,
+            loaiHang: (data.loaiHang as LoaiHangPos) || 'THUONG',
+            donViCoSo: data.donViCoSo || data.tenDonVi || 'Cái',
+            nhomHangId: data.nhomHangId || '',
+            trangThai: 'DANG_BAN',
+            daXoa: false,
+            giaCombo: null,
+            capNhatLuc: new Date().toISOString(),
+          };
+
+          const dvMoi: DonViPos = {
+            id: dvId,
+            hangHoaId: spId,
+            maDV: data.maHang,
+            tenDV: data.tenDonVi || data.donViCoSo || 'Cái',
+            heSoQuyDoi: Number(data.heSoQuyDoi || 1),
+            maVach: data.maVach || ma,
+            giaBan: Number(data.giaBan || 0),
+            laCoSo: data.laCoSo ?? true,
+            capNhatLuc: new Date().toISOString(),
+          };
+
+          // Lưu vào Dexie và nạp lại RAM cache
+          await posDb.sanPham.put(spMoi);
+          await posDb.donVi.put(dvMoi);
+          await danhMucPosRepo.napChiMucRam();
+
+          const kqOnline: KetQuaTraMaVach = {
+            sanPham: spMoi,
+            donVi: dvMoi,
+            khuyenMaiList: [],
+          };
+          get().themHangTuKetQuaTraCuu(kqOnline, 1);
+          set({ loiNghiepVu: null });
+          return { thanhCong: true as const };
+        }
+
+        const msg = `Không tìm thấy sản phẩm với mã "${ma}"`;
+        set({ loiNghiepVu: msg });
+        return { thanhCong: false as const, thongDiep: msg };
+      } catch (err: any) {
+        const msg =
+          err?.thongDiep || `Không tìm thấy sản phẩm với mã "${ma}"`;
+        set({ loiNghiepVu: msg });
+        return { thanhCong: false as const, thongDiep: msg };
+      }
+    })();
+
+    return Object.assign(onlinePromise, {
+      thanhCong: false,
+      thongDiep: `Đang tra cứu trực tuyến mã "${ma}"...`,
+    });
   },
 
   capNhatSoLuongDong: (dongId, soLuongMoi) => {

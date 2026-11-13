@@ -7,7 +7,7 @@ import { KiemKeService } from '../kiem-ke/kiem-ke.service';
 import { KhachHangService } from '../khach-hang/khach-hang.service';
 import { ThanhToanService } from '../thanh-toan/thanh-toan.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
-import { GhiNhanSaoLuuDto } from './dto/van-hanh.dto';
+import { GhiNhanSaoLuuDto, KiemThuAiDto } from './dto/van-hanh.dto';
 import { LoaiCanhBao } from '@prisma/client';
 
 @Injectable()
@@ -22,7 +22,7 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
     private readonly khachHangService: KhachHangService,
     private readonly thanhToanService: ThanhToanService,
     private readonly realtimeGateway: RealtimeGateway,
-  ) {}
+  ) { }
 
   async onModuleInit() {
     if (process.env.NODE_ENV === 'test' || !process.env.DATABASE_URL) {
@@ -105,9 +105,9 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       diaTrongMb,
       lanSaoLuuGanNhat: lanSaoLuuGanNhat
         ? {
-            thoiGian: lanSaoLuuGanNhat.bat_dau_luc.toISOString(),
-            trangThai: lanSaoLuuGanNhat.trang_thai,
-          }
+          thoiGian: lanSaoLuuGanNhat.bat_dau_luc.toISOString(),
+          trangThai: lanSaoLuuGanNhat.trang_thai,
+        }
         : null,
     };
   }
@@ -364,5 +364,220 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       orderBy: { bat_dau_luc: 'desc' },
       take: Math.min(200, Math.max(1, Number(gioiHan))),
     });
+  }
+
+  /**
+   * Chuyển tiếp yêu cầu kiểm thử ngoại quan tới AI Service (AI_URL),
+   * hoặc tự động fallback sang Mock Engine khi AI service offline / timeout (SRS Mục 8.5).
+   */
+  async kiemThuNgoaiQuan(dto: KiemThuAiDto) {
+    const aiUrl = process.env.AI_URL || 'http://127.0.0.1:8000';
+    const batDau = Date.now();
+
+    // 1. Thử gọi tới AI Service nếu không bị ép kết quả kiểm thử
+    if (!dto.epKetQua) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch(`${aiUrl}/api/v1/predict/inspect`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nhomHang: dto.nhomHang,
+            anhBase64: dto.anhBase64,
+            maHang: dto.maHang,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = (await res.json()) as Record<string, unknown>;
+          return {
+            ...data,
+            nguonKetQua: 'AI_SERVICE',
+            thoiGianXuLyMs: Date.now() - batDau,
+          };
+        }
+      } catch {
+        // Fallback tự động xuống Mock Inspection Engine bên dưới
+      }
+    }
+
+    // 2. Mock Fallback Engine chuẩn xác theo công thức và ngưỡng của 3 nhóm hàng
+    const laDat = dto.epKetQua ? dto.epKetQua === 'DAT' : true;
+
+    if (dto.nhomHang === 'THUC_PHAM') {
+      const baoBi = laDat ? 0.92 : 0.68;
+      const maVach = laDat ? 0.95 : 0.65;
+      const hanDung = laDat ? 0.88 : 0.6;
+      const diemTong = Number(
+        (0.4 * baoBi + 0.35 * maVach + 0.25 * hanDung).toFixed(3),
+      );
+      const ketLuan = diemTong >= 0.85 && baoBi >= 0.8 ? 'DAT' : 'LOI';
+
+      return {
+        nhomHang: dto.nhomHang,
+        diemTongHop: diemTong,
+        nguongDat: 0.85,
+        ketLuan,
+        lyDoLoi:
+          ketLuan === 'LOI'
+            ? [
+              'Bao bì có dấu hiệu móp méo / rách mép',
+              'Mã vạch mờ khó nhận diện',
+            ]
+            : [],
+        nhanDien: {
+          tenSanPhanGoiY: 'Sữa tươi tiệt trùng Vinamilk 1L',
+          maHangGoiY: 'SUA001',
+          maVachPhatHien: '8934673100112',
+          doTinCayNhanDien: 0.94,
+        },
+        tieuChi: [
+          {
+            maTieuChi: 'bao_bi',
+            tenTieuChi: 'Độ nguyên vẹn bao bì',
+            trongSo: 0.4,
+            diemSo: baoBi,
+            nguongToiThieu: 0.8,
+            datYeuCau: baoBi >= 0.8,
+          },
+          {
+            maTieuChi: 'ma_vach',
+            tenTieuChi: 'Mã vạch & Đối soát danh mục',
+            trongSo: 0.35,
+            diemSo: maVach,
+            nguongToiThieu: 0.7,
+            datYeuCau: maVach >= 0.7,
+          },
+          {
+            maTieuChi: 'han_dung',
+            tenTieuChi: 'Độ sắc nét NSX/HSD',
+            trongSo: 0.25,
+            diemSo: hanDung,
+            nguongToiThieu: 0.7,
+            datYeuCau: hanDung >= 0.7,
+          },
+        ],
+        nguonKetQua: 'GIA_LAP_MOCK',
+        thoiGianXuLyMs: Date.now() - batDau,
+      };
+    }
+
+    if (dto.nhomHang === 'GIA_DUNG') {
+      const hinhDang = laDat ? 0.89 : 0.71;
+      const nhanMac = laDat ? 0.91 : 0.64;
+      const beMat = laDat ? 0.86 : 0.68;
+      const diemTong = Number(
+        (0.5 * hinhDang + 0.35 * nhanMac + 0.15 * beMat).toFixed(3),
+      );
+      const ketLuan = diemTong >= 0.8 && hinhDang >= 0.75 ? 'DAT' : 'LOI';
+
+      return {
+        nhomHang: dto.nhomHang,
+        diemTongHop: diemTong,
+        nguongDat: 0.8,
+        ketLuan,
+        lyDoLoi:
+          ketLuan === 'LOI'
+            ? [
+              'Sai lệch hình khối chuẩn (nguy cơ móp nắp)',
+              'Tem nhãn trầy xước',
+            ]
+            : [],
+        nhanDien: {
+          tenSanPhanGoiY: 'Nước rửa chén Sunlight Chanh 750g',
+          maHangGoiY: 'GD002',
+          maVachPhatHien: '8934868112001',
+          doTinCayNhanDien: 0.91,
+        },
+        tieuChi: [
+          {
+            maTieuChi: 'hinh_dang',
+            tenTieuChi: 'Đường nét & Hình dáng chuẩn',
+            trongSo: 0.5,
+            diemSo: hinhDang,
+            nguongToiThieu: 0.75,
+            datYeuCau: hinhDang >= 0.75,
+          },
+          {
+            maTieuChi: 'nhan_mac',
+            tenTieuChi: 'Nhãn mác & Tem tiếng Việt',
+            trongSo: 0.35,
+            diemSo: nhanMac,
+            nguongToiThieu: 0.7,
+            datYeuCau: nhanMac >= 0.7,
+          },
+          {
+            maTieuChi: 'be_mat',
+            tenTieuChi: 'Độ nhẵn bóng & Không nứt vỡ',
+            trongSo: 0.15,
+            diemSo: beMat,
+            nguongToiThieu: 0.7,
+            datYeuCau: beMat >= 0.7,
+          },
+        ],
+        nguonKetQua: 'GIA_LAP_MOCK',
+        thoiGianXuLyMs: Date.now() - batDau,
+      };
+    }
+
+    // RAU_CU
+    const tuoiMoi = laDat ? 0.93 : 0.62;
+    const chungLoai = laDat ? 0.9 : 0.72;
+    const khongKhuyetTat = laDat ? 0.87 : 0.55;
+    const diemTong = Number(
+      (0.45 * tuoiMoi + 0.35 * chungLoai + 0.2 * khongKhuyetTat).toFixed(3),
+    );
+    const ketLuan = diemTong >= 0.75 && tuoiMoi >= 0.7 ? 'DAT' : 'LOI';
+
+    return {
+      nhomHang: dto.nhomHang,
+      diemTongHop: diemTong,
+      nguongDat: 0.75,
+      ketLuan,
+      lyDoLoi:
+        ketLuan === 'LOI'
+          ? [
+            'Phát hiện đốm thâm dập trên vỏ',
+            'Sắc tố màu ngả vàng / héo úa',
+          ]
+          : [],
+      nhanDien: {
+        tenSanPhanGoiY: 'Táo Envy New Zealand (Hàng cân ký)',
+        maHangGoiY: 'TAO001',
+        maVachPhatHien: '8930000000222',
+        doTinCayNhanDien: 0.92,
+      },
+      tieuChi: [
+        {
+          maTieuChi: 'tuoi_moi',
+          tenTieuChi: 'Độ tươi mới & Màu sắc tươi sáng',
+          trongSo: 0.45,
+          diemSo: tuoiMoi,
+          nguongToiThieu: 0.7,
+          datYeuCau: tuoiMoi >= 0.7,
+        },
+        {
+          maTieuChi: 'chung_loai',
+          tenTieuChi: 'Độ đồng đều & Định danh chủng loại',
+          trongSo: 0.35,
+          diemSo: chungLoai,
+          nguongToiThieu: 0.7,
+          datYeuCau: chungLoai >= 0.7,
+        },
+        {
+          maTieuChi: 'khong_khuyet_tat',
+          tenTieuChi: 'Không dập nát / nấm mốc',
+          trongSo: 0.2,
+          diemSo: khongKhuyetTat,
+          nguongToiThieu: 0.75,
+          datYeuCau: khongKhuyetTat >= 0.75,
+        },
+      ],
+      nguonKetQua: 'GIA_LAP_MOCK',
+      thoiGianXuLyMs: Date.now() - batDau,
+    };
   }
 }

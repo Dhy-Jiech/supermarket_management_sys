@@ -7,8 +7,42 @@ import {
   IsString,
   Min,
   ValidateNested,
+  registerDecorator,
+  ValidationOptions,
+  ValidationArguments,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+
+export function IsTienDem(validationOptions?: ValidationOptions) {
+  return function (object: Object, propertyName: string) {
+    registerDecorator({
+      name: 'isTienDem',
+      target: object.constructor,
+      propertyName: propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: any, _args: ValidationArguments) {
+          if (typeof value === 'number') {
+            return Number.isInteger(value) && value >= 0;
+          }
+          if (typeof value === 'object' && value !== null) {
+            const tm = value.tienMat;
+            const ck = value.chuyenKhoan;
+            const hopLeTm = typeof tm === 'number' && Number.isInteger(tm) && tm >= 0;
+            const hopLeCk =
+              ck === undefined ||
+              (typeof ck === 'number' && Number.isInteger(ck) && ck >= 0);
+            return hopLeTm && hopLeCk;
+          }
+          return false;
+        },
+        defaultMessage(_args: ValidationArguments) {
+          return 'tienDem phải là số nguyên không âm hoặc object { tienMat, chuyenKhoan }';
+        },
+      },
+    });
+  };
+}
 
 export class MoCaDto {
   @ApiProperty({ description: 'Quỹ tiền mặt đầu ca (đồng nguyên)', example: 1000000 })
@@ -24,12 +58,12 @@ export class MoCaDto {
 
 export class KetCaDto {
   @ApiProperty({
-    description: 'Tiền mặt thực tế nhân viên đếm được khi kết ca (Blind Close)',
+    description:
+      'Tiền mặt thực tế nhân viên đếm được khi kết ca (Blind Close) hoặc object { tienMat, chuyenKhoan }',
     example: 2500000,
   })
-  @IsInt()
-  @Min(0)
-  tienDem!: number;
+  @IsTienDem()
+  tienDem!: number | { tienMat: number; chuyenKhoan?: number };
 
   @ApiPropertyOptional({
     description: 'Tổng tiền chuyển khoản thực tế đối chiếu (mặc định bằng hệ thống nếu không truyền)',

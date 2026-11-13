@@ -1,13 +1,16 @@
 import type {
   BanChupDanhMucPos,
   CaLamViecPos,
+  KetQuaKiemThuPos,
   KetQuaQrPos,
   NhatKyPosItem,
+  NhomHangKiemThu,
   TaoHoaDonPayload,
   ThongTinKhachPos,
   ThongTinNguoiDungPos,
 } from '../types';
 import { goiApi } from './apiClient';
+import { kiemThuNhanDienAi } from './aiApi';
 
 export interface KetQuaDangNhap {
   accessToken: string;
@@ -76,7 +79,10 @@ export const posApi = {
   ): Promise<Record<string, unknown>> {
     return goiApi(`/ca-lam-viec/${caId}/ket-ca`, {
       method: 'POST',
-      body: { tienDem },
+      body: {
+        tienDem: tienDem.tienMat,
+        tienChuyenKhoanThucTe: tienDem.chuyenKhoan,
+      },
     });
   },
 
@@ -240,6 +246,26 @@ export const posApi = {
     });
   },
 
+  quetMaVach(maVach: string): Promise<{
+    hangHoaId: string;
+    donViId: string;
+    maHang: string;
+    tenHang: string;
+    maVach: string;
+    nhomHangId: string;
+    tenNhom: string;
+    loaiHang: string;
+    donViCoSo: string;
+    tenDonVi: string;
+    heSoQuyDoi: number;
+    giaBan: number;
+    laCoSo: boolean;
+    tongTon: number;
+    nguonTraCuu: 'NOI_BO' | 'MO_RONG';
+  }> {
+    return goiApi(`/hang-hoa/quet-ma-vach/${encodeURIComponent(maVach)}`);
+  },
+
   taoPhieuDieuChinh(
     body: {
       phieuKiemKeId: string;
@@ -258,6 +284,15 @@ export const posApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
       body,
     });
+  },
+
+  kiemThuNhanDien(
+    nhomHang: NhomHangKiemThu,
+    anhBase64: string,
+    maHang?: string,
+    epKetQua?: 'DAT' | 'LOI',
+  ): Promise<KetQuaKiemThuPos> {
+    return kiemThuNhanDienAi(nhomHang, anhBase64, maHang, epKetQua);
   },
 };
 

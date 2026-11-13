@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsArray,
   ValidateNested,
+  ValidateIf,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -126,9 +127,15 @@ export class TaoHangHoaDto {
   @IsNotEmpty({ message: 'Đơn vị cơ sở không được để trống' })
   donViCoSo: string;
 
-  @IsNumber()
+  @ValidateIf((o) => o.giaBanCoSo === undefined || o.giaBan !== undefined)
+  @IsNumber({}, { message: 'Giá bán đơn vị cơ sở phải là số' })
   @Min(0, { message: 'Giá bán đơn vị cơ sở không được âm' })
-  giaBan: number; // Đơn giá niêm yết cơ sở
+  giaBan?: number; // Đơn giá niêm yết cơ sở
+
+  @ValidateIf((o) => o.giaBan === undefined || o.giaBanCoSo !== undefined)
+  @IsNumber({}, { message: 'Giá bán cơ sở phải là số' })
+  @Min(0, { message: 'Giá bán cơ sở không được âm' })
+  giaBanCoSo?: number; // Alias tương thích frontend Quản trị
 
   @IsOptional()
   @IsNumber()

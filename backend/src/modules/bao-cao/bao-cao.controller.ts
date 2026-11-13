@@ -1,10 +1,15 @@
 import {
   Controller,
   Get,
+  Param,
+  NotFoundException,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { BaoCaoService } from './bao-cao.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -30,18 +35,28 @@ export class BaoCaoController {
     summary:
       'FR-BC-01 & FR-BC-04: Báo cáo doanh thu thuần và lợi nhuận gộp theo ngày, giờ, ca, nhân viên (hỗ trợ ?dinhDang=xlsx|pdf)',
   })
-  baoCaoDoanhThu(
+  async baoCaoDoanhThu(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Res({ passthrough: true }) res: Response,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
     @Query('nhom') nhom?: string,
     @Query('dinhDang') dinhDang?: string,
   ) {
-    return this.baoCaoService.baoCaoDoanhThu(
+    const ketQua = await this.baoCaoService.baoCaoDoanhThu(
       nguoiDung.chiNhanhId,
       nguoiDung.hoTen,
       { tuNgay, denNgay, nhom, dinhDang },
     );
+    if (dinhDang?.toLowerCase() === 'xlsx' && (ketQua as any).buffer) {
+      res.set({
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="bao-cao-doanh-thu-${Date.now()}.xlsx"`,
+      });
+      return new StreamableFile((ketQua as any).buffer);
+    }
+    return ketQua;
   }
 
   @Get('hang-ban')
@@ -50,19 +65,29 @@ export class BaoCaoController {
     summary:
       'FR-BC-01 & FR-BC-04: Báo cáo mặt hàng bán chạy / bán chậm và lợi nhuận gộp theo mặt hàng',
   })
-  baoCaoHangBan(
+  async baoCaoHangBan(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Res({ passthrough: true }) res: Response,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
     @Query('sapXep') sapXep?: string,
     @Query('top') top?: string,
     @Query('dinhDang') dinhDang?: string,
   ) {
-    return this.baoCaoService.baoCaoHangBan(
+    const ketQua = await this.baoCaoService.baoCaoHangBan(
       nguoiDung.chiNhanhId,
       nguoiDung.hoTen,
       { tuNgay, denNgay, sapXep, top, dinhDang },
     );
+    if (dinhDang?.toLowerCase() === 'xlsx' && (ketQua as any).buffer) {
+      res.set({
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="bao-cao-hang-ban-${Date.now()}.xlsx"`,
+      });
+      return new StreamableFile((ketQua as any).buffer);
+    }
+    return ketQua;
   }
 
   @Get('kho')
@@ -71,17 +96,27 @@ export class BaoCaoController {
     summary:
       'FR-BC-02 & FR-BC-04: Báo cáo giá trị tồn kho, danh sách cận date, hàng dưới định mức và hao hụt',
   })
-  baoCaoKho(
+  async baoCaoKho(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Res({ passthrough: true }) res: Response,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
     @Query('dinhDang') dinhDang?: string,
   ) {
-    return this.baoCaoService.baoCaoKho(
+    const ketQua = await this.baoCaoService.baoCaoKho(
       nguoiDung.chiNhanhId,
       nguoiDung.hoTen,
       { tuNgay, denNgay, dinhDang },
     );
+    if (dinhDang?.toLowerCase() === 'xlsx' && (ketQua as any).buffer) {
+      res.set({
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="bao-cao-kho-${Date.now()}.xlsx"`,
+      });
+      return new StreamableFile((ketQua as any).buffer);
+    }
+    return ketQua;
   }
 
   @Get('tai-chinh')
@@ -90,17 +125,27 @@ export class BaoCaoController {
     summary:
       'FR-BC-03 & FR-BC-04: Báo cáo tài chính (công nợ nhà cung cấp, dòng tiền theo phương thức, chênh lệch ca)',
   })
-  baoCaoTaiChinh(
+  async baoCaoTaiChinh(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Res({ passthrough: true }) res: Response,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
     @Query('dinhDang') dinhDang?: string,
   ) {
-    return this.baoCaoService.baoCaoTaiChinh(
+    const ketQua = await this.baoCaoService.baoCaoTaiChinh(
       nguoiDung.chiNhanhId,
       nguoiDung.hoTen,
       { tuNgay, denNgay, dinhDang },
     );
+    if (dinhDang?.toLowerCase() === 'xlsx' && (ketQua as any).buffer) {
+      res.set({
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="bao-cao-tai-chinh-${Date.now()}.xlsx"`,
+      });
+      return new StreamableFile((ketQua as any).buffer);
+    }
+    return ketQua;
   }
 
   @Get('xuat')
@@ -129,6 +174,41 @@ export class BaoCaoController {
       tuNgay,
       denNgay,
     );
+  }
+
+  @Get(':loai')
+  @Quyen('bao_cao.ban_hang_kho')
+  @ApiOperation({
+    summary:
+      'FR-BC-04: API xuất báo cáo tổng quát theo loại (:loai = doanh-thu | hang-ban | kho | tai-chinh)',
+  })
+  async layBaoCaoTheoLoai(
+    @Param('loai') loai: string,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Res({ passthrough: true }) res: Response,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+    @Query('nhom') nhom?: string,
+    @Query('sapXep') sapXep?: string,
+    @Query('top') top?: string,
+    @Query('dinhDang') dinhDang?: string,
+  ) {
+    if (loai === 'doanh-thu') {
+      return this.baoCaoDoanhThu(nguoiDung, res, tuNgay, denNgay, nhom, dinhDang);
+    }
+    if (loai === 'hang-ban') {
+      return this.baoCaoHangBan(nguoiDung, res, tuNgay, denNgay, sapXep, top, dinhDang);
+    }
+    if (loai === 'kho') {
+      return this.baoCaoKho(nguoiDung, res, tuNgay, denNgay, dinhDang);
+    }
+    if (loai === 'tai-chinh') {
+      return this.baoCaoTaiChinh(nguoiDung, res, tuNgay, denNgay, dinhDang);
+    }
+    throw new NotFoundException({
+      maLoi: 'KHONG_TIM_THAY',
+      thongDiep: `Loại báo cáo không hợp lệ: ${loai}`,
+    });
   }
 }
 

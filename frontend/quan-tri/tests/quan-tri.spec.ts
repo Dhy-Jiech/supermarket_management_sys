@@ -8,6 +8,7 @@ import {
   dinhDangSoLuong,
   dinhDangTienVnd,
 } from '../src/models/utils/dinhDang';
+import { layMucMenuMacDinh } from '../src/views/KhungQuanTriView';
 
 describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => {
   beforeEach(() => {
@@ -98,6 +99,55 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
       matKhauHienTai: '123456',
       matKhauMoi: '654321',
     });
+  });
+
+  it('5. RBAC: Kiểm tra phân quyền menu với các mã quyền chuẩn từ seed.ts', () => {
+    const nvBanHangKho = {
+      id: 'nv-1',
+      maTk: 'NV01',
+      hoTen: 'Nhân viên bán hàng kho',
+      tenDangNhap: 'nvbanhang',
+      vaiTroMa: 'NHAN_VIEN',
+      chiNhanhId: 'cn-1',
+      quyen: [
+        'bao_cao.ban_hang_kho',
+        'danh_muc.ghi',
+        'kho.duyet',
+        'kiem_ke.thuc_hien',
+        'ca.xac_nhan_chenh_lech',
+        'khach_hang.quan_ly',
+      ],
+    };
+
+    expect(coQuyen(nvBanHangKho, 'bao_cao.ban_hang_kho')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'danh_muc.ghi')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'kho.duyet')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'kiem_ke.thuc_hien')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'ca.xac_nhan_chenh_lech')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'khach_hang.quan_ly')).toBe(true);
+    expect(coQuyen(nvBanHangKho, 'tai_khoan.quan_ly')).toBe(false);
+  });
+
+  it('6. KhungQuanTriView: layMucMenuMacDinh chọn đúng tab đầu tiên được phép theo quyền, tránh 403 Forbidden khi mount', () => {
+    // Trường hợp 1: Quản lý hoặc user có quyền báo cáo -> mặc định 'tong-quan'
+    const kiemTraQuanLy = (_q: string) => true;
+    expect(layMucMenuMacDinh(kiemTraQuanLy)).toBe('tong-quan');
+
+    // Trường hợp 2: Nhân viên kho chỉ có quyền 'kho.duyet' -> mặc định 'kho-can-date'
+    const kiemTraKho = (q: string) => q === 'kho.duyet';
+    expect(layMucMenuMacDinh(kiemTraKho)).toBe('kho-can-date');
+
+    // Trường hợp 3: Nhân viên danh mục chỉ có quyền 'danh_muc.ghi' -> mặc định 'danh-muc'
+    const kiemTraDanhMuc = (q: string) => q === 'danh_muc.ghi';
+    expect(layMucMenuMacDinh(kiemTraDanhMuc)).toBe('danh-muc');
+
+    // Trường hợp 4: Thu ngân chỉ có 'ca.xac_nhan_chenh_lech' -> mặc định 'ca-hoa-don'
+    const kiemTraCa = (q: string) => q === 'ca.xac_nhan_chenh_lech';
+    expect(layMucMenuMacDinh(kiemTraCa)).toBe('ca-hoa-don');
+
+    // Trường hợp 5: Không có quyền nào -> fallback về 'tong-quan'
+    const kiemTraKhongQuyen = (_q: string) => false;
+    expect(layMucMenuMacDinh(kiemTraKhongQuyen)).toBe('tong-quan');
   });
 });
 
