@@ -58,12 +58,16 @@ async function thuLamMoiToken(): Promise<string | null> {
   if (!refreshToken) return null;
   if (!dangLamMoi) {
     dangLamMoi = axios
-      .post<{ accessToken: string; refreshToken?: string }>(
+      .post<{ duLieu?: { accessToken: string; refreshToken?: string }; accessToken?: string; refreshToken?: string }>(
         `${layBaseUrlApi()}/auth/lam-moi`,
         { refreshToken },
       )
       .then((res) => {
-        const moi = res.data;
+        const moi = res.data?.duLieu ?? res.data;
+        if (!moi?.accessToken) {
+          luuTokenQuanTri(null, null);
+          return null;
+        }
         luuTokenQuanTri(moi.accessToken, moi.refreshToken || refreshToken);
         return moi.accessToken;
       })
@@ -79,8 +83,26 @@ async function thuLamMoiToken(): Promise<string | null> {
 }
 
 httpClient.interceptors.response.use(
-  (res) => res,
-  async (err: AxiosError<{ message?: string | string[]; code?: string }>) => {
+  (res) => {
+    if (
+      res.data &&
+      typeof res.data === 'object' &&
+      !(res.data instanceof Blob) &&
+      'duLieu' in res.data &&
+      'thanhCong' in res.data
+    ) {
+      res.data = (res.data as { duLieu: unknown }).duLieu;
+    }
+    return res;
+  },
+  async (
+    err: AxiosError<{
+      thongDiep?: string | string[];
+      maLoi?: string;
+      message?: string | string[];
+      code?: string;
+    }>,
+  ) => {
     const config = err.config as (InternalAxiosRequestConfig & { _daThuLai?: boolean }) | undefined;
     if (err.response?.status === 401 && config && !config._daThuLai && !config.url?.includes('/auth/')) {
       config._daThuLai = true;
@@ -91,11 +113,11 @@ httpClient.interceptors.response.use(
       }
     }
     const status = err.response?.status ?? 0;
-    const rawMsg = err.response?.data?.message;
+    const rawMsg = err.response?.data?.thongDiep ?? err.response?.data?.message;
     const msg = Array.isArray(rawMsg)
       ? rawMsg.join(', ')
       : rawMsg || err.message || 'Lỗi kết nối máy chủ';
-    const code = err.response?.data?.code || 'LOI_HE_THONG';
+    const code = err.response?.data?.maLoi || err.response?.data?.code || 'LOI_HE_THONG';
     return Promise.reject(new LoiApiQuanTri(status, code, msg));
   },
 );

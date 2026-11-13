@@ -3,16 +3,40 @@ import {
   AppstoreOutlined,
   AuditOutlined,
   BarChartOutlined,
+  BellOutlined,
+  CheckOutlined,
   ClockCircleOutlined,
   DatabaseOutlined,
   GiftOutlined,
+  KeyOutlined,
   LogoutOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
   TeamOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
-import { Button, Layout, Menu, Space, Tag, Typography } from 'antd';
+import { layNhanTrangThai } from '@sieuthi/shared';
+import {
+  Badge,
+  Button,
+  Descriptions,
+  Divider,
+  Empty,
+  Form,
+  Input,
+  Layout,
+  List,
+  Menu,
+  Modal,
+  Popover,
+  Space,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { dinhDangNgayGioVn } from '../models/utils/dinhDang';
 import { useAuthQuanTri } from '../viewmodels/useAuthQuanTri';
+import { useHeThongVanHanhQueries, useThongBaoHeaderQueries } from '../viewmodels/useQuanTriQueries';
 import { DanhMucPage } from './pages/DanhMucPage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
@@ -39,6 +63,22 @@ type MucMenu =
 export const KhungQuanTriView: React.FC = () => {
   const { nguoiDung, dangXuat, coQuyen } = useAuthQuanTri();
   const [mucDangChon, setMucDangChon] = useState<MucMenu>('tong-quan');
+  const [moThongBao, setMoThongBao] = useState(false);
+  const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
+  const [formDoiMk] = Form.useForm();
+
+  const { canhBao, danhDauDaXem } = useThongBaoHeaderQueries();
+  const { doiMatKhauCaNhan } = useHeThongVanHanhQueries();
+
+  const dsThongBao = useMemo(() => {
+    const list = [...(canhBao.data || [])];
+    return list.sort((a, b) => Number(a.daXem) - Number(b.daXem));
+  }, [canhBao.data]);
+
+  const soChuaDoc = useMemo(
+    () => dsThongBao.filter((item) => !item.daXem).length,
+    [dsThongBao],
+  );
 
   const menuItems = useMemo(() => {
     const all = [
@@ -78,6 +118,124 @@ export const KhungQuanTriView: React.FC = () => {
         return <HeThongVanHanhPage />;
     }
   };
+
+  const xuLyDoiMatKhauCaNhan = async () => {
+    try {
+      const values = await formDoiMk.validateFields();
+      await doiMatKhauCaNhan.mutateAsync({
+        matKhauHienTai: values.matKhauHienTai,
+        matKhauMoi: values.matKhauMoi,
+      });
+      message.success('Đổi mật khẩu thành công.');
+      formDoiMk.resetFields();
+      setMoTaiKhoanCaNhan(false);
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      message.error(err instanceof Error ? err.message : 'Đổi mật khẩu thất bại');
+    }
+  };
+
+  const xuLyDocTatCa = async () => {
+    const chuaDoc = dsThongBao.filter((item) => !item.daXem);
+    if (chuaDoc.length === 0) return;
+    try {
+      await Promise.all(chuaDoc.map((item) => danhDauDaXem.mutateAsync(item.id)));
+      message.success('Đã đánh dấu tất cả thông báo là đã đọc.');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể cập nhật thông báo');
+    }
+  };
+
+  const noiDungThongBao = (
+    <div style={{ width: 380, maxHeight: 420, overflowY: 'auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 8,
+        }}
+      >
+        <Typography.Text strong>Thông báo & Cảnh báo ({soChuaDoc} chưa đọc)</Typography.Text>
+        {soChuaDoc > 0 && (
+          <Button
+            type="link"
+            size="small"
+            icon={<CheckOutlined />}
+            onClick={() => void xuLyDocTatCa()}
+          >
+            Đọc tất cả
+          </Button>
+        )}
+      </div>
+      {dsThongBao.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có thông báo mới" />
+      ) : (
+        <List
+          size="small"
+          dataSource={dsThongBao.slice(0, 15)}
+          renderItem={(item) => {
+            const mucDo = layNhanTrangThai(item.mucDo);
+            return (
+              <List.Item
+                style={{
+                  background: item.daXem ? 'transparent' : '#f0f9ff',
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  marginBottom: 4,
+                }}
+                actions={
+                  item.daXem
+                    ? [<Tag key="read">Đã đọc</Tag>]
+                    : [
+                        <Button
+                          key="mark"
+                          type="link"
+                          size="small"
+                          onClick={async () => {
+                            try {
+                              await danhDauDaXem.mutateAsync(item.id);
+                            } catch (err) {
+                              message.error(
+                                err instanceof Error ? err.message : 'Không thể đánh dấu đã đọc',
+                              );
+                            }
+                          }}
+                        >
+                          Đã đọc
+                        </Button>,
+                      ]
+                }
+              >
+                <List.Item.Meta
+                  title={
+                    <Space size={6}>
+                      <Tag color={mucDo.mau}>{mucDo.nhan}</Tag>
+                      <Typography.Text strong={!item.daXem} style={{ fontSize: 13 }}>
+                        {item.tenHang || layNhanTrangThai(item.loai).nhan}
+                      </Typography.Text>
+                    </Space>
+                  }
+                  description={
+                    <div>
+                      <div style={{ fontSize: 12, color: '#334155' }}>{item.noiDung}</div>
+                      {item.thoiGian && (
+                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                          {dinhDangNgayGioVn(item.thoiGian)}
+                        </Typography.Text>
+                      )}
+                    </div>
+                  }
+                />
+              </List.Item>
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+
+  const vaiTroNhan = layNhanTrangThai(nguoiDung?.vaiTroMa || 'QUAN_LY');
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -119,12 +277,42 @@ export const KhungQuanTriView: React.FC = () => {
             borderBottom: '1px solid #e2e8f0',
           }}
         >
-          <Typography.Text strong>
-            Cổng Quản Trị Vận Hành (React + Ant Design + TanStack Query)
+          <Typography.Text strong style={{ fontSize: 16 }}>
+            Cổng Quản Trị Vận Hành
           </Typography.Text>
-          <Space>
-            <Tag color="green">{nguoiDung?.vaiTroMa || 'QUAN_LY'}</Tag>
-            <Typography.Text>{nguoiDung?.hoTen || nguoiDung?.tenDangNhap}</Typography.Text>
+          <Space size="middle">
+            <Popover
+              content={noiDungThongBao}
+              trigger="click"
+              placement="bottomRight"
+              open={moThongBao}
+              onOpenChange={setMoThongBao}
+            >
+              <Badge count={soChuaDoc} size="small" overflowCount={99}>
+                <Button
+                  type="text"
+                  icon={<BellOutlined style={{ fontSize: 18 }} />}
+                  aria-label="Thông báo"
+                />
+              </Badge>
+            </Popover>
+
+            <Button
+              type="text"
+              icon={<UserOutlined />}
+              onClick={() => {
+                formDoiMk.resetFields();
+                setMoTaiKhoanCaNhan(true);
+              }}
+            >
+              <Space size={6}>
+                <Tag color={vaiTroNhan.mau} style={{ marginInlineEnd: 0 }}>
+                  {vaiTroNhan.nhan}
+                </Tag>
+                <span>{nguoiDung?.hoTen || nguoiDung?.tenDangNhap}</span>
+              </Space>
+            </Button>
+
             <Button icon={<LogoutOutlined />} onClick={dangXuat}>
               Đăng xuất
             </Button>
@@ -135,7 +323,73 @@ export const KhungQuanTriView: React.FC = () => {
           {noiDungTrang()}
         </Layout.Content>
       </Layout>
+
+      <Modal
+        open={moTaiKhoanCaNhan}
+        title="Tài khoản cá nhân"
+        footer={null}
+        onCancel={() => setMoTaiKhoanCaNhan(false)}
+      >
+        <Descriptions bordered size="small" column={1}>
+          <Descriptions.Item label="Họ và tên">
+            {nguoiDung?.hoTen || '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label="Tên đăng nhập">
+            {nguoiDung?.tenDangNhap || '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label="Vai trò">
+            <Tag color={vaiTroNhan.mau}>{vaiTroNhan.nhan}</Tag>
+          </Descriptions.Item>
+        </Descriptions>
+
+        <Divider orientation="left">Đổi mật khẩu</Divider>
+
+        <Form form={formDoiMk} layout="vertical" onFinish={() => void xuLyDoiMatKhauCaNhan()}>
+          <Form.Item
+            name="matKhauHienTai"
+            label="Mật khẩu hiện tại"
+            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
+          >
+            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập mật khẩu hiện tại" />
+          </Form.Item>
+          <Form.Item
+            name="matKhauMoi"
+            label="Mật khẩu mới"
+            rules={[
+              { required: true, message: 'Vui lòng nhập mật khẩu mới' },
+              { min: 6, message: 'Mật khẩu mới phải có ít nhất 6 ký tự' },
+            ]}
+          >
+            <Input.Password prefix={<KeyOutlined />} placeholder="Ít nhất 6 ký tự" />
+          </Form.Item>
+          <Form.Item
+            name="xacNhanMatKhau"
+            label="Xác nhận mật khẩu mới"
+            dependencies={['matKhauMoi']}
+            rules={[
+              { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('matKhauMoi') === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập lại mật khẩu mới" />
+          </Form.Item>
+          <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+            <Space>
+              <Button onClick={() => setMoTaiKhoanCaNhan(false)}>Đóng</Button>
+              <Button type="primary" htmlType="submit" loading={doiMatKhauCaNhan.isPending}>
+                Cập nhật mật khẩu
+              </Button>
+            </Space>
+          </Form.Item>
+        </Form>
+      </Modal>
     </Layout>
   );
 };
-

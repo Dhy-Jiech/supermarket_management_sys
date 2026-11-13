@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { layNhanTrangThai } from '@sieuthi/shared';
 import type { KetQuaQrPos, PhuongThucThanhToan } from '../../models/types';
 import { posApi } from '../../models/services/posApi';
 import { socketPosClient } from '../../models/services/socketClient';
@@ -515,7 +516,7 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      <CheckCircle2 size={16} /> Đã xác nhận thanh toán QR ({phienQr.trangThai})
+                      <CheckCircle2 size={16} /> Đã xác nhận thanh toán QR ({layNhanTrangThai(phienQr.trangThai).nhan})
                     </div>
                   ) : (
                     <div style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 600 }}>
@@ -628,7 +629,7 @@ export const HangDoiOfflineModal: React.FC<HangDoiOfflineModalProps> = ({ onDong
                           color: item.trangThai === 'LOI' ? '#dc2626' : '#b45309',
                         }}
                       >
-                        {item.trangThai}
+                        {layNhanTrangThai(item.trangThai).nhan}
                       </span>
                       {item.loiCuoi && (
                         <div style={{ fontSize: 11, color: '#dc2626' }}>

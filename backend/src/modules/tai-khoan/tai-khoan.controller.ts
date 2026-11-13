@@ -71,6 +71,12 @@ export class TaiKhoanController {
   }
 
   // 2. Nhóm quản lý tài khoản
+  @Get('vai-tro')
+  @Quyen('tai_khoan.quan_ly')
+  layDanhSachVaiTro() {
+    return this.taiKhoanService.layDanhSachVaiTro();
+  }
+
   @Get('tai-khoan')
   @Quyen('tai_khoan.quan_ly')
   layDanhSachTaiKhoan(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {

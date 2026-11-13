@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { layNhanTrangThai } from '@sieuthi/shared';
 import { httpClient, layBaseUrlApi } from '../src/models/services/apiClient';
 import { quanTriApi } from '../src/models/services/quanTriApi';
 import {
@@ -56,6 +57,49 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
     await quanTriApi.duyetPhieuDieuChinh('pdc-2', false, 'Sai số liệu');
     expect(postSpy).toHaveBeenCalledWith('/phieu-dieu-chinh/pdc-2/khong-duyet', {
       lyDoTuChoi: 'Sai số liệu',
+    });
+  });
+
+  it('4. Chuẩn hóa dữ liệu snake_case từ /tai-khoan, đổi mật khẩu cá nhân và hiển thị nhãn tiếng Việt có dấu', async () => {
+    expect(layNhanTrangThai('HOAT_DONG').nhan).toBe('Hoạt động');
+    expect(layNhanTrangThai('CHO_DUYET').nhan).toBe('Chờ duyệt');
+    expect(layNhanTrangThai('QUAN_LY').nhan).toBe('Quản lý');
+
+    const getSpy = vi.spyOn(httpClient, 'get').mockResolvedValue({
+      data: [
+        {
+          id: 'tk-80',
+          ma_tk: 'NV080',
+          ho_ten: 'Nguyễn Thị Lan',
+          ten_dang_nhap: 'thungan80',
+          so_dien_thoai: '0909123456',
+          trang_thai: 'HOAT_DONG',
+          tao_luc: '2026-11-12T10:00:00.000Z',
+          vai_tro: { id: 'vt-2', ma: 'THU_NGAN', ten: 'Thu ngân' },
+        },
+      ],
+    });
+    const ds = await quanTriApi.layTaiKhoan();
+    expect(getSpy).toHaveBeenCalledWith('/tai-khoan');
+    expect(ds[0]).toMatchObject({
+      id: 'tk-80',
+      maTk: 'NV080',
+      hoTen: 'Nguyễn Thị Lan',
+      tenDangNhap: 'thungan80',
+      soDienThoai: '0909123456',
+      vaiTroMa: 'THU_NGAN',
+      vaiTroTen: 'Thu ngân',
+      trangThai: 'HOAT_DONG',
+    });
+
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValue({ data: { ok: true } });
+    await quanTriApi.doiMatKhauCaNhan({
+      matKhauHienTai: '123456',
+      matKhauMoi: '654321',
+    });
+    expect(postSpy).toHaveBeenCalledWith('/auth/doi-mat-khau', {
+      matKhauHienTai: '123456',
+      matKhauMoi: '654321',
     });
   });
 });

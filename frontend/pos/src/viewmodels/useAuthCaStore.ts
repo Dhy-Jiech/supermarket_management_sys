@@ -202,7 +202,11 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
     const nd = get().nguoiDung;
     if (!nd) return false;
     if (nd.vaiTroMa === 'QUAN_LY') return true;
-    return Array.isArray(nd.quyen) && nd.quyen.includes(maQuyen);
+    const dsQuyen =
+      nd.quyen ??
+      (nd as unknown as { danhSachQuyen?: string[] }).danhSachQuyen ??
+      [];
+    return Array.isArray(dsQuyen) && dsQuyen.includes(maQuyen);
   },
 }));
 

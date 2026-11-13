@@ -5,15 +5,25 @@ export interface ThongTinNguoiDungQt {
   tenDangNhap: string;
   vaiTroMa: string;
   chiNhanhId: string;
-  quyen: string[];
+  quyen?: string[];
+  danhSachQuyen?: string[];
+}
+
+export interface VaiTroQt {
+  id: string;
+  ma: string;
+  ten: string;
 }
 
 export interface NhomHangQt {
   id: string;
   maNhom: string;
   tenNhom: string;
+  moTa?: string | null;
   nguongAnToanMacDinh: number;
-  trangThai: string;
+  mucCanhBao1: number;
+  mucCanhBao2: number;
+  soHangHoa: number;
 }
 
 export interface DonViQuyDoiQt {
@@ -34,10 +44,10 @@ export interface HangHoaQt {
   loaiHang: string;
   donViCoSo: string;
   nhomHangId: string;
-  nhomHang?: { id: string; tenNhom: string };
+  tenNhom?: string;
   trangThai: string;
-  nguongAnToan?: number;
-  donViQuyDoi?: DonViQuyDoiQt[];
+  tonToiThieu: number;
+  donViQuyDoi: DonViQuyDoiQt[];
 }
 
 export interface NhaCungCapQt {
@@ -46,15 +56,49 @@ export interface NhaCungCapQt {
   tenNcc: string;
   soDienThoai: string | null;
   diaChi: string | null;
+  dieuKhoanTt: string | null;
   congNoHienTai: number;
-  trangThai: string;
+}
+
+export interface DeXuatMuaHangQt {
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  tonHienTai: number;
+  tonToiThieu: number;
+  slDeXuat: number;
+  donGiaUocTinh: number;
+}
+
+export interface CongNoNccQt {
+  nccId: string;
+  maNcc: string;
+  tenNcc: string;
+  dieuKhoanTt: string | null;
+  tongGhiNo: number;
+  tongGhiGiam: number;
+  duNoHienTai: number;
+}
+
+export interface TonKhoQt {
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  loaiHang: string;
+  donViCoSo: string;
+  tonToiThieu: number;
+  tongTonCoSo: number;
+  tongGiaTriTon: number;
 }
 
 export interface LoHangQt {
   id: string;
   maLo: string;
   hangHoaId: string;
-  hangHoa?: { id: string; maHang: string; tenHang: string; donViCoSo: string };
+  tenHang: string;
+  maHang: string;
+  donViCoSo: string;
   ngayNhap: string;
   hanSuDung: string | null;
   slTon: number;
@@ -66,13 +110,24 @@ export interface LoHangQt {
 
 export interface CanhBaoKhoQt {
   id: string;
-  loaiCanhBao: string;
+  loai: string;
   mucDo: string;
-  tieuDe: string;
   noiDung: string;
   daXem: boolean;
-  taoLuc: string;
-  loHangId?: string | null;
+  thoiGian: string;
+  tenHang?: string;
+  maLo?: string;
+  soNgayConLai?: number | null;
+}
+
+export interface PhieuHuyHangQt {
+  id: string;
+  maPhieu: string;
+  thoiGian: string;
+  lyDo: string;
+  chiPhiHaoHut: number;
+  trangThai: string;
+  nguoiLap?: string;
 }
 
 export interface KhuyenMaiQt {
@@ -88,13 +143,55 @@ export interface KhuyenMaiQt {
   trangThai: string;
 }
 
+export interface KeHoachKiemKeQt {
+  id: string;
+  maKh: string;
+  ngayBatDau: string;
+  ngayKetThuc: string;
+  loaiKiemKe: string;
+  khuVuc?: string | null;
+  tenNhom?: string | null;
+}
+
+export interface PhieuKiemKeQt {
+  id: string;
+  maPhieu: string;
+  thoiGianBatDau: string;
+  chotLuc: string | null;
+  trangThai: string;
+  nguoiKiem?: string;
+}
+
+export interface PhieuDieuChinhQt {
+  id: string;
+  maPhieu: string;
+  lyDo: string;
+  giaTriTruoc: number;
+  giaTriSau: number;
+  trangThai: string;
+  taoLuc: string;
+}
+
 export interface CaLamViecQt {
   id: string;
+  maCa: string;
   mayId: string;
-  nguoiMo?: { hoTen: string; tenDangNhap: string };
+  tenNhanVien: string;
   thoiGianMo: string;
-  thoiGianDong: string | null;
+  thoiGianKet: string | null;
   quyDauCa: number;
+  tienMatDemDuoc: number | null;
+  trangThai: string;
+}
+
+export interface HoaDonQt {
+  id: string;
+  maHd: string;
+  thoiGian: string;
+  tongTien: number;
+  tienGiam: number;
+  tienGiamVoucher: number;
+  soTienPhaiTra: number;
   trangThai: string;
 }
 
@@ -121,9 +218,21 @@ export interface TaiKhoanQt {
   maTk: string;
   hoTen: string;
   tenDangNhap: string;
-  vaiTro?: { id: string; ma: string; ten: string };
+  soDienThoai: string | null;
+  vaiTroId: string;
+  vaiTroMa: string;
+  vaiTroTen: string;
   trangThai: string;
-  biKhoaDen: string | null;
+  taoLuc: string;
+}
+
+export interface NhatKyHeThongQt {
+  id: string;
+  thoiGian: string;
+  hanhDong: string;
+  doiTuong: string;
+  lyDo: string | null;
+  mayId: string | null;
 }
 
 export interface CauHinhQt {
@@ -134,3 +243,11 @@ export interface CauHinhQt {
   moTa?: string | null;
 }
 
+export interface LanChayJobQt {
+  id: string;
+  tenJob: string;
+  batDauLuc: string;
+  ketThucLuc: string | null;
+  trangThai: string;
+  thongDiepLoi?: string | null;
+}

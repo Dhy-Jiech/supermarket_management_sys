@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { layNhanTrangThai } from '@sieuthi/shared';
 import { AlertTriangle, CheckCircle2, Lock, LogIn, Wallet, X } from 'lucide-react';
 import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
 import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
@@ -302,7 +303,7 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
                 <tbody>
                   {ketQuaKetCa.dongDoiSoat.map((d) => (
                     <tr key={d.id}>
-                      <td>{d.phuongThuc}</td>
+                      <td>{layNhanTrangThai(d.phuongThuc).nhan}</td>
                       <td className="so-tien" style={{ textAlign: 'right' }}>
                         {dinhDangTienVnd(d.tienHeThong)}
                       </td>

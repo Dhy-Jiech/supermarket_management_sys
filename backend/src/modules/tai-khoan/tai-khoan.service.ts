@@ -383,6 +383,13 @@ export class TaiKhoanService {
     return { thongDiep: 'Cập nhật mã PIN thành công' };
   }
 
+  async layDanhSachVaiTro() {
+    return this.prisma.vaiTro.findMany({
+      select: { id: true, ma: true, ten: true },
+      orderBy: { ma: 'asc' },
+    });
+  }
+
   /**
    * Quản lý danh sách tài khoản (FR-TK-05)
    */

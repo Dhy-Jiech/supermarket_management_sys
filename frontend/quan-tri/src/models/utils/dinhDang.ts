@@ -47,6 +47,10 @@ export function dinhDangNgayGioVn(iso?: string | null): string {
 export function coQuyen(nguoiDung: ThongTinNguoiDungQt | null, maQuyen: string): boolean {
   if (!nguoiDung) return false;
   if (nguoiDung.vaiTroMa === 'QUAN_LY' || nguoiDung.vaiTroMa === 'ADMIN') return true;
-  return nguoiDung.quyen.includes(maQuyen) || nguoiDung.quyen.includes('*');
+  const dsQuyen =
+    nguoiDung.quyen ??
+    (nguoiDung as unknown as { danhSachQuyen?: string[] }).danhSachQuyen ??
+    [];
+  return dsQuyen.includes(maQuyen) || dsQuyen.includes('*');
 }
 
