@@ -473,6 +473,7 @@ model NhomHang {
   muc_canh_bao_1     Int        @default(7) // Số ngày cảnh báo mức 1 (sát hạn)
   muc_canh_bao_2     Int        @default(30) // Số ngày cảnh báo mức 2 (xa hơn)
   chu_ky_kiem_ke     Int        @default(30) // Số ngày chu kỳ kiểm kê
+  da_xoa_luc         DateTime?  @db.Timestamptz
   tao_luc            DateTime   @default(now()) @db.Timestamptz
   cap_nhat_luc       DateTime   @updatedAt @db.Timestamptz
   tao_boi            String?    @db.VarChar(100)
@@ -496,9 +497,10 @@ model HangHoa {
   ma_vach        String?  @db.VarChar(50) // Mã vạch đơn vị cơ sở
   loai_hang      LoaiHang @default(THUONG)
   don_vi_co_so   String   @db.VarChar(50)
-  ton_toi_thieu  Decimal  @default(0) @db.Decimal(12, 3)
-  trang_thai     String   @default("DANG_BAN") @db.VarChar(30)
-  tao_luc        DateTime @default(now()) @db.Timestamptz
+  ton_toi_thieu  Decimal   @default(0) @db.Decimal(12, 3)
+  trang_thai     String    @default("DANG_BAN") @db.VarChar(30)
+  da_xoa_luc     DateTime? @db.Timestamptz
+  tao_luc        DateTime  @default(now()) @db.Timestamptz
   cap_nhat_luc   DateTime @updatedAt @db.Timestamptz
   tao_boi        String?  @db.VarChar(100)
   phien_ban      Int      @default(1)
@@ -628,6 +630,7 @@ model KhuyenMai {
   hang_hoa_id     String?       @db.Uuid
   lo_hang_id      String?       @db.Uuid
   trang_thai      String        @default("HIEU_LUC") @db.VarChar(20)
+  da_xoa_luc      DateTime?     @db.Timestamptz
   tao_luc         DateTime      @default(now()) @db.Timestamptz
   cap_nhat_luc    DateTime      @updatedAt @db.Timestamptz
   tao_boi         String?       @db.VarChar(100)
@@ -652,9 +655,10 @@ model NhaCungCap {
   ma_ncc        String   @unique @db.VarChar(50)
   ten_ncc       String   @db.VarChar(255)
   so_dien_thoai String?  @db.VarChar(20)
-  dia_chi       String?  @db.VarChar(255)
-  dieu_khoan_tt String?  @db.VarChar(255)
-  tao_luc       DateTime @default(now()) @db.Timestamptz
+  dia_chi       String?   @db.VarChar(255)
+  dieu_khoan_tt String?   @db.VarChar(255)
+  da_xoa_luc    DateTime? @db.Timestamptz
+  tao_luc       DateTime  @default(now()) @db.Timestamptz
   cap_nhat_luc  DateTime @updatedAt @db.Timestamptz
   tao_boi       String?  @db.VarChar(100)
   phien_ban     Int      @default(1)
@@ -1361,6 +1365,7 @@ model KhachHang {
   diem_hien_co      Int       @default(0)
   tong_tien_da_mua  BigInt    @default(0)
   dong_y_luc        DateTime  @default(now()) @db.Timestamptz
+  da_xoa_luc        DateTime? @db.Timestamptz
   tao_luc           DateTime  @default(now()) @db.Timestamptz
   cap_nhat_luc      DateTime  @updatedAt @db.Timestamptz
   tao_boi           String?   @db.VarChar(100)
@@ -1406,8 +1411,9 @@ model MucVoucher {
   ma_muc       String   @unique @db.VarChar(50)
   so_diem_can  Int
   so_tien_giam BigInt
-  kich_hoat    Boolean  @default(true)
-  tao_luc      DateTime @default(now()) @db.Timestamptz
+  kich_hoat    Boolean   @default(true)
+  da_xoa_luc   DateTime? @db.Timestamptz
+  tao_luc      DateTime  @default(now()) @db.Timestamptz
   cap_nhat_luc DateTime @updatedAt @db.Timestamptz
   tao_boi      String?  @db.VarChar(100)
   phien_ban    Int      @default(1)

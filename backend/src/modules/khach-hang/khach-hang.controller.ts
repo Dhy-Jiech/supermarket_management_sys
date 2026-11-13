@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -90,12 +91,14 @@ export class KhachHangController {
   layDanhSachMucVoucher(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('kichHoat') kichHoat?: string,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
   ) {
     const chiKichHoat =
       kichHoat === 'true' ? true : kichHoat === 'false' ? false : undefined;
     return this.khachHangService.layDanhSachMucVoucher(
       nguoiDung.chiNhanhId,
       chiKichHoat,
+      chiLayDaXoa === 'true',
     );
   }
 
@@ -133,6 +136,39 @@ export class KhachHangController {
       id,
       dto,
     );
+  }
+
+  @Delete('muc-voucher/:id')
+  @Quyen('cau_hinh.diem_voucher')
+  @GhiNhatKy('XOA_MEM_MUC_VOUCHER', 'MUC_VOUCHER')
+  @ApiOperation({ summary: 'Xóa mềm mức voucher (chuyển vào thùng rác)' })
+  xoaMemMucVoucher(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.xoaMemMucVoucher(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('muc-voucher/:id/khoi-phuc')
+  @Quyen('cau_hinh.diem_voucher')
+  @GhiNhatKy('KHOI_PHUC_MUC_VOUCHER', 'MUC_VOUCHER')
+  @ApiOperation({ summary: 'Khôi phục mức voucher từ thùng rác' })
+  khoiPhucMucVoucher(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.khoiPhucMucVoucher(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('muc-voucher/:id/vinh-vien')
+  @Quyen('cau_hinh.diem_voucher')
+  @GhiNhatKy('XOA_VINH_VIEN_MUC_VOUCHER', 'MUC_VOUCHER')
+  @ApiOperation({ summary: 'Xóa vĩnh viễn mức voucher trong thùng rác' })
+  xoaVinhVienMucVoucher(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.xoaVinhVienMucVoucher(nguoiDung.chiNhanhId, id);
   }
 
   // ============================================================================
@@ -212,13 +248,48 @@ export class KhachHangController {
     @Query('tuKhoa') tuKhoa?: string,
     @Query('trang') trang?: number,
     @Query('kichThuoc') kichThuoc?: number,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
   ) {
     return this.khachHangService.layDanhSachKhachHang(
       nguoiDung.chiNhanhId,
       tuKhoa,
       trang ? Number(trang) : 1,
       kichThuoc ? Number(kichThuoc) : 50,
+      chiLayDaXoa === 'true',
     );
+  }
+
+  @Delete('khach-hang/:id')
+  @Quyen('khach_hang.quan_ly')
+  @GhiNhatKy('XOA_MEM_KHACH_HANG', 'KHACH_HANG')
+  @ApiOperation({ summary: 'Xóa mềm khách hàng (chuyển vào thùng rác)' })
+  xoaMemKhachHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.xoaMemKhachHang(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('khach-hang/:id/khoi-phuc')
+  @Quyen('khach_hang.quan_ly')
+  @GhiNhatKy('KHOI_PHUC_KHACH_HANG', 'KHACH_HANG')
+  @ApiOperation({ summary: 'Khôi phục khách hàng từ thùng rác' })
+  khoiPhucKhachHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.khoiPhucKhachHang(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('khach-hang/:id/vinh-vien')
+  @Quyen('khach_hang.quan_ly')
+  @GhiNhatKy('XOA_VINH_VIEN_KHACH_HANG', 'KHACH_HANG')
+  @ApiOperation({ summary: 'Xóa vĩnh viễn khách hàng trong thùng rác' })
+  xoaVinhVienKhachHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khachHangService.xoaVinhVienKhachHang(nguoiDung.chiNhanhId, id);
   }
 
   @Get('khach-hang/:id')

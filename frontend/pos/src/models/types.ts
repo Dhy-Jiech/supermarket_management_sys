@@ -257,3 +257,44 @@ export interface KetQuaTinhGioHang {
   coGiamTay: boolean;
 }
 
+export interface NhomHangPos {
+  id: string;
+  ma_nhom: string;
+  ten_nhom: string;
+  kieu_kiem_ke?: 'NHANH' | 'CHI_TIET';
+}
+
+export interface KeHoachKiemKePos {
+  id: string;
+  ma_kh: string;
+  loai_kiem_ke: 'NHANH' | 'CHI_TIET';
+  khu_vuc?: string | null;
+  nhom_hang?: { id: string; ten_nhom: string } | null;
+}
+
+export interface DongKiemKePos {
+  id: string;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  maVach: string | null;
+  donViCoSo: string;
+  loHangId: string | null;
+  maLo: string | null;
+  hanSuDung: string | null;
+  slSoSach: number;
+  slThucTe: number;
+  chenhLech: number;
+  ghiChu: string;
+}
+
+export interface PhieuKiemKePos {
+  id: string;
+  maPhieu: string;
+  trangThai: string;
+  loaiKiemKe: 'NHANH' | 'CHI_TIET';
+  khuVuc?: string | null;
+  chotLuc: string;
+  dong: DongKiemKePos[];
+}
+

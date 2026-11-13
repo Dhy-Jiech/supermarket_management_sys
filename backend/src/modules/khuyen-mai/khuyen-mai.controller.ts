@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -33,10 +34,12 @@ export class KhuyenMaiController {
   layDanhSachKhuyenMai(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('dangHoatDong') dangHoatDong?: string,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
   ) {
     return this.khuyenMaiService.layDanhSachKhuyenMai(
       nguoiDung.chiNhanhId,
       dangHoatDong === 'true',
+      chiLayDaXoa === 'true',
     );
   }
 
@@ -62,6 +65,36 @@ export class KhuyenMaiController {
     @Body() dto: CapNhatKhuyenMaiDto,
   ) {
     return this.khuyenMaiService.capNhatKhuyenMai(id, dto);
+  }
+
+  @Delete('khuyen-mai/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_MEM_KHUYEN_MAI', 'KHUYEN_MAI')
+  xoaMemKhuyenMai(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khuyenMaiService.xoaMemKhuyenMai(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('khuyen-mai/:id/khoi-phuc')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('KHOI_PHUC_KHUYEN_MAI', 'KHUYEN_MAI')
+  khoiPhucKhuyenMai(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khuyenMaiService.khoiPhucKhuyenMai(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('khuyen-mai/:id/vinh-vien')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_VINH_VIEN_KHUYEN_MAI', 'KHUYEN_MAI')
+  xoaVinhVienKhuyenMai(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khuyenMaiService.xoaVinhVienKhuyenMai(nguoiDung.chiNhanhId, id);
   }
 
   // 2. Combo (FR-DM-06)

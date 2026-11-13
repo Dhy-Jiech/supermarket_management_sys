@@ -15,6 +15,11 @@ import {
 } from './dto/danh-muc.dto';
 import { LoaiHang, TrangThaiLo } from '@prisma/client';
 import * as XLSX from 'xlsx';
+import {
+  khoiPhucBanGhi,
+  xoaMemBanGhi,
+  xoaVinhVienBanGhi,
+} from '../../common/utils/xoa-mem.util';
 
 export function boDauTiengViet(str: string): string {
   if (!str) return '';
@@ -34,16 +39,31 @@ export class DanhMucService {
   // ============================================================================
   // 1. NHÓM HÀNG (FR-DM-01)
   // ============================================================================
-  async layDanhSachNhom(chiNhanhId: string) {
+  async layDanhSachNhom(chiNhanhId: string, chiLayDaXoa = false) {
     return this.prisma.nhomHang.findMany({
-      where: { chi_nhanh_id: chiNhanhId },
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+      },
       include: {
         _count: {
           select: { hang_hoas: true },
         },
       },
-      orderBy: { ma_nhom: 'asc' },
+      orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { ma_nhom: 'asc' },
     });
+  }
+
+  async xoaMemNhom(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.nhomHang, chiNhanhId, id, 'Nhóm hàng');
+  }
+
+  async khoiPhucNhom(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.nhomHang, chiNhanhId, id, 'Nhóm hàng');
+  }
+
+  async xoaVinhVienNhom(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.nhomHang, chiNhanhId, id, 'Nhóm hàng');
   }
 
   async taoNhom(chiNhanhId: string, creatorName: string, dto: TaoNhomHangDto) {
@@ -108,8 +128,9 @@ export class DanhMucService {
     loaiHang?: LoaiHang,
     skip = 0,
     take = 50,
+    chiLayDaXoa = false,
   ) {
-    if (tuKhoa && tuKhoa.trim().length > 0) {
+    if (tuKhoa && tuKhoa.trim().length > 0 && !chiLayDaXoa) {
       const keyword = tuKhoa.trim();
       const keywordKhongDau = boDauTiengViet(keyword);
 
@@ -122,6 +143,7 @@ export class DanhMucService {
         LEFT JOIN nhom_hang n ON h.nhom_hang_id = n.id
         LEFT JOIN lo_hang l ON h.id = l.hang_hoa_id AND l.trang_thai != 'HET_HAN'
         WHERE h.chi_nhanh_id = ${chiNhanhId}::uuid
+          AND h.da_xoa_luc IS NULL
           AND (
             h.ten_khong_dau ILIKE ${'%' + keywordKhongDau + '%'}
             OR unaccent(h.ten_hang) ILIKE unaccent(${'%' + keyword + '%'})
@@ -145,7 +167,10 @@ export class DanhMucService {
       }));
     }
 
-    const where: any = { chi_nhanh_id: chiNhanhId };
+    const where: any = {
+      chi_nhanh_id: chiNhanhId,
+      da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+    };
     if (nhomHangId) where.nhom_hang_id = nhomHangId;
     if (loaiHang) where.loai_hang = loaiHang;
 
@@ -270,6 +295,18 @@ export class DanhMucService {
       maLoi: 'KHONG_TIM_THAY',
       thongDiep: `Không tìm thấy sản phẩm có mã vạch '${maVach}'`,
     });
+  }
+
+  async xoaMemHangHoa(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.hangHoa, chiNhanhId, id, 'Hàng hóa');
+  }
+
+  async khoiPhucHangHoa(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.hangHoa, chiNhanhId, id, 'Hàng hóa');
+  }
+
+  async xoaVinhVienHangHoa(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.hangHoa, chiNhanhId, id, 'Hàng hóa');
   }
 
   async layChiTietHang(id: string) {

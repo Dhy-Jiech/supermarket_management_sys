@@ -121,4 +121,37 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
     expect(kqLoi.canhBaoLoi!.muc_do).toBe(3);
     expect(kqLoi.canhBaoLoi!.noi_dung).toContain('LỖI SAO LƯU CSDL');
   });
+
+  it('5. Tự động dọn dẹp và xóa vĩnh viễn dữ liệu xóa mềm quá 30 ngày theo cấu hình he_thong.so_ngay_luu_thung_rac', async () => {
+    const quaHan = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    const conHan = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+
+    const nhomQuaHan = await prisma.nhomHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_nhom: `NH_QH_${Date.now()}`,
+        ten_nhom: 'Nhóm test quá hạn thùng rác',
+        da_xoa_luc: quaHan,
+      },
+    });
+    const nhomConHan = await prisma.nhomHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_nhom: `NH_CH_${Date.now()}`,
+        ten_nhom: 'Nhóm test còn hạn thùng rác',
+        da_xoa_luc: conHan,
+      },
+    });
+
+    const kq = await vanHanhService.donDepDuLieuDaXoa(chiNhanhId);
+    expect(kq.soNgayLuu).toBeGreaterThanOrEqual(1);
+    expect(kq.tongDaXoa).toBeGreaterThanOrEqual(1);
+
+    const timQuaHan = await prisma.nhomHang.findUnique({ where: { id: nhomQuaHan.id } });
+    const timConHan = await prisma.nhomHang.findUnique({ where: { id: nhomConHan.id } });
+    expect(timQuaHan).toBeNull();
+    expect(timConHan).not.toBeNull();
+
+    await prisma.nhomHang.delete({ where: { id: nhomConHan.id } });
+  });
 });

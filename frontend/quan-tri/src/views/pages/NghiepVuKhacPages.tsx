@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckOutlined,
   CloseOutlined,
+  DeleteOutlined,
   EditOutlined,
   PlusOutlined,
+  RollbackOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import { layNhanTrangThai } from '@sieuthi/shared';
@@ -16,6 +18,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -43,7 +46,15 @@ import {
 } from '../../viewmodels/useQuanTriQueries';
 
 export const KhuyenMaiPage: React.FC = () => {
-  const { khuyenMai, taoKhuyenMai, capNhatKhuyenMai } = useKhuyenMaiQueries();
+  const [xemThungRac, setXemThungRac] = useState(false);
+  const {
+    khuyenMai,
+    taoKhuyenMai,
+    capNhatKhuyenMai,
+    xoaMemKhuyenMai,
+    khoiPhucKhuyenMai,
+    xoaVinhVienKhuyenMai,
+  } = useKhuyenMaiQueries(xemThungRac);
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
   const [moModal, setMoModal] = useState(false);
@@ -114,6 +125,14 @@ export const KhuyenMaiPage: React.FC = () => {
               { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
             ]}
           />
+          <Segmented
+            value={xemThungRac ? 'thung-rac' : 'dang-dung'}
+            onChange={(val) => setXemThungRac(val === 'thung-rac')}
+            options={[
+              { label: 'Đang sử dụng', value: 'dang-dung' },
+              { label: 'Thùng rác', value: 'thung-rac' },
+            ]}
+          />
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -168,33 +187,61 @@ export const KhuyenMaiPage: React.FC = () => {
             },
             {
               title: 'Thao tác',
-              width: 185,
-              render: (_, r) => (
-                <Space size={4}>
-                  <Button
-                    size="small"
-                    icon={<EditOutlined />}
-                    onClick={() => {
-                      setKmSua(r);
-                      form.setFieldsValue(r);
-                      setMoModal(true);
-                    }}
-                  >
-                    Sửa
-                  </Button>
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      capNhatKhuyenMai.mutate({
-                        id: r.id,
-                        body: { trangThai: r.trangThai === 'HIEU_LUC' ? 'TAM_DUNG' : 'HIEU_LUC' },
-                      })
-                    }
-                  >
-                    {r.trangThai === 'HIEU_LUC' ? 'Tạm dừng' : 'Kích hoạt'}
-                  </Button>
-                </Space>
-              ),
+              width: 245,
+              render: (_, r) =>
+                xemThungRac ? (
+                  <Space size={4}>
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<RollbackOutlined />}
+                      onClick={() => khoiPhucKhuyenMai.mutate(r.id)}
+                    >
+                      Khôi phục
+                    </Button>
+                    <Popconfirm
+                      title="Xóa vĩnh viễn khuyến mãi này?"
+                      onConfirm={() => xoaVinhVienKhuyenMai.mutate(r.id)}
+                    >
+                      <Button size="small" danger icon={<DeleteOutlined />}>
+                        Xóa vĩnh viễn
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ) : (
+                  <Space size={4}>
+                    <Button
+                      size="small"
+                      icon={<EditOutlined />}
+                      onClick={() => {
+                        setKmSua(r);
+                        form.setFieldsValue(r);
+                        setMoModal(true);
+                      }}
+                    >
+                      Sửa
+                    </Button>
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        capNhatKhuyenMai.mutate({
+                          id: r.id,
+                          body: { trangThai: r.trangThai === 'HIEU_LUC' ? 'TAM_DUNG' : 'HIEU_LUC' },
+                        })
+                      }
+                    >
+                      {r.trangThai === 'HIEU_LUC' ? 'Tạm dừng' : 'Kích hoạt'}
+                    </Button>
+                    <Popconfirm
+                      title="Chuyển khuyến mãi vào Thùng rác?"
+                      onConfirm={() => xoaMemKhuyenMai.mutate(r.id)}
+                    >
+                      <Button size="small" danger icon={<DeleteOutlined />}>
+                        Xóa
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ),
             },
           ]}
         />
@@ -617,15 +664,22 @@ export const CaHoaDonPage: React.FC = () => {
 
 export const KhachHangPage: React.FC = () => {
   const [tuKhoa, setTuKhoa] = useState('');
+  const [xemThungRac, setXemThungRac] = useState(false);
   const {
     khachHang,
     mucVoucher,
     taoKhachHang,
     capNhatKhachHang,
+    xoaMemKhachHang,
+    khoiPhucKhachHang,
+    xoaVinhVienKhachHang,
     dieuChinhDiem,
     taoMucVoucher,
     capNhatMucVoucher,
-  } = useKhachHangQueries(tuKhoa);
+    xoaMemMucVoucher,
+    khoiPhucMucVoucher,
+    xoaVinhVienMucVoucher,
+  } = useKhachHangQueries(tuKhoa, xemThungRac);
 
   const [khSuaDiem, setKhSuaDiem] = useState<KhachHangQt | null>(null);
   const [moKhModal, setMoKhModal] = useState(false);
@@ -693,6 +747,14 @@ export const KhachHangPage: React.FC = () => {
             value={tuKhoa}
             onChange={(e) => setTuKhoa(e.target.value)}
           />
+          <Segmented
+            value={xemThungRac ? 'thung-rac' : 'dang-dung'}
+            onChange={(val) => setXemThungRac(val === 'thung-rac')}
+            options={[
+              { label: 'Đang sử dụng', value: 'dang-dung' },
+              { label: 'Thùng rác', value: 'thung-rac' },
+            ]}
+          />
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -743,31 +805,59 @@ export const KhachHangPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 205,
-                      render: (_, r) => (
-                        <Space size={4}>
-                          <Button
-                            size="small"
-                            icon={<EditOutlined />}
-                            onClick={() => {
-                              setKhSua(r);
-                              formKh.setFieldsValue(r);
-                              setMoKhModal(true);
-                            }}
-                          >
-                            Sửa
-                          </Button>
-                          <Button
-                            size="small"
-                            onClick={() => {
-                              setKhSuaDiem(r);
-                              formDiem.resetFields();
-                            }}
-                          >
-                            Chỉnh điểm
-                          </Button>
-                        </Space>
-                      ),
+                      width: 260,
+                      render: (_, r) =>
+                        xemThungRac ? (
+                          <Space size={4}>
+                            <Button
+                              size="small"
+                              type="primary"
+                              icon={<RollbackOutlined />}
+                              onClick={() => khoiPhucKhachHang.mutate(r.id)}
+                            >
+                              Khôi phục
+                            </Button>
+                            <Popconfirm
+                              title="Xóa vĩnh viễn khách hàng này?"
+                              onConfirm={() => xoaVinhVienKhachHang.mutate(r.id)}
+                            >
+                              <Button size="small" danger icon={<DeleteOutlined />}>
+                                Xóa vĩnh viễn
+                              </Button>
+                            </Popconfirm>
+                          </Space>
+                        ) : (
+                          <Space size={4}>
+                            <Button
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={() => {
+                                setKhSua(r);
+                                formKh.setFieldsValue(r);
+                                setMoKhModal(true);
+                              }}
+                            >
+                              Sửa
+                            </Button>
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setKhSuaDiem(r);
+                                formDiem.resetFields();
+                              }}
+                            >
+                              Chỉnh điểm
+                            </Button>
+                            <Popconfirm
+                              title="Chuyển khách hàng vào Thùng rác?"
+                              onConfirm={() => xoaMemKhachHang.mutate(r.id)}
+                            >
+                              <Button size="small" danger icon={<DeleteOutlined />}>
+                                Xóa
+                              </Button>
+                            </Popconfirm>
+                          </Space>
+                        ),
                     },
                   ]}
                 />
@@ -808,6 +898,7 @@ export const KhachHangPage: React.FC = () => {
                         render: (v, r) => (
                           <Switch
                             checked={v}
+                            disabled={xemThungRac}
                             checkedChildren="Đang bật"
                             unCheckedChildren="Đã tắt"
                             onChange={(checked) =>
@@ -815,6 +906,40 @@ export const KhachHangPage: React.FC = () => {
                             }
                           />
                         ),
+                      },
+                      {
+                        title: 'Thao tác',
+                        width: 200,
+                        render: (_, r) =>
+                          xemThungRac ? (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                type="primary"
+                                icon={<RollbackOutlined />}
+                                onClick={() => khoiPhucMucVoucher.mutate(r.id)}
+                              >
+                                Khôi phục
+                              </Button>
+                              <Popconfirm
+                                title="Xóa vĩnh viễn mức voucher này?"
+                                onConfirm={() => xoaVinhVienMucVoucher.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa vĩnh viễn
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ) : (
+                            <Popconfirm
+                              title="Chuyển mức voucher vào Thùng rác?"
+                              onConfirm={() => xoaMemMucVoucher.mutate(r.id)}
+                            >
+                              <Button size="small" danger icon={<DeleteOutlined />}>
+                                Xóa
+                              </Button>
+                            </Popconfirm>
+                          ),
                       },
                     ]}
                   />

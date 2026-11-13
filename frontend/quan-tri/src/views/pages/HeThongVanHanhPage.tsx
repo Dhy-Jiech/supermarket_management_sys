@@ -147,6 +147,11 @@ const TU_DIEN_CAU_HINH: Record<string, ThongTinThamSoFriendly> = {
     goiY: 'Dùng để nhắc thu ngân cập nhật phần mềm quầy khi có bản mới.',
     nhomNghiepVu: 'HE_THONG',
   },
+  'he_thong.so_ngay_luu_thung_rac': {
+    tenHienThi: 'Số ngày giữ dữ liệu trong thùng rác trước khi xóa vĩnh viễn (mặc định: 30 ngày)',
+    goiY: 'Các mục đã xóa mềm sẽ nằm trong Thùng rác để khôi phục nếu xóa nhầm, quá số ngày này hệ thống sẽ tự động dọn dẹp vĩnh viễn.',
+    nhomNghiepVu: 'HE_THONG',
+  },
 };
 
 function suyRaThongTinCauHinh(item: CauHinhQt): ThongTinThamSoFriendly {
@@ -200,6 +205,7 @@ export const HeThongVanHanhPage: React.FC = () => {
     capNhatCauHinh,
     chayBuJob,
     dongBoOutbox,
+    donDepThungRac,
   } = useHeThongVanHanhQueries();
 
   const [giaTriMoi, setGiaTriMoi] = useState<Record<string, string>>({});
@@ -713,6 +719,26 @@ export const HeThongVanHanhPage: React.FC = () => {
                         }}
                       >
                         Chạy bù kiểm tra cận date
+                      </Button>
+                      <Button
+                        loading={donDepThungRac.isPending}
+                        onClick={async () => {
+                          try {
+                            const kq = (await donDepThungRac.mutateAsync()) as {
+                              tongDaXoa?: number;
+                              soNgayLuu?: number;
+                            };
+                            message.success(
+                              `Đã dọn thùng rác (giữ ${kq?.soNgayLuu ?? 30} ngày): xóa vĩnh viễn ${kq?.tongDaXoa ?? 0} bản ghi quá hạn.`,
+                            );
+                          } catch (err) {
+                            message.error(
+                              err instanceof Error ? err.message : 'Dọn dẹp thùng rác thất bại',
+                            );
+                          }
+                        }}
+                      >
+                        Dọn dẹp thùng rác ngay
                       </Button>
                     </Space>
                   }

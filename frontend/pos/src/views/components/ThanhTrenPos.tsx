@@ -1,4 +1,4 @@
-import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, LogOut, ClipboardCheck, ClipboardList } from 'lucide-react';
 import type { CaLamViecPos, HangDoiHoaDon, ThongTinNguoiDungPos } from '../../models/types';
 
 interface ThanhTrenPosProps {
@@ -9,6 +9,7 @@ interface ThanhTrenPosProps {
   tongSanPhamCache: number;
   danhSachChoDongBo: HangDoiHoaDon[];
   onMoHangDoi: () => void;
+  onMoKiemKe: () => void;
   onMoCaHoacKetCa: () => void;
   onDongBoDanhMuc: () => void;
   onDangXuat: () => void;
@@ -22,6 +23,7 @@ export function ThanhTrenPos({
   tongSanPhamCache,
   danhSachChoDongBo,
   onMoHangDoi,
+  onMoKiemKe,
   onMoCaHoacKetCa,
   onDongBoDanhMuc,
   onDangXuat,
@@ -71,6 +73,17 @@ export function ThanhTrenPos({
         >
           <RefreshCw size={14} />
           Tải giá
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost-dark"
+          onClick={onMoKiemKe}
+          disabled={laOffline}
+          title="Kiểm kê tồn kho & quét mã đếm thực tế"
+        >
+          <ClipboardList size={14} />
+          Kiểm kê
         </button>
 
         <button

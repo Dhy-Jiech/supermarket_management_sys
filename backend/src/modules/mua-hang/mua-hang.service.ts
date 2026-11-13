@@ -8,6 +8,11 @@ import {
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { KhoService } from '../kho/kho.service';
 import {
+  khoiPhucBanGhi,
+  xoaMemBanGhi,
+  xoaVinhVienBanGhi,
+} from '../../common/utils/xoa-mem.util';
+import {
   TaoNhaCungCapDto,
   CapNhatNhaCungCapDto,
   GanHangHoaNccDto,
@@ -40,9 +45,12 @@ export class MuaHangService {
   // ============================================================================
   // 1. NHÀ CUNG CẤP & DANH SÁCH HÀNG CUNG CẤP (FR-MH-01)
   // ============================================================================
-  async layDanhSachNcc(chiNhanhId: string) {
+  async layDanhSachNcc(chiNhanhId: string, chiLayDaXoa = false) {
     return this.prisma.nhaCungCap.findMany({
-      where: { chi_nhanh_id: chiNhanhId },
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+      },
       include: {
         ncc_hang_hoas: {
           include: {
@@ -57,8 +65,20 @@ export class MuaHangService {
           },
         },
       },
-      orderBy: { ten_ncc: 'asc' },
+      orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { ten_ncc: 'asc' },
     });
+  }
+
+  async xoaMemNcc(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.nhaCungCap, chiNhanhId, id, 'Nhà cung cấp');
+  }
+
+  async khoiPhucNcc(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.nhaCungCap, chiNhanhId, id, 'Nhà cung cấp');
+  }
+
+  async xoaVinhVienNcc(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.nhaCungCap, chiNhanhId, id, 'Nhà cung cấp');
   }
 
   async taoNcc(chiNhanhId: string, creatorName: string, dto: TaoNhaCungCapDto) {

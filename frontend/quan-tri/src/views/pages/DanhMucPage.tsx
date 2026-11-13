@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { EditOutlined, PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  RollbackOutlined,
+  SearchOutlined,
+  StopOutlined,
+} from '@ant-design/icons';
 import { layNhanTrangThai } from '@sieuthi/shared';
 import {
   Button,
@@ -9,6 +16,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Tabs,
@@ -17,23 +25,30 @@ import {
   Typography,
 } from 'antd';
 import type { DonViQuyDoiQt, HangHoaQt, NhomHangQt } from '../../models/types';
-import { dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useDanhMucQueries } from '../../viewmodels/useQuanTriQueries';
 
 export const DanhMucPage: React.FC = () => {
   const [tuKhoa, setTuKhoa] = useState('');
   const [locNhom, setLocNhom] = useState<string | undefined>(undefined);
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
+  const [xemThungRac, setXemThungRac] = useState(false);
 
   const {
     nhomHang,
     hangHoa,
     taoNhomHang,
     capNhatNhomHang,
+    xoaMemNhomHang,
+    khoiPhucNhomHang,
+    xoaVinhVienNhomHang,
     doiGia,
     taoHangHoa,
     capNhatHangHoa,
-  } = useDanhMucQueries(tuKhoa);
+    xoaMemHangHoa,
+    khoiPhucHangHoa,
+    xoaVinhVienHangHoa,
+  } = useDanhMucQueries(tuKhoa, xemThungRac);
 
   const [moHangModal, setMoHangModal] = useState(false);
   const [hangDangSua, setHangDangSua] = useState<HangHoaQt | null>(null);
@@ -175,6 +190,14 @@ export const DanhMucPage: React.FC = () => {
               Xóa lọc
             </Button>
           )}
+          <Segmented
+            value={xemThungRac ? 'thung-rac' : 'dang-dung'}
+            onChange={(val) => setXemThungRac(val === 'thung-rac')}
+            options={[
+              { label: 'Đang sử dụng', value: 'dang-dung' },
+              { label: 'Thùng rác (Đã xóa gần đây)', value: 'thung-rac' },
+            ]}
+          />
         </Space>
       </div>
 
@@ -247,63 +270,94 @@ export const DanhMucPage: React.FC = () => {
                         ),
                       },
                       {
-                        title: 'Trạng thái',
-                        dataIndex: 'trangThai',
-                        width: 120,
-                        render: (v) => {
+                        title: xemThungRac ? 'Đã xóa lúc' : 'Trạng thái',
+                        dataIndex: xemThungRac ? 'daXoaLuc' : 'trangThai',
+                        width: 145,
+                        render: (v: string) => {
+                          if (xemThungRac) return v ? dinhDangNgayGioVn(v) : '—';
                           const t = layNhanTrangThai(v);
                           return <Tag color={t.mau}>{t.nhan}</Tag>;
                         },
                       },
                       {
                         title: 'Thao tác',
-                        width: 170,
-                        render: (_, r) => (
-                          <Space size={4}>
-                            <Button
-                              size="small"
-                              icon={<EditOutlined />}
-                              onClick={() => {
-                                setHangDangSua(r);
-                                formHang.setFieldsValue({
-                                  maHang: r.maHang,
-                                  tenHang: r.tenHang,
-                                  maVach: r.maVach,
-                                  nhomHangId: r.nhomHangId,
-                                  loaiHang: r.loaiHang,
-                                  donViCoSo: r.donViCoSo,
-                                  tonToiThieu: r.tonToiThieu,
-                                });
-                                setMoHangModal(true);
-                              }}
-                            >
-                              Sửa
-                            </Button>
-                            <Popconfirm
-                              title={
-                                r.trangThai === 'DANG_BAN'
-                                  ? 'Chuyển hàng này sang Ngừng bán?'
-                                  : 'Mở bán lại hàng này?'
-                              }
-                              onConfirm={() =>
-                                capNhatHangHoa.mutate({
-                                  id: r.id,
-                                  body: {
-                                    trangThai: r.trangThai === 'DANG_BAN' ? 'NGUNG_BAN' : 'DANG_BAN',
-                                  },
-                                })
-                              }
-                            >
+                        width: 245,
+                        render: (_, r) =>
+                          xemThungRac ? (
+                            <Space size={4}>
                               <Button
                                 size="small"
-                                danger={r.trangThai === 'DANG_BAN'}
-                                icon={<StopOutlined />}
+                                type="primary"
+                                icon={<RollbackOutlined />}
+                                onClick={() => khoiPhucHangHoa.mutate(r.id)}
                               >
-                                {r.trangThai === 'DANG_BAN' ? 'Ngừng bán' : 'Mở bán'}
+                                Khôi phục
                               </Button>
-                            </Popconfirm>
-                          </Space>
-                        ),
+                              <Popconfirm
+                                title="Xóa vĩnh viễn hàng hóa này?"
+                                description="Hành động này không thể hoàn tác."
+                                onConfirm={() => xoaVinhVienHangHoa.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa vĩnh viễn
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ) : (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => {
+                                  setHangDangSua(r);
+                                  formHang.setFieldsValue({
+                                    maHang: r.maHang,
+                                    tenHang: r.tenHang,
+                                    maVach: r.maVach,
+                                    nhomHangId: r.nhomHangId,
+                                    loaiHang: r.loaiHang,
+                                    donViCoSo: r.donViCoSo,
+                                    tonToiThieu: r.tonToiThieu,
+                                  });
+                                  setMoHangModal(true);
+                                }}
+                              >
+                                Sửa
+                              </Button>
+                              <Popconfirm
+                                title={
+                                  r.trangThai === 'DANG_BAN'
+                                    ? 'Chuyển hàng này sang Ngừng bán?'
+                                    : 'Mở bán lại hàng này?'
+                                }
+                                onConfirm={() =>
+                                  capNhatHangHoa.mutate({
+                                    id: r.id,
+                                    body: {
+                                      trangThai: r.trangThai === 'DANG_BAN' ? 'NGUNG_BAN' : 'DANG_BAN',
+                                    },
+                                  })
+                                }
+                              >
+                                <Button
+                                  size="small"
+                                  danger={r.trangThai === 'DANG_BAN'}
+                                  icon={<StopOutlined />}
+                                >
+                                  {r.trangThai === 'DANG_BAN' ? 'Ngừng' : 'Mở bán'}
+                                </Button>
+                              </Popconfirm>
+                              <Popconfirm
+                                title="Chuyển hàng hóa vào Thùng rác?"
+                                description="Có thể khôi phục trong mục Thùng rác."
+                                onConfirm={() => xoaMemHangHoa.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
                       },
                     ]}
                   />
@@ -346,20 +400,50 @@ export const DanhMucPage: React.FC = () => {
                       },
                       {
                         title: 'Thao tác',
-                        width: 100,
-                        render: (_, r) => (
-                          <Button
-                            size="small"
-                            icon={<EditOutlined />}
-                            onClick={() => {
-                              setNhomDangSua(r);
-                              formNhom.setFieldsValue(r);
-                              setMoNhomModal(true);
-                            }}
-                          >
-                            Sửa
-                          </Button>
-                        ),
+                        width: 220,
+                        render: (_, r) =>
+                          xemThungRac ? (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                type="primary"
+                                icon={<RollbackOutlined />}
+                                onClick={() => khoiPhucNhomHang.mutate(r.id)}
+                              >
+                                Khôi phục
+                              </Button>
+                              <Popconfirm
+                                title="Xóa vĩnh viễn nhóm hàng này?"
+                                onConfirm={() => xoaVinhVienNhomHang.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa vĩnh viễn
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ) : (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => {
+                                  setNhomDangSua(r);
+                                  formNhom.setFieldsValue(r);
+                                  setMoNhomModal(true);
+                                }}
+                              >
+                                Sửa
+                              </Button>
+                              <Popconfirm
+                                title="Chuyển nhóm hàng vào Thùng rác?"
+                                onConfirm={() => xoaMemNhomHang.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
                       },
                     ]}
                   />

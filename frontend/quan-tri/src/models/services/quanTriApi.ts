@@ -91,8 +91,10 @@ export const quanTriApi = {
   },
 
   // Danh mục & Giá
-  async layNhomHang(): Promise<NhomHangQt[]> {
-    const res = await httpClient.get<RawObj[]>('/nhom-hang');
+  async layNhomHang(chiLayDaXoa = false): Promise<NhomHangQt[]> {
+    const res = await httpClient.get<RawObj[]>('/nhom-hang', {
+      params: chiLayDaXoa ? { chiLayDaXoa: 'true' } : undefined,
+    });
     return (res.data || []).map((r) => {
       const cnt = (r._count || {}) as RawObj;
       return {
@@ -104,6 +106,7 @@ export const quanTriApi = {
         mucCanhBao1: num(r.muc_canh_bao_1 ?? 30),
         mucCanhBao2: num(r.muc_canh_bao_2 ?? 7),
         soHangHoa: num(cnt.hang_hoas),
+        daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
       };
     });
   },
@@ -115,10 +118,26 @@ export const quanTriApi = {
     const res = await httpClient.patch(`/nhom-hang/${id}`, body);
     return res.data;
   },
+  async xoaMemNhomHang(id: string) {
+    const res = await httpClient.delete(`/nhom-hang/${id}`);
+    return res.data;
+  },
+  async khoiPhucNhomHang(id: string) {
+    const res = await httpClient.post(`/nhom-hang/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienNhomHang(id: string) {
+    const res = await httpClient.delete(`/nhom-hang/${id}/vinh-vien`);
+    return res.data;
+  },
 
-  async layHangHoa(tuKhoa?: string): Promise<HangHoaQt[]> {
+  async layHangHoa(tuKhoa?: string, chiLayDaXoa = false): Promise<HangHoaQt[]> {
     const res = await httpClient.get<RawObj[] | { danhSach?: RawObj[]; items?: RawObj[] }>('/hang-hoa', {
-      params: tuKhoa ? { tuKhoa, gioiHan: 200 } : { gioiHan: 200 },
+      params: {
+        ...(tuKhoa ? { tuKhoa } : {}),
+        ...(chiLayDaXoa ? { chiLayDaXoa: 'true' } : {}),
+        gioiHan: 200,
+      },
     });
     const list = Array.isArray(res.data)
       ? res.data
@@ -137,6 +156,7 @@ export const quanTriApi = {
         tenNhom: str(nh.ten_nhom ?? nh.tenNhom),
         trangThai: str(r.trang_thai ?? r.trangThai, 'DANG_BAN'),
         tonToiThieu: num(r.ton_toi_thieu ?? r.tonToiThieu),
+        daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
         donViQuyDoi: dvs.map((dv) => ({
           id: str(dv.id),
           maDV: str(dv.ma_dv ?? dv.maDV),
@@ -157,6 +177,18 @@ export const quanTriApi = {
     const res = await httpClient.patch(`/hang-hoa/${id}`, body);
     return res.data;
   },
+  async xoaMemHangHoa(id: string) {
+    const res = await httpClient.delete(`/hang-hoa/${id}`);
+    return res.data;
+  },
+  async khoiPhucHangHoa(id: string) {
+    const res = await httpClient.post(`/hang-hoa/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienHangHoa(id: string) {
+    const res = await httpClient.delete(`/hang-hoa/${id}/vinh-vien`);
+    return res.data;
+  },
   async doiGiaDonVi(donViId: string, giaMoi: number, lyDo: string) {
     const res = await httpClient.post(`/don-vi-quy-doi/${donViId}/doi-gia`, {
       giaMoi,
@@ -166,8 +198,10 @@ export const quanTriApi = {
   },
 
   // Mua hàng & Công nợ NCC
-  async layNhaCungCap(): Promise<NhaCungCapQt[]> {
-    const res = await httpClient.get<RawObj[]>('/nha-cung-cap');
+  async layNhaCungCap(chiLayDaXoa = false): Promise<NhaCungCapQt[]> {
+    const res = await httpClient.get<RawObj[]>('/nha-cung-cap', {
+      params: chiLayDaXoa ? { chiLayDaXoa: 'true' } : undefined,
+    });
     return (res.data || []).map((r) => ({
       id: str(r.id),
       maNcc: str(r.ma_ncc ?? r.maNcc),
@@ -176,6 +210,7 @@ export const quanTriApi = {
       diaChi: r.dia_chi != null ? str(r.dia_chi) : null,
       dieuKhoanTt: r.dieu_khoan_tt != null ? str(r.dieu_khoan_tt) : null,
       congNoHienTai: num(r.cong_no_hien_tai ?? r.congNoHienTai),
+      daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
     }));
   },
   async taoNhaCungCap(body: { maNcc: string; tenNcc: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) {
@@ -184,6 +219,18 @@ export const quanTriApi = {
   },
   async capNhatNhaCungCap(id: string, body: { tenNcc?: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) {
     const res = await httpClient.patch(`/nha-cung-cap/${id}`, body);
+    return res.data;
+  },
+  async xoaMemNhaCungCap(id: string) {
+    const res = await httpClient.delete(`/nha-cung-cap/${id}`);
+    return res.data;
+  },
+  async khoiPhucNhaCungCap(id: string) {
+    const res = await httpClient.post(`/nha-cung-cap/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienNhaCungCap(id: string) {
+    const res = await httpClient.delete(`/nha-cung-cap/${id}/vinh-vien`);
     return res.data;
   },
   async layDeXuatMuaHang(): Promise<DeXuatMuaHangQt[]> {
@@ -319,8 +366,10 @@ export const quanTriApi = {
   },
 
   // Khuyến mãi
-  async layKhuyenMai(): Promise<KhuyenMaiQt[]> {
-    const res = await httpClient.get<RawObj[]>('/khuyen-mai');
+  async layKhuyenMai(chiLayDaXoa = false): Promise<KhuyenMaiQt[]> {
+    const res = await httpClient.get<RawObj[]>('/khuyen-mai', {
+      params: chiLayDaXoa ? { chiLayDaXoa: 'true' } : undefined,
+    });
     return (res.data || []).map((r) => ({
       id: str(r.id),
       maKm: str(r.ma_km ?? r.maKm),
@@ -332,6 +381,7 @@ export const quanTriApi = {
       ngayKt: str(r.ngay_kt ?? r.ngayKt),
       apDungTheoLo: Boolean(r.ap_dung_theo_lo ?? r.apDungTheoLo),
       trangThai: str(r.trang_thai ?? r.trangThai),
+      daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
     }));
   },
   async taoKhuyenMai(body: RawObj) {
@@ -340,6 +390,18 @@ export const quanTriApi = {
   },
   async capNhatKhuyenMai(id: string, body: RawObj) {
     const res = await httpClient.patch(`/khuyen-mai/${id}`, body);
+    return res.data;
+  },
+  async xoaMemKhuyenMai(id: string) {
+    const res = await httpClient.delete(`/khuyen-mai/${id}`);
+    return res.data;
+  },
+  async khoiPhucKhuyenMai(id: string) {
+    const res = await httpClient.post(`/khuyen-mai/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienKhuyenMai(id: string) {
+    const res = await httpClient.delete(`/khuyen-mai/${id}/vinh-vien`);
     return res.data;
   },
 
@@ -432,9 +494,12 @@ export const quanTriApi = {
   },
 
   // Khách hàng & Voucher
-  async layKhachHang(tuKhoa?: string): Promise<KhachHangQt[]> {
+  async layKhachHang(tuKhoa?: string, chiLayDaXoa = false): Promise<KhachHangQt[]> {
     const res = await httpClient.get<{ duLieu?: RawObj[] } | RawObj[]>('/khach-hang', {
-      params: tuKhoa ? { tuKhoa } : undefined,
+      params: {
+        ...(tuKhoa ? { tuKhoa } : {}),
+        ...(chiLayDaXoa ? { chiLayDaXoa: 'true' } : {}),
+      },
     });
     const list = Array.isArray(res.data) ? res.data : res.data?.duLieu || [];
     return list.map((r) => ({
@@ -445,6 +510,7 @@ export const quanTriApi = {
       diemHienCo: num(r.diem_hien_co ?? r.diemHienCo),
       trangThai: str(r.trang_thai ?? r.trangThai, 'HOAT_DONG'),
       taoLuc: str(r.tao_luc ?? r.taoLuc),
+      daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
     }));
   },
   async taoKhachHang(body: { soDienThoai: string; hoTen?: string }) {
@@ -455,14 +521,29 @@ export const quanTriApi = {
     const res = await httpClient.patch(`/khach-hang/${id}`, body);
     return res.data;
   },
-  async layMucVoucher(): Promise<MucVoucherQt[]> {
-    const res = await httpClient.get<RawObj[]>('/muc-voucher');
+  async xoaMemKhachHang(id: string) {
+    const res = await httpClient.delete(`/khach-hang/${id}`);
+    return res.data;
+  },
+  async khoiPhucKhachHang(id: string) {
+    const res = await httpClient.post(`/khach-hang/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienKhachHang(id: string) {
+    const res = await httpClient.delete(`/khach-hang/${id}/vinh-vien`);
+    return res.data;
+  },
+  async layMucVoucher(chiLayDaXoa = false): Promise<MucVoucherQt[]> {
+    const res = await httpClient.get<RawObj[]>('/muc-voucher', {
+      params: chiLayDaXoa ? { chiLayDaXoa: 'true' } : undefined,
+    });
     return (res.data || []).map((r) => ({
       id: str(r.id),
       maMuc: str(r.ma_muc ?? r.maMuc),
       soDiemCan: num(r.so_diem_can ?? r.soDiemCan),
       soTienGiam: num(r.so_tien_giam ?? r.soTienGiam),
       kichHoat: Boolean(r.kich_hoat ?? r.kichHoat),
+      daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
     }));
   },
   async taoMucVoucher(body: { maMuc: string; soDiemCan: number; soTienGiam: number }) {
@@ -471,6 +552,18 @@ export const quanTriApi = {
   },
   async capNhatMucVoucher(id: string, body: { soDiemCan?: number; soTienGiam?: number; kichHoat?: boolean }) {
     const res = await httpClient.patch(`/muc-voucher/${id}`, body);
+    return res.data;
+  },
+  async xoaMemMucVoucher(id: string) {
+    const res = await httpClient.delete(`/muc-voucher/${id}`);
+    return res.data;
+  },
+  async khoiPhucMucVoucher(id: string) {
+    const res = await httpClient.post(`/muc-voucher/${id}/khoi-phuc`);
+    return res.data;
+  },
+  async xoaVinhVienMucVoucher(id: string) {
+    const res = await httpClient.delete(`/muc-voucher/${id}/vinh-vien`);
     return res.data;
   },
   async dieuChinhDiemKhach(id: string, soDiem: number, lyDo: string) {
@@ -573,6 +666,10 @@ export const quanTriApi = {
   },
   async dongBoOutbox() {
     const res = await httpClient.post('/van-hanh/dong-bo-outbox');
+    return res.data;
+  },
+  async donDepThungRac() {
+    const res = await httpClient.post('/van-hanh/don-dep-thung-rac');
     return res.data;
   },
 };

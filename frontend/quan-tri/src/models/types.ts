@@ -24,6 +24,7 @@ export interface NhomHangQt {
   mucCanhBao1: number;
   mucCanhBao2: number;
   soHangHoa: number;
+  daXoaLuc?: string | null;
 }
 
 export interface DonViQuyDoiQt {
@@ -48,6 +49,7 @@ export interface HangHoaQt {
   trangThai: string;
   tonToiThieu: number;
   donViQuyDoi: DonViQuyDoiQt[];
+  daXoaLuc?: string | null;
 }
 
 export interface NhaCungCapQt {
@@ -58,6 +60,7 @@ export interface NhaCungCapQt {
   diaChi: string | null;
   dieuKhoanTt: string | null;
   congNoHienTai: number;
+  daXoaLuc?: string | null;
 }
 
 export interface DeXuatMuaHangQt {
@@ -141,6 +144,7 @@ export interface KhuyenMaiQt {
   ngayKt: string;
   apDungTheoLo: boolean;
   trangThai: string;
+  daXoaLuc?: string | null;
 }
 
 export interface KeHoachKiemKeQt {
@@ -203,6 +207,7 @@ export interface KhachHangQt {
   diemHienCo: number;
   trangThai: string;
   taoLuc: string;
+  daXoaLuc?: string | null;
 }
 
 export interface MucVoucherQt {
@@ -211,6 +216,7 @@ export interface MucVoucherQt {
   soDiemCan: number;
   soTienGiam: number;
   kichHoat: boolean;
+  daXoaLuc?: string | null;
 }
 
 export interface TaiKhoanQt {

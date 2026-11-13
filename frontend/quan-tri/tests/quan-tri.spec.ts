@@ -61,7 +61,7 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
   });
 
   it('4. Chuẩn hóa dữ liệu snake_case từ /tai-khoan, đổi mật khẩu cá nhân và hiển thị nhãn tiếng Việt có dấu', async () => {
-    expect(layNhanTrangThai('HOAT_DONG').nhan).toBe('Hoạt động');
+    expect(layNhanTrangThai('HOAT_DONG').nhan).toBe('Đang hoạt động');
     expect(layNhanTrangThai('CHO_DUYET').nhan).toBe('Chờ duyệt');
     expect(layNhanTrangThai('QUAN_LY').nhan).toBe('Quản lý');
 
@@ -93,10 +93,7 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
     });
 
     const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValue({ data: { ok: true } });
-    await quanTriApi.doiMatKhauCaNhan({
-      matKhauHienTai: '123456',
-      matKhauMoi: '654321',
-    });
+    await quanTriApi.doiMatKhauCaNhan('123456', '654321');
     expect(postSpy).toHaveBeenCalledWith('/auth/doi-mat-khau', {
       matKhauHienTai: '123456',
       matKhauMoi: '654321',

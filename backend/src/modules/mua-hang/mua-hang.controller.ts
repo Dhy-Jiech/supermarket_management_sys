@@ -4,6 +4,7 @@ import {
   Post,
   Put,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -46,8 +47,14 @@ export class MuaHangController {
   // 1. Nhà cung cấp (FR-MH-01)
   @Get('nha-cung-cap')
   @ApiOperation({ summary: 'FR-MH-01: Danh sách nhà cung cấp và mặt hàng cung ứng' })
-  layDanhSachNcc(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
-    return this.muaHangService.layDanhSachNcc(nguoiDung.chiNhanhId);
+  layDanhSachNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
+  ) {
+    return this.muaHangService.layDanhSachNcc(
+      nguoiDung.chiNhanhId,
+      chiLayDaXoa === 'true',
+    );
   }
 
   @Post('nha-cung-cap')
@@ -71,6 +78,39 @@ export class MuaHangController {
   @ApiOperation({ summary: 'FR-MH-01: Cập nhật thông tin nhà cung cấp' })
   capNhatNcc(@Param('id') id: string, @Body() dto: CapNhatNhaCungCapDto) {
     return this.muaHangService.capNhatNcc(id, dto);
+  }
+
+  @Delete('nha-cung-cap/:id')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('XOA_MEM_NHA_CUNG_CAP', 'NHA_CUNG_CAP')
+  @ApiOperation({ summary: 'Xóa mềm nhà cung cấp (chuyển vào thùng rác)' })
+  xoaMemNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.muaHangService.xoaMemNcc(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('nha-cung-cap/:id/khoi-phuc')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('KHOI_PHUC_NHA_CUNG_CAP', 'NHA_CUNG_CAP')
+  @ApiOperation({ summary: 'Khôi phục nhà cung cấp từ thùng rác' })
+  khoiPhucNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.muaHangService.khoiPhucNcc(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('nha-cung-cap/:id/vinh-vien')
+  @Quyen('mua_hang.ghi')
+  @GhiNhatKy('XOA_VINH_VIEN_NHA_CUNG_CAP', 'NHA_CUNG_CAP')
+  @ApiOperation({ summary: 'Xóa vĩnh viễn nhà cung cấp trong thùng rác' })
+  xoaVinhVienNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.muaHangService.xoaVinhVienNcc(nguoiDung.chiNhanhId, id);
   }
 
   @Put('nha-cung-cap/:id/hang-hoa')

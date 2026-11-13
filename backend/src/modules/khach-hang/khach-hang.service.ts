@@ -7,6 +7,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
+  khoiPhucBanGhi,
+  xoaMemBanGhi,
+  xoaVinhVienBanGhi,
+} from '../../common/utils/xoa-mem.util';
+import {
   TaoKhachHangDto,
   CapNhatKhachHangDto,
   TaoMucVoucherDto,
@@ -147,14 +152,31 @@ export class KhachHangService {
   // ============================================================================
   // 2. QUẢN LÝ MỨC VOUCHER ĐỔI ĐIỂM (FR-KH-06)
   // ============================================================================
-  async layDanhSachMucVoucher(chiNhanhId: string, chiKichHoat?: boolean) {
+  async layDanhSachMucVoucher(
+    chiNhanhId: string,
+    chiKichHoat?: boolean,
+    chiLayDaXoa = false,
+  ) {
     return this.prisma.mucVoucher.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
+        da_xoa_luc: chiLayDaXoa ? { not: null } : null,
         ...(chiKichHoat !== undefined ? { kich_hoat: chiKichHoat } : {}),
       },
-      orderBy: { so_diem_can: 'asc' },
+      orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { so_diem_can: 'asc' },
     });
+  }
+
+  async xoaMemMucVoucher(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.mucVoucher, chiNhanhId, id, 'Mức voucher');
+  }
+
+  async khoiPhucMucVoucher(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.mucVoucher, chiNhanhId, id, 'Mức voucher');
+  }
+
+  async xoaVinhVienMucVoucher(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.mucVoucher, chiNhanhId, id, 'Mức voucher');
   }
 
   async taoMucVoucher(
@@ -468,12 +490,14 @@ export class KhachHangService {
     tuKhoa?: string,
     trang = 1,
     kichThuoc = 50,
+    chiLayDaXoa = false,
   ) {
     const skip = Math.max(0, (Number(trang) - 1) * Number(kichThuoc));
     const take = Math.min(100, Math.max(1, Number(kichThuoc)));
 
     const where: any = {
       chi_nhanh_id: chiNhanhId,
+      da_xoa_luc: chiLayDaXoa ? { not: null } : null,
       ...(tuKhoa
         ? {
             OR: [
@@ -496,6 +520,18 @@ export class KhachHangService {
     ]);
 
     return { duLieu, tong };
+  }
+
+  async xoaMemKhachHang(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.khachHang, chiNhanhId, id, 'Khách hàng');
+  }
+
+  async khoiPhucKhachHang(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.khachHang, chiNhanhId, id, 'Khách hàng');
+  }
+
+  async xoaVinhVienKhachHang(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.khachHang, chiNhanhId, id, 'Khách hàng');
   }
 
   async layChiTietKhachHang(chiNhanhId: string, khachHangId: string) {

@@ -85,6 +85,19 @@ export class VanHanhController {
     return this.vanHanhService.chayBuKhiKhoiDong(nguoiDung.chiNhanhId);
   }
 
+  @Post('van-hanh/don-dep-thung-rac')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, QuyenGuard)
+  @Quyen('tai_khoan.quan_ly')
+  @GhiNhatKy('DON_DEP_THUNG_RAC', 'LAN_CHAY_JOB')
+  @ApiOperation({
+    summary:
+      'Xóa vĩnh viễn các bản ghi đã xóa mềm quá số ngày cấu hình (he_thong.so_ngay_luu_thung_rac)',
+  })
+  donDepThungRac(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.vanHanhService.donDepDuLieuDaXoa(nguoiDung.chiNhanhId);
+  }
+
   @Post('van-hanh/sao-luu/ghi-nhan')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, QuyenGuard)

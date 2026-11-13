@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
+import PgBoss from 'pg-boss';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { KhoService } from '../kho/kho.service';
 import { KiemKeService } from '../kiem-ke/kiem-ke.service';
@@ -10,7 +11,10 @@ import { GhiNhanSaoLuuDto } from './dto/van-hanh.dto';
 import { LoaiCanhBao } from '@prisma/client';
 
 @Injectable()
-export class VanHanhService {
+export class VanHanhService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(VanHanhService.name);
+  private boss: PgBoss | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly khoService: KhoService,
@@ -19,6 +23,39 @@ export class VanHanhService {
     private readonly thanhToanService: ThanhToanService,
     private readonly realtimeGateway: RealtimeGateway,
   ) {}
+
+  async onModuleInit() {
+    if (process.env.NODE_ENV === 'test' || !process.env.DATABASE_URL) {
+      return;
+    }
+    try {
+      this.boss = new PgBoss(process.env.DATABASE_URL);
+      this.boss.on('error', (err) => {
+        this.logger.warn(`pg-boss lỗi nền: ${err.message}`);
+      });
+      await this.boss.start();
+      await this.boss.createQueue('don-dep-thung-rac');
+      await this.boss.schedule('don-dep-thung-rac', '0 2 * * *', {});
+      await this.boss.work('don-dep-thung-rac', async () => {
+        await this.donDepDuLieuDaXoa();
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Không thể khởi chạy lịch pg-boss dọn thùng rác: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  async onModuleDestroy() {
+    if (this.boss) {
+      try {
+        await this.boss.stop({ graceful: false });
+      } catch {
+        // Bỏ qua lỗi khi tắt
+      }
+      this.boss = null;
+    }
+  }
 
   /**
    * GET /api/v1/suc-khoe (SRS 4.5 & NFR-12):
@@ -185,11 +222,89 @@ export class VanHanhService {
     await this.thanhToanService.chayJobHetHanQr();
     await this.khachHangService.jobHoanDiemGiuQuaHan(chiNhanhId);
     await this.dongBoOutbox(chiNhanhId);
+    await this.donDepDuLieuDaXoa(chiNhanhId);
 
     return {
       daChayBuQuetHan: !daChayQuetHanHomNay,
       cacJobDaChayBu,
       thoiGianKiemTra: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Dọn dẹp & xóa vĩnh viễn dữ liệu đã xóa mềm quá số ngày cấu hình (he_thong.so_ngay_luu_thung_rac, mặc định 30 ngày).
+   * Bỏ qua các bản ghi đang có ràng buộc khóa ngoại lịch sử (hóa đơn, sổ cái tồn...).
+   */
+  async donDepDuLieuDaXoa(chiNhanhId?: string) {
+    const batDauLuc = new Date();
+    const cauHinh = await this.prisma.cauHinh.findFirst({
+      where: {
+        ten_tham_so: 'he_thong.so_ngay_luu_thung_rac',
+        ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+      },
+    });
+    const soNgayParsed = Number(cauHinh?.gia_tri ?? 30);
+    const soNgayLuu =
+      Number.isFinite(soNgayParsed) && soNgayParsed >= 1
+        ? Math.floor(soNgayParsed)
+        : 30;
+    const mocThoiGian = new Date(Date.now() - soNgayLuu * 24 * 60 * 60 * 1000);
+
+    const xoaHetHanTrongBang = async (delegate: {
+      findMany(args: any): Promise<Array<{ id: string }>>;
+      delete(args: any): Promise<unknown>;
+    }) => {
+      const ds = await delegate.findMany({
+        where: {
+          ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+          da_xoa_luc: { lt: mocThoiGian },
+        },
+        select: { id: true },
+      });
+      let daXoa = 0;
+      let boQuaDoRangBuoc = 0;
+      for (const item of ds) {
+        try {
+          await delegate.delete({ where: { id: item.id } });
+          daXoa += 1;
+        } catch {
+          boQuaDoRangBuoc += 1;
+        }
+      }
+      return { daXoa, boQuaDoRangBuoc };
+    };
+
+    const ketQua = {
+      mucVoucher: await xoaHetHanTrongBang(this.prisma.mucVoucher),
+      khuyenMai: await xoaHetHanTrongBang(this.prisma.khuyenMai),
+      khachHang: await xoaHetHanTrongBang(this.prisma.khachHang),
+      nhaCungCap: await xoaHetHanTrongBang(this.prisma.nhaCungCap),
+      hangHoa: await xoaHetHanTrongBang(this.prisma.hangHoa),
+      nhomHang: await xoaHetHanTrongBang(this.prisma.nhomHang),
+    };
+
+    const tongDaXoa = Object.values(ketQua).reduce((s, r) => s + r.daXoa, 0);
+
+    await this.prisma.lanChayJob.create({
+      data: {
+        ten_job: 'don-dep-thung-rac',
+        bat_dau_luc: batDauLuc,
+        ket_thuc_luc: new Date(),
+        trang_thai: 'THANH_CONG',
+        ket_qua: {
+          soNgayLuu,
+          mocThoiGian: mocThoiGian.toISOString(),
+          tongDaXoa,
+          chiTiet: ketQua,
+        },
+      },
+    });
+
+    return {
+      soNgayLuu,
+      mocThoiGian: mocThoiGian.toISOString(),
+      tongDaXoa,
+      chiTiet: ketQua,
     };
   }
 

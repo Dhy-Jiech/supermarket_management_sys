@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -37,8 +38,14 @@ export class DanhMucController {
 
   // 1. Nhóm hàng (FR-DM-01)
   @Get('nhom-hang')
-  layDanhSachNhom(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
-    return this.danhMucService.layDanhSachNhom(nguoiDung.chiNhanhId);
+  layDanhSachNhom(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
+  ) {
+    return this.danhMucService.layDanhSachNhom(
+      nguoiDung.chiNhanhId,
+      chiLayDaXoa === 'true',
+    );
   }
 
   @Post('nhom-hang')
@@ -62,6 +69,36 @@ export class DanhMucController {
     return this.danhMucService.capNhatNhom(id, dto);
   }
 
+  @Delete('nhom-hang/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_MEM_NHOM_HANG', 'NHOM_HANG')
+  xoaMemNhom(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.xoaMemNhom(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('nhom-hang/:id/khoi-phuc')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('KHOI_PHUC_NHOM_HANG', 'NHOM_HANG')
+  khoiPhucNhom(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.khoiPhucNhom(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('nhom-hang/:id/vinh-vien')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_VINH_VIEN_NHOM_HANG', 'NHOM_HANG')
+  xoaVinhVienNhom(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.xoaVinhVienNhom(nguoiDung.chiNhanhId, id);
+  }
+
   // 2. Hàng hóa (FR-DM-02, FR-DM-05)
   @Get('hang-hoa')
   layDanhSachHang(
@@ -71,6 +108,7 @@ export class DanhMucController {
     @Query('loaiHang') loaiHang?: LoaiHang,
     @Query('skip') skip?: string,
     @Query('take') take?: string,
+    @Query('chiLayDaXoa') chiLayDaXoa?: string,
   ) {
     return this.danhMucService.layDanhSachHang(
       nguoiDung.chiNhanhId,
@@ -79,6 +117,7 @@ export class DanhMucController {
       loaiHang,
       skip ? parseInt(skip, 10) : 0,
       take ? parseInt(take, 10) : 50,
+      chiLayDaXoa === 'true',
     );
   }
 
@@ -114,6 +153,36 @@ export class DanhMucController {
   @GhiNhatKy('CAP_NHAT_HANG_HOA', 'HANG_HOA')
   capNhatHangHoa(@Param('id') id: string, @Body() dto: CapNhatHangHoaDto) {
     return this.danhMucService.capNhatHangHoa(id, dto);
+  }
+
+  @Delete('hang-hoa/:id')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_MEM_HANG_HOA', 'HANG_HOA')
+  xoaMemHangHoa(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.xoaMemHangHoa(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('hang-hoa/:id/khoi-phuc')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('KHOI_PHUC_HANG_HOA', 'HANG_HOA')
+  khoiPhucHangHoa(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.khoiPhucHangHoa(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('hang-hoa/:id/vinh-vien')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('XOA_VINH_VIEN_HANG_HOA', 'HANG_HOA')
+  xoaVinhVienHangHoa(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.xoaVinhVienHangHoa(nguoiDung.chiNhanhId, id);
   }
 
   // 3. Đổi giá bán (FR-DM-04)

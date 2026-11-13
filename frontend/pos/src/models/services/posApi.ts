@@ -182,5 +182,82 @@ export const posApi = {
       method: 'POST',
     });
   },
+
+  layNhomHang(): Promise<Array<{ id: string; ma_nhom: string; ten_nhom: string; kieu_kiem_ke?: 'NHANH' | 'CHI_TIET' }>> {
+    return goiApi('/nhom-hang');
+  },
+
+  layKeHoachKiemKe(): Promise<Array<Record<string, unknown>>> {
+    return goiApi('/ke-hoach-kiem-ke');
+  },
+
+  layPhieuKiemKe(): Promise<Array<Record<string, unknown>>> {
+    return goiApi('/phieu-kiem-ke');
+  },
+
+  layChiTietPhieuKiemKe(id: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${id}`);
+  },
+
+  taoPhieuKiemKe(body: {
+    keHoachId?: string;
+    nhomHangId?: string;
+    khuVuc?: string;
+    loaiKiemKe?: 'NHANH' | 'CHI_TIET';
+  }): Promise<Record<string, unknown>> {
+    return goiApi('/phieu-kiem-ke', {
+      method: 'POST',
+      body,
+    });
+  },
+
+  capNhatDongKiemKe(
+    phieuId: string,
+    dong: Array<{
+      id?: string;
+      hangHoaId: string;
+      loHangId?: string | null;
+      slThucTe: number;
+      thoiGianDem?: string;
+      ghiChu?: string;
+    }>,
+  ): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/dong`, {
+      method: 'PUT',
+      body: { dong },
+    });
+  },
+
+  doiSoatPhieuKiemKe(phieuId: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/doi-soat`, {
+      method: 'POST',
+    });
+  },
+
+  hoanTatPhieuKiemKe(phieuId: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/hoan-tat`, {
+      method: 'POST',
+    });
+  },
+
+  taoPhieuDieuChinh(
+    body: {
+      phieuKiemKeId: string;
+      lyDo: string;
+      dong: Array<{
+        hangHoaId: string;
+        loHangId?: string | null;
+        slThucTe: number;
+        ghiChu?: string;
+      }>;
+    },
+    idempotencyKey: string,
+  ): Promise<Record<string, unknown>> {
+    return goiApi('/phieu-dieu-chinh', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body,
+    });
+  },
 };
 

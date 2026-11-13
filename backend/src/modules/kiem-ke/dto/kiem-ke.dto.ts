@@ -53,10 +53,25 @@ export class TaoKeHoachKiemKeDto {
 }
 
 export class TaoPhieuKiemKeDto {
-  @ApiProperty({ description: 'ID kế hoạch kiểm kê' })
+  @ApiPropertyOptional({ description: 'ID kế hoạch kiểm kê (nếu bỏ trống sẽ tự tạo kế hoạch nhanh từ POS)' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  keHoachId: string;
+  keHoachId?: string;
+
+  @ApiPropertyOptional({ description: 'ID nhóm hàng kiểm kê (khi tạo nhanh từ POS)' })
+  @IsOptional()
+  @IsString()
+  nhomHangId?: string;
+
+  @ApiPropertyOptional({ description: 'Khu vực kiểm kê (khi tạo nhanh từ POS)' })
+  @IsOptional()
+  @IsString()
+  khuVuc?: string;
+
+  @ApiPropertyOptional({ description: 'Kiểu kiểm kê (NHANH hoặc CHI_TIET theo lô FEFO)', enum: KieuKiemKe })
+  @IsOptional()
+  @IsEnum(KieuKiemKe)
+  loaiKiemKe?: KieuKiemKe;
 }
 
 export class DongDemKiemKeItemDto {

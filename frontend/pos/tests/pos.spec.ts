@@ -8,6 +8,7 @@ import type { BanChupDanhMucPos } from '../src/models/types';
 import { boDauTiengViet } from '../src/models/utils/chuanHoa';
 import { useDongBoStore } from '../src/viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../src/viewmodels/useGioHangStore';
+import { useKiemKePosStore } from '../src/viewmodels/useKiemKePosStore';
 
 const BAN_CHUP_MAU: BanChupDanhMucPos = {
   capNhatDen: '2026-11-13T00:00:00.000Z',
@@ -272,5 +273,47 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     expect(text).toContain('Hoa don ban ngoai tuyen');
     expect(text).toContain('Diem se duoc cong khi ket noi lai');
     expect(text).toContain('118.750 đ');
+  });
+
+  it('5. Kiểm kê kho POS: quét mã vạch tự tăng số lượng thực tế và tính đúng chênh lệch', () => {
+    useKiemKePosStore.setState({
+      phieuHienTai: {
+        id: 'pkk-1',
+        maPhieu: 'PKK-TEST-01',
+        trangThai: 'CHO_DUYET',
+        loaiKiemKe: 'CHI_TIET',
+        chotLuc: '2026-11-13T00:00:00.000Z',
+        dong: [
+          {
+            id: 'ct-1',
+            hangHoaId: 'hh-sua',
+            maHang: 'SP001',
+            tenHang: 'Sữa tươi Vinamilk 1L',
+            maVach: '8934673001001',
+            donViCoSo: 'Hộp',
+            loHangId: 'lo-1',
+            maLo: 'LO-01',
+            hanSuDung: '2026-12-31T00:00:00.000Z',
+            slSoSach: 10,
+            slThucTe: 10,
+            chenhLech: 0,
+            ghiChu: '',
+          },
+        ],
+      },
+      daSuaIds: {},
+    });
+
+    const kq = useKiemKePosStore.getState().quetMaVachKiemKe('8934673001001');
+    expect(kq.timThay).toBe(true);
+    const dongCapNhat = useKiemKePosStore.getState().phieuHienTai!.dong[0];
+    expect(dongCapNhat.slThucTe).toBe(11);
+    expect(dongCapNhat.chenhLech).toBe(1);
+
+    useKiemKePosStore.getState().capNhatSoLuongDong('ct-1', 8, 'Thiếu 2 hộp trên kệ');
+    const dongSau = useKiemKePosStore.getState().phieuHienTai!.dong[0];
+    expect(dongSau.slThucTe).toBe(8);
+    expect(dongSau.chenhLech).toBe(-2);
+    expect(dongSau.ghiChu).toBe('Thiếu 2 hộp trên kệ');
   });
 });

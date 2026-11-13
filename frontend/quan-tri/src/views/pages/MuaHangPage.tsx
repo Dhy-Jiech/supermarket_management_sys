@@ -1,13 +1,44 @@
 import React, { useMemo, useState } from 'react';
-import { DollarOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
-import { Button, Card, Form, Input, InputNumber, Modal, Space, Tabs, Table, Typography } from 'antd';
+import {
+  DeleteOutlined,
+  DollarOutlined,
+  EditOutlined,
+  PlusOutlined,
+  RollbackOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Segmented,
+  Space,
+  Tabs,
+  Table,
+  Typography,
+} from 'antd';
 import type { CongNoNccQt, NhaCungCapQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useMuaHangQueries } from '../../viewmodels/useQuanTriQueries';
 
 export const MuaHangPage: React.FC = () => {
-  const { nhaCungCap, deXuat, lichSu, congNo, taoNcc, capNhatNcc, thanhToanNo } =
-    useMuaHangQueries();
+  const [xemThungRacNcc, setXemThungRacNcc] = useState(false);
+  const {
+    nhaCungCap,
+    deXuat,
+    lichSu,
+    congNo,
+    taoNcc,
+    capNhatNcc,
+    xoaMemNcc,
+    khoiPhucNcc,
+    xoaVinhVienNcc,
+    thanhToanNo,
+  } = useMuaHangQueries(xemThungRacNcc);
 
   const [tuKhoa, setTuKhoa] = useState('');
   const [moNccModal, setMoNccModal] = useState(false);
@@ -145,48 +176,98 @@ export const MuaHangPage: React.FC = () => {
               key: 'ncc',
               label: `Nhà cung cấp (${dsNcc.length})`,
               children: (
-                <Table<NhaCungCapQt>
-                  size="small"
-                  rowKey="id"
-                  loading={nhaCungCap.isLoading}
-                  dataSource={dsNcc}
-                  pagination={{ pageSize: 10 }}
-                  columns={[
-                    { title: 'Mã NCC', dataIndex: 'maNcc', width: 110 },
-                    { title: 'Tên NCC', dataIndex: 'tenNcc' },
-                    { title: 'SĐT', dataIndex: 'soDienThoai', width: 130, render: (v) => v || '—' },
-                    { title: 'Địa chỉ', dataIndex: 'diaChi', render: (v) => v || '—' },
-                    {
-                      title: 'Thao tác',
-                      width: 210,
-                      render: (_, r) => (
-                        <Space size={4}>
-                          <Button
-                            size="small"
-                            icon={<EditOutlined />}
-                            onClick={() => {
-                              setNccDangSua(r);
-                              formNcc.setFieldsValue(r);
-                              setMoNccModal(true);
-                            }}
-                          >
-                            Sửa
-                          </Button>
-                          <Button
-                            size="small"
-                            icon={<DollarOutlined />}
-                            onClick={() => {
-                              setNccThanhToan({ id: r.id, tenNcc: r.tenNcc });
-                              formTraNo.setFieldsValue({ soTien: 100000 });
-                            }}
-                          >
-                            Trả nợ
-                          </Button>
-                        </Space>
-                      ),
-                    },
-                  ]}
-                />
+                <div>
+                  <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
+                    <Segmented
+                      value={xemThungRacNcc ? 'thung-rac' : 'dang-dung'}
+                      onChange={(val) => setXemThungRacNcc(val === 'thung-rac')}
+                      options={[
+                        { label: 'Đang sử dụng', value: 'dang-dung' },
+                        { label: 'Thùng rác', value: 'thung-rac' },
+                      ]}
+                    />
+                  </div>
+                  <Table<NhaCungCapQt>
+                    size="small"
+                    rowKey="id"
+                    loading={nhaCungCap.isLoading}
+                    dataSource={dsNcc}
+                    pagination={{ pageSize: 10 }}
+                    columns={[
+                      { title: 'Mã NCC', dataIndex: 'maNcc', width: 110 },
+                      { title: 'Tên NCC', dataIndex: 'tenNcc' },
+                      { title: 'SĐT', dataIndex: 'soDienThoai', width: 130, render: (v) => v || '—' },
+                      { title: 'Địa chỉ', dataIndex: 'diaChi', render: (v) => v || '—' },
+                      ...(xemThungRacNcc
+                        ? [
+                            {
+                              title: 'Đã xóa lúc',
+                              dataIndex: 'daXoaLuc',
+                              width: 145,
+                              render: (v: string | null) => (v ? dinhDangNgayGioVn(v) : '—'),
+                            },
+                          ]
+                        : []),
+                      {
+                        title: 'Thao tác',
+                        width: 260,
+                        render: (_, r) =>
+                          xemThungRacNcc ? (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                type="primary"
+                                icon={<RollbackOutlined />}
+                                onClick={() => khoiPhucNcc.mutate(r.id)}
+                              >
+                                Khôi phục
+                              </Button>
+                              <Popconfirm
+                                title="Xóa vĩnh viễn nhà cung cấp này?"
+                                onConfirm={() => xoaVinhVienNcc.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa vĩnh viễn
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ) : (
+                            <Space size={4}>
+                              <Button
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => {
+                                  setNccDangSua(r);
+                                  formNcc.setFieldsValue(r);
+                                  setMoNccModal(true);
+                                }}
+                              >
+                                Sửa
+                              </Button>
+                              <Button
+                                size="small"
+                                icon={<DollarOutlined />}
+                                onClick={() => {
+                                  setNccThanhToan({ id: r.id, tenNcc: r.tenNcc });
+                                  formTraNo.setFieldsValue({ soTien: 100000 });
+                                }}
+                              >
+                                Trả nợ
+                              </Button>
+                              <Popconfirm
+                                title="Chuyển nhà cung cấp vào Thùng rác?"
+                                onConfirm={() => xoaMemNcc.mutate(r.id)}
+                              >
+                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                  Xóa
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
+                      },
+                    ]}
+                  />
+                </div>
               ),
             },
             {

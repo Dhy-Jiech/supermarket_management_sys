@@ -5,6 +5,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
+  khoiPhucBanGhi,
+  xoaMemBanGhi,
+  xoaVinhVienBanGhi,
+} from '../../common/utils/xoa-mem.util';
+import {
   TaoKhuyenMaiDto,
   CapNhatKhuyenMaiDto,
   TaoComboDto,
@@ -17,9 +22,16 @@ export class KhuyenMaiService {
   // ============================================================================
   // 1. CHƯƠNG TRÌNH KHUYẾN MÃI (FR-DM-07)
   // ============================================================================
-  async layDanhSachKhuyenMai(chiNhanhId: string, chiDangHoatDong = false) {
-    const where: any = { chi_nhanh_id: chiNhanhId };
-    if (chiDangHoatDong) {
+  async layDanhSachKhuyenMai(
+    chiNhanhId: string,
+    chiDangHoatDong = false,
+    chiLayDaXoa = false,
+  ) {
+    const where: any = {
+      chi_nhanh_id: chiNhanhId,
+      da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+    };
+    if (chiDangHoatDong && !chiLayDaXoa) {
       const now = new Date();
       where.trang_thai = 'HIEU_LUC';
       where.ngay_bd = { lte: now };
@@ -32,7 +44,7 @@ export class KhuyenMaiService {
         hang_hoa: { select: { id: true, ten_hang: true, ma_hang: true } },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
       },
-      orderBy: { ngay_bd: 'desc' },
+      orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { ngay_bd: 'desc' },
     });
 
     return danhSach.map((km) => ({
@@ -40,6 +52,18 @@ export class KhuyenMaiService {
       muc_giam: Number(km.muc_giam),
       muc_giam_toi_da: km.muc_giam_toi_da ? Number(km.muc_giam_toi_da) : null,
     }));
+  }
+
+  async xoaMemKhuyenMai(chiNhanhId: string, id: string) {
+    return xoaMemBanGhi(this.prisma.khuyenMai, chiNhanhId, id, 'Khuyến mãi');
+  }
+
+  async khoiPhucKhuyenMai(chiNhanhId: string, id: string) {
+    return khoiPhucBanGhi(this.prisma.khuyenMai, chiNhanhId, id, 'Khuyến mãi');
+  }
+
+  async xoaVinhVienKhuyenMai(chiNhanhId: string, id: string) {
+    return xoaVinhVienBanGhi(this.prisma.khuyenMai, chiNhanhId, id, 'Khuyến mãi');
   }
 
   async taoKhuyenMai(chiNhanhId: string, creatorName: string, dto: TaoKhuyenMaiDto) {

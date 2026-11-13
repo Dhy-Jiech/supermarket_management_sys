@@ -207,13 +207,38 @@ export class KiemKeService {
   ) {
     return this.prisma.$transaction(
       async (tx) => {
-        const keHoach = await tx.keHoachKiemKe.findFirst({
-          where: { id: dto.keHoachId, chi_nhanh_id: chiNhanhId },
-        });
-        if (!keHoach) {
+        let keHoach = dto.keHoachId
+          ? await tx.keHoachKiemKe.findFirst({
+              where: { id: dto.keHoachId, chi_nhanh_id: chiNhanhId },
+            })
+          : null;
+
+        if (dto.keHoachId && !keHoach) {
           throw new NotFoundException({
             maLoi: 'KHONG_TIM_THAY',
             thongDiep: `Không tìm thấy kế hoạch kiểm kê ${dto.keHoachId}`,
+          });
+        }
+
+        if (!keHoach) {
+          let loaiKiemKe = dto.loaiKiemKe;
+          if (dto.nhomHangId && !loaiKiemKe) {
+            const nhom = await tx.nhomHang.findFirst({
+              where: { id: dto.nhomHangId, chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
+            });
+            loaiKiemKe = nhom?.kieu_kiem_ke;
+          }
+          keHoach = await tx.keHoachKiemKe.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              ma_kh: `KHKK-POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              ngay_bat_dau: new Date(),
+              loai_kiem_ke: loaiKiemKe || KieuKiemKe.CHI_TIET,
+              nhom_hang_id: dto.nhomHangId || null,
+              khu_vuc: dto.khuVuc || 'Kiểm kê nhanh tại quầy POS',
+              nguoi_lap_id: nguoiKiemId,
+              tao_boi: hoTenNguoiKiem,
+            },
           });
         }
 
@@ -221,6 +246,7 @@ export class KiemKeService {
         const hangHoas = await tx.hangHoa.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
+            da_xoa_luc: null,
             trang_thai: 'DANG_BAN',
             loai_hang: { notIn: [LoaiHang.DICH_VU, LoaiHang.COMBO] },
             ...(keHoach.nhom_hang_id
