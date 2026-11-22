@@ -37,6 +37,7 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
   let donViSuaId: string;
   let loSuaId: string;
   let caId: string;
+  let kmToanChTamDungIds: string[] = [];
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -111,7 +112,7 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
 
     // Nhập kho 50 hộp vào lô LO-SUA-GD4-01
     const hsd = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
-    await muaHangService.taoPhieuNhanHang(
+    const pnGd4 = await muaHangService.taoPhieuNhanHang(
       chiNhanhId,
       adminId,
       'Admin',
@@ -126,12 +127,16 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
             hanSuDung: hsd,
             mucCanhBao1: 7,
             mucCanhBao2: 30,
-            giaNhap: 22000,
           },
         ],
       },
       `IDEM-PN-GD4-${ts}`,
     );
+    await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, pnGd4.id, 'Admin', {});
+    const dsGd4 = await muaHangService.doiSoatPhieuNhan(pnGd4.id);
+    await muaHangService.nhapGiaPhieuNhan(chiNhanhId, pnGd4.id, adminId, 'Admin', {
+      chiTietList: [{ chiTietId: dsGd4.dongDoiSoat[0].chiTietId, donGia: 22000 }],
+    });
     const loHang = await prisma.loHang.findFirstOrThrow({
       where: { hang_hoa_id: hangSuaId },
     });
@@ -143,9 +148,32 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
       mayId: 'POS-GD4-01',
     });
     caId = ca.id;
+
+    const dsKmToanCh = await prisma.khuyenMai.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: null,
+        nhom_hang_id: null,
+        trang_thai: 'HIEU_LUC',
+      },
+      select: { id: true },
+    });
+    kmToanChTamDungIds = dsKmToanCh.map((k) => k.id);
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'TAM_DUNG' },
+      });
+    }
   });
 
   afterAll(async () => {
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'HIEU_LUC' },
+      });
+    }
     await prisma.$disconnect();
   });
 

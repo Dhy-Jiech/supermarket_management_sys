@@ -1,8 +1,15 @@
 import {
   Injectable,
+  BadRequestException,
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  DonViGiamGia,
+  LoaiDieuKienKhuyenMai,
+  LoaiKhuyenMai,
+} from '@prisma/client';
+import type { KhuyenMaiPosXem } from '@sieuthi/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   khoiPhucBanGhi,
@@ -19,6 +26,38 @@ import {
 export class KhuyenMaiService {
   constructor(private prisma: PrismaService) {}
 
+  private chuanHoaMocThoiGian(ngayChuoi: string, laKetThuc: boolean): Date {
+    const raw = (ngayChuoi || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return new Date(`${raw}T${laKetThuc ? '23:59:59.999' : '00:00:00.000'}+07:00`);
+    }
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) {
+      return new Date();
+    }
+    if (laKetThuc) {
+      // Nếu giờ truyền lên là đầu ngày (00:00:00 theo giờ địa phương hoặc UTC), đẩy về cuối ngày 23:59:59.999
+      if (
+        (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0) ||
+        (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0)
+      ) {
+        d.setHours(23, 59, 59, 999);
+      }
+    } else {
+      // Nếu ngày bắt đầu cùng ngày hôm nay nhưng giờ lệch về sau do picker, lùi về 00:00:00 đầu ngày để có hiệu lực ngay
+      const now = new Date();
+      if (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate() &&
+        d.getTime() > now.getTime()
+      ) {
+        d.setHours(0, 0, 0, 0);
+      }
+    }
+    return d;
+  }
+
   // ============================================================================
   // 1. CHƯƠNG TRÌNH KHUYẾN MÃI (FR-DM-07)
   // ============================================================================
@@ -30,6 +69,7 @@ export class KhuyenMaiService {
     const where: any = {
       chi_nhanh_id: chiNhanhId,
       da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+      da_xoa_vinh_vien_luc: null,
     };
     if (chiDangHoatDong && !chiLayDaXoa) {
       const now = new Date();
@@ -41,6 +81,7 @@ export class KhuyenMaiService {
     const danhSach = await this.prisma.khuyenMai.findMany({
       where,
       include: {
+        nhom_hang: { select: { id: true, ten_nhom: true, ma_nhom: true } },
         hang_hoa: { select: { id: true, ten_hang: true, ma_hang: true } },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
       },
@@ -51,7 +92,163 @@ export class KhuyenMaiService {
       ...km,
       muc_giam: Number(km.muc_giam),
       muc_giam_toi_da: km.muc_giam_toi_da ? Number(km.muc_giam_toi_da) : null,
+      gia_tri_don_toi_thieu: Number(km.gia_tri_don_toi_thieu),
     }));
+  }
+
+  private boDau(str: string): string {
+    return (str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+  }
+
+  private chuanHoaVaKiemTraKhuyenMai(params: {
+    loai: LoaiKhuyenMai;
+    donViGiam?: DonViGiamGia;
+    mucGiam: number;
+    loaiDieuKien?: LoaiDieuKienKhuyenMai;
+    giaTriDonToiThieu?: number;
+  }): {
+    donViGiam: DonViGiamGia;
+    loaiDieuKien: LoaiDieuKienKhuyenMai;
+    giaTriDonToiThieu: bigint;
+  } {
+    let donViGiam: DonViGiamGia;
+    if (params.loai === LoaiKhuyenMai.GIAM_PHAN_TRAM) {
+      donViGiam = DonViGiamGia.PHAN_TRAM;
+    } else if (params.loai === LoaiKhuyenMai.GIAM_SO_TIEN) {
+      donViGiam = DonViGiamGia.SO_TIEN;
+    } else {
+      donViGiam = params.donViGiam ?? DonViGiamGia.SO_TIEN;
+    }
+
+    if (donViGiam === DonViGiamGia.PHAN_TRAM) {
+      if (!Number.isFinite(params.mucGiam) || params.mucGiam <= 0 || params.mucGiam > 100) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Mức giảm theo phần trăm (%) phải lớn hơn 0 và không vượt quá 100%',
+        });
+      }
+    } else {
+      if (!Number.isFinite(params.mucGiam) || params.mucGiam <= 0) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Mức giảm theo số tiền (VNĐ) phải lớn hơn 0',
+        });
+      }
+    }
+
+    const loaiDieuKien = params.loaiDieuKien ?? LoaiDieuKienKhuyenMai.TAT_CA;
+    let giaTriDonToiThieu = BigInt(0);
+    if (loaiDieuKien === LoaiDieuKienKhuyenMai.DON_TOI_THIEU) {
+      const nguong = Number(params.giaTriDonToiThieu ?? 0);
+      if (!Number.isFinite(nguong) || nguong <= 0) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Vui lòng nhập giá trị đơn tối thiểu lớn hơn 0đ',
+        });
+      }
+      giaTriDonToiThieu = BigInt(Math.round(nguong));
+    }
+
+    return { donViGiam, loaiDieuKien, giaTriDonToiThieu };
+  }
+
+  /**
+   * Danh sách khuyến mãi đang hiệu lực (chỉ đọc) dành cho nhân viên & quản lý tại POS
+   */
+  async layKhuyenMaiChoPos(
+    chiNhanhId: string,
+    thamSo?: { search?: string; loai?: string },
+  ): Promise<KhuyenMaiPosXem[]> {
+    const now = new Date();
+    const dauNgay = new Date(now);
+    dauNgay.setHours(0, 0, 0, 0);
+
+    const where: any = {
+      chi_nhanh_id: chiNhanhId,
+      da_xoa_luc: null,
+      da_xoa_vinh_vien_luc: null,
+      trang_thai: 'HIEU_LUC',
+      ngay_bd: { lte: now },
+      ngay_kt: { gte: dauNgay },
+    };
+
+    if (thamSo?.loai && thamSo.loai !== 'TAT_CA') {
+      where.loai = thamSo.loai;
+    }
+
+    const danhSach = await this.prisma.khuyenMai.findMany({
+      where,
+      include: {
+        nhom_hang: { select: { id: true, ten_nhom: true, ma_nhom: true } },
+        hang_hoa: { select: { id: true, ten_hang: true, ma_hang: true } },
+        lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
+      },
+      orderBy: [{ loai: 'asc' }, { ngay_kt: 'asc' }],
+    });
+
+    const q = this.boDau(thamSo?.search || '');
+
+    return danhSach
+      .filter((km) => {
+        const kt = new Date(km.ngay_kt);
+        if (
+          kt.getHours() === 0 &&
+          kt.getMinutes() === 0 &&
+          kt.getSeconds() === 0 &&
+          kt.getMilliseconds() === 0
+        ) {
+          kt.setHours(23, 59, 59, 999);
+        }
+        if (kt.getTime() < now.getTime()) return false;
+        if (!q) return true;
+        const nguonTim = [
+          km.ma_km,
+          km.ten_km,
+          km.hang_hoa?.ten_hang || '',
+          km.hang_hoa?.ma_hang || '',
+          km.nhom_hang?.ten_nhom || '',
+        ]
+          .map((s) => this.boDau(s))
+          .join(' ');
+        return nguonTim.includes(q);
+      })
+      .map((km) => {
+        const phamVi: KhuyenMaiPosXem['phamVi'] = km.ap_dung_theo_lo
+          ? 'THEO_LO'
+          : km.hang_hoa_id
+            ? 'THEO_SAN_PHAM'
+            : km.nhom_hang_id
+              ? 'THEO_NHOM'
+              : 'TOAN_CUA_HANG';
+        return {
+          id: km.id,
+          maKm: km.ma_km,
+          tenKm: km.ten_km,
+          loai: km.loai as KhuyenMaiPosXem['loai'],
+          donViGiam: km.don_vi_giam as KhuyenMaiPosXem['donViGiam'],
+          mucGiam: Number(km.muc_giam),
+          mucGiamToiDa: km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : null,
+          loaiDieuKien: km.loai_dieu_kien as KhuyenMaiPosXem['loaiDieuKien'],
+          giaTriDonToiThieu: Number(km.gia_tri_don_toi_thieu),
+          ngayBd: km.ngay_bd.toISOString(),
+          ngayKt: km.ngay_kt.toISOString(),
+          phamVi,
+          nhomHangId: km.nhom_hang_id,
+          tenNhom: km.nhom_hang?.ten_nhom ?? null,
+          hangHoaId: km.hang_hoa_id,
+          tenHang: km.hang_hoa?.ten_hang ?? null,
+          maHang: km.hang_hoa?.ma_hang ?? null,
+          loHangId: km.lo_hang_id,
+          maLo: km.lo_hang?.ma_lo ?? null,
+          trangThai: km.trang_thai,
+        };
+      });
   }
 
   async xoaMemKhuyenMai(chiNhanhId: string, id: string) {
@@ -68,40 +265,63 @@ export class KhuyenMaiService {
 
   async taoKhuyenMai(chiNhanhId: string, creatorName: string, dto: TaoKhuyenMaiDto) {
     const tonTai = await this.prisma.khuyenMai.findFirst({
-      where: { chi_nhanh_id: chiNhanhId, ma_km: dto.maKm },
+      where: { ma_km: dto.maKm, da_xoa_vinh_vien_luc: null },
     });
 
-    if (tonTai) {
+    if (tonTai && tonTai.da_xoa_luc === null) {
       throw new ConflictException({
         maLoi: 'TRUNG_MA',
         thongDiep: `Mã chương trình khuyến mãi '${dto.maKm}' đã tồn tại`,
       });
     }
 
-    const km = await this.prisma.khuyenMai.create({
-      data: {
-        chi_nhanh_id: chiNhanhId,
-        ma_km: dto.maKm,
-        ten_km: dto.tenKm,
-        loai: dto.loai,
-        muc_giam: dto.mucGiam,
-        muc_giam_toi_da: dto.mucGiamToiDa
-          ? BigInt(Math.round(dto.mucGiamToiDa))
-          : null,
-        hang_hoa_id: dto.hangHoaId,
-        lo_hang_id: dto.loHangId,
-        ap_dung_theo_lo: dto.apDungTheoLo ?? false,
-        ngay_bd: new Date(dto.ngayBd),
-        ngay_kt: new Date(dto.ngayKt),
-        trang_thai: 'HIEU_LUC',
-        tao_boi: creatorName,
-      },
+    const hopLe = this.chuanHoaVaKiemTraKhuyenMai({
+      loai: dto.loai,
+      donViGiam: dto.donViGiam,
+      mucGiam: dto.mucGiam,
+      loaiDieuKien: dto.loaiDieuKien,
+      giaTriDonToiThieu: dto.giaTriDonToiThieu,
+    });
+
+    const km = await this.prisma.$transaction(async (tx) => {
+      if (tonTai && tonTai.da_xoa_luc !== null) {
+        const suffix = Date.now().toString(36);
+        await tx.khuyenMai.update({
+          where: { id: tonTai.id },
+          data: { ma_km: `${tonTai.ma_km.slice(0, 30)}_DEL_${suffix}` },
+        });
+      }
+
+      return tx.khuyenMai.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ma_km: dto.maKm,
+          ten_km: dto.tenKm,
+          loai: dto.loai,
+          don_vi_giam: hopLe.donViGiam,
+          muc_giam: dto.mucGiam,
+          muc_giam_toi_da: dto.mucGiamToiDa
+            ? BigInt(Math.round(dto.mucGiamToiDa))
+            : null,
+          loai_dieu_kien: hopLe.loaiDieuKien,
+          gia_tri_don_toi_thieu: hopLe.giaTriDonToiThieu,
+          nhom_hang_id: dto.nhomHangId || null,
+          hang_hoa_id: dto.hangHoaId || null,
+          lo_hang_id: dto.loHangId || null,
+          ap_dung_theo_lo: dto.apDungTheoLo ?? false,
+          ngay_bd: this.chuanHoaMocThoiGian(dto.ngayBd, false),
+          ngay_kt: this.chuanHoaMocThoiGian(dto.ngayKt, true),
+          trang_thai: 'HIEU_LUC',
+          tao_boi: creatorName,
+        },
+      });
     });
 
     return {
       ...km,
       muc_giam: Number(km.muc_giam),
       muc_giam_toi_da: km.muc_giam_toi_da ? Number(km.muc_giam_toi_da) : null,
+      gia_tri_don_toi_thieu: Number(km.gia_tri_don_toi_thieu),
     };
   }
 
@@ -114,14 +334,47 @@ export class KhuyenMaiService {
       });
     }
 
+    const canKiemTraGiaTri =
+      dto.loai !== undefined ||
+      dto.donViGiam !== undefined ||
+      dto.mucGiam !== undefined ||
+      dto.loaiDieuKien !== undefined ||
+      dto.giaTriDonToiThieu !== undefined;
+
+    const hopLe = canKiemTraGiaTri
+      ? this.chuanHoaVaKiemTraKhuyenMai({
+          loai: dto.loai ?? km.loai,
+          donViGiam: dto.donViGiam ?? km.don_vi_giam,
+          mucGiam: dto.mucGiam ?? Number(km.muc_giam),
+          loaiDieuKien: dto.loaiDieuKien ?? km.loai_dieu_kien,
+          giaTriDonToiThieu:
+            dto.giaTriDonToiThieu !== undefined
+              ? dto.giaTriDonToiThieu
+              : Number(km.gia_tri_don_toi_thieu),
+        })
+      : null;
+
     const updated = await this.prisma.khuyenMai.update({
       where: { id },
       data: {
         ten_km: dto.tenKm,
+        loai: dto.loai,
+        don_vi_giam: hopLe ? hopLe.donViGiam : undefined,
         muc_giam: dto.mucGiam !== undefined ? dto.mucGiam : undefined,
-        muc_giam_toi_da: dto.mucGiamToiDa !== undefined ? BigInt(Math.round(dto.mucGiamToiDa)) : undefined,
-        ngay_bd: dto.ngayBd ? new Date(dto.ngayBd) : undefined,
-        ngay_kt: dto.ngayKt ? new Date(dto.ngayKt) : undefined,
+        muc_giam_toi_da:
+          dto.mucGiamToiDa !== undefined
+            ? dto.mucGiamToiDa
+              ? BigInt(Math.round(dto.mucGiamToiDa))
+              : null
+            : undefined,
+        loai_dieu_kien: hopLe ? hopLe.loaiDieuKien : undefined,
+        gia_tri_don_toi_thieu: hopLe ? hopLe.giaTriDonToiThieu : undefined,
+        nhom_hang_id: dto.nhomHangId !== undefined ? dto.nhomHangId || null : undefined,
+        hang_hoa_id: dto.hangHoaId !== undefined ? dto.hangHoaId || null : undefined,
+        lo_hang_id: dto.loHangId !== undefined ? dto.loHangId || null : undefined,
+        ap_dung_theo_lo: dto.apDungTheoLo,
+        ngay_bd: dto.ngayBd ? this.chuanHoaMocThoiGian(dto.ngayBd, false) : undefined,
+        ngay_kt: dto.ngayKt ? this.chuanHoaMocThoiGian(dto.ngayKt, true) : undefined,
         trang_thai: dto.trangThai,
       },
     });
@@ -130,6 +383,7 @@ export class KhuyenMaiService {
       ...updated,
       muc_giam: Number(updated.muc_giam),
       muc_giam_toi_da: updated.muc_giam_toi_da ? Number(updated.muc_giam_toi_da) : null,
+      gia_tri_don_toi_thieu: Number(updated.gia_tri_don_toi_thieu),
     };
   }
 

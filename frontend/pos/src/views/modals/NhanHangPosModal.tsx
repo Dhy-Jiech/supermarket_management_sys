@@ -37,23 +37,23 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
   }, [mo, napDuLieuBanDau]);
 
   const duKien = useMemo(() => {
-    let tongTien = 0;
     let coThieu = false;
     let coLoi = false;
     let coHong = false;
+    let tongDatChuan = 0;
     for (const d of dongList) {
       if (d.laHangNgoaiDon) continue;
       const dat = Math.max(0, d.slThucNhan - d.slLoi);
+      tongDatChuan += dat;
       const thieu = d.slConLai > 0 ? Math.max(0, d.slConLai - dat) : 0;
       if (thieu > 0) coThieu = true;
       if (d.slLoi > 0) {
         if (d.loaiLoi === 'HONG') coHong = true;
         else coLoi = true;
       }
-      tongTien += Math.round(dat * d.giaNhap);
     }
     const trangThai = coThieu ? 'THIEU' : coHong ? 'HONG' : coLoi ? 'LOI' : 'DU';
-    return { tongTien, trangThai };
+    return { tongDatChuan, trangThai };
   }, [dongList]);
 
   if (!mo) return null;
@@ -141,14 +141,13 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                   <th style={{ textAlign: 'right' }}>SL đạt chuẩn nhập kho</th>
                   <th style={{ width: 115 }}>Mã lô</th>
                   <th style={{ width: 130 }}>Hạn sử dụng</th>
-                  <th style={{ width: 100 }}>Giá nhập</th>
                   <th style={{ width: 40 }} />
                 </tr>
               </thead>
               <tbody>
                 {dongList.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
                       {dangTai ? 'Đang tải danh sách đơn...' : 'Chưa có dòng hàng nào. Chọn đơn hoặc quét mã hàng.'}
                     </td>
                   </tr>
@@ -228,18 +227,6 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                           />
                         </td>
                         <td>
-                          <input
-                            type="number"
-                            min={0}
-                            className="pos-input"
-                            style={{ width: 92 }}
-                            value={d.giaNhap}
-                            onChange={(e) =>
-                              capNhatDong(d.key, { giaNhap: Number(e.target.value || 0) })
-                            }
-                          />
-                        </td>
-                        <td>
                           <button
                             type="button"
                             className="btn-icon"
@@ -262,9 +249,9 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
               Trạng thái đơn dự kiến:{' '}
               <strong>{donId ? layNhanTrangThaiDonHang(duKien.trangThai).nhan : 'Nhận trực tiếp'}</strong>
             </span>
-            <span>
-              Tổng tiền nhập kho & ghi nợ:{' '}
-              <strong>{duKien.tongTien.toLocaleString('vi-VN')} đ</strong>
+            <span style={{ color: '#475569' }}>
+              Tổng SL đạt chuẩn nhập kho:{' '}
+              <strong className="so-tien">{duKien.tongDatChuan.toLocaleString('vi-VN')}</strong> · Giá nhập sẽ do Quản lý nhập sau khi xác nhận thiếu/lỗi
             </span>
           </div>
         </div>

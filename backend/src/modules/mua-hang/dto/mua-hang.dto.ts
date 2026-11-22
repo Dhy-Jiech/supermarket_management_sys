@@ -67,11 +67,6 @@ export class ChiTietHangHoaNccDto {
   @IsString()
   @IsNotEmpty({ message: 'Hàng hóa ID không được để trống' })
   hangHoaId: string;
-
-  @ApiProperty({ description: 'Đơn giá bán của NCC (giá nhập mặc định của siêu thị, đồng)', example: 18000 })
-  @IsNumber()
-  @Min(0, { message: 'Đơn giá NCC không được âm' })
-  donGiaNcc: number;
 }
 
 export class GanHangHoaNccDto {
@@ -85,7 +80,7 @@ export class GanHangHoaNccDto {
   hangHoaIds?: string[];
 
   @ApiPropertyOptional({
-    description: 'Danh sách mặt hàng kèm đơn giá bán của nhà cung cấp',
+    description: 'Danh sách mặt hàng liên kết với nhà cung cấp (không lưu giá cố định)',
     type: [ChiTietHangHoaNccDto],
   })
   @IsOptional()
@@ -458,4 +453,61 @@ export class ChotDoiSoatPhieuNhanDto {
   @ValidateNested({ each: true })
   @Type(() => ChiTietChotDoiSoatDto)
   dong?: ChiTietChotDoiSoatDto[];
+}
+
+export class DongNhapGiaPhieuNhanDto {
+  @ApiProperty({ description: 'ID dòng chi tiết phiếu nhận (chi_tiet_phieu_nhan.id)' })
+  @IsString()
+  @IsNotEmpty({ message: 'chiTietId không được để trống' })
+  chiTietId: string;
+
+  @ApiPropertyOptional({
+    description: 'ID đơn vị quy đổi dùng để báo giá (bỏ trống = đơn vị cơ sở)',
+  })
+  @IsOptional()
+  @IsString()
+  donViId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Đơn giá NCC báo theo ĐVT đã chọn (đồng >= 0)',
+    example: 15000,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Đơn giá nhập không được âm' })
+  donGia?: number;
+
+  @ApiPropertyOptional({
+    description: 'Thành tiền dòng NCC báo (đồng >= 0) — tự chia ngược ra đơn giá cơ sở',
+    example: 150000,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Thành tiền dòng không được âm' })
+  thanhTien?: number;
+}
+
+export class NhapGiaPhieuNhanDto {
+  @ApiProperty({
+    description: 'Danh sách giá nhập NCC báo cho các dòng hàng đạt chuẩn',
+    type: [DongNhapGiaPhieuNhanDto],
+  })
+  @IsArray()
+  @IsNotEmpty({ message: 'Danh sách dòng nhập giá không được rỗng' })
+  @ValidateNested({ each: true })
+  @Type(() => DongNhapGiaPhieuNhanDto)
+  chiTietList: DongNhapGiaPhieuNhanDto[];
+
+  @ApiPropertyOptional({
+    description: 'Cho phép Quản lý cập nhật lại giá khi phiếu đã ở trạng thái HOAN_TAT',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  choPhepCapNhatLai?: boolean;
+
+  @ApiPropertyOptional({ description: 'Ghi chú khi nhập/sửa giá NCC' })
+  @IsOptional()
+  @IsString()
+  ghiChu?: string;
 }

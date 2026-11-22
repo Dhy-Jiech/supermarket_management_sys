@@ -54,7 +54,8 @@ describe('Giai đoạn 1: Nền tảng (TaiKhoan, CauHinh, DanhMuc, KhuyenMai)',
       expect(res.refreshToken).toBeDefined();
       expect(res.nguoiDung.tenDangNhap).toBe('admin');
       expect(res.nguoiDung.batBuocDoiMk).toBe(true);
-      expect(res.nguoiDung.danhSachQuyen.length).toBe(19);
+      expect(res.nguoiDung.danhSachQuyen.length).toBe(20);
+      expect(res.nguoiDung.danhSachQuyen).toContain('nhap_hang.nhap_gia');
     });
 
     it('FR-TK-01: Đăng nhập thất bại khi sai mật khẩu -> tăng số lần sai', async () => {
@@ -306,6 +307,53 @@ describe('Giai đoạn 1: Nền tảng (TaiKhoan, CauHinh, DanhMuc, KhuyenMai)',
       });
 
       expect(importRes.soTaoMoi).toBe(1);
+    });
+
+    it('FR-DM-02/03: Đổi tên đơn vị cơ sở đồng bộ & tái sử dụng mã hàng/mã vạch/mã nhóm sau khi xóa mềm', async () => {
+      const ts = Date.now();
+      const nhom = await danhMucService.taoNhom(chiNhanhId, 'admin', {
+        maNhom: `NH-TAI-${ts}`,
+        tenNhom: 'Nhóm test xóa mềm',
+      });
+      const sp = await danhMucService.taoHangHoa(chiNhanhId, 'admin', {
+        maHang: `SP-TAI-${ts}`,
+        tenHang: 'Nước test ĐVT',
+        maVach: `89399${ts}`,
+        nhomHangId: nhom.id,
+        loaiHang: LoaiHang.THUONG,
+        donViCoSo: 'Chai',
+        giaBan: 10000,
+      });
+
+      // 1. Đổi tên đơn vị cơ sở từ Chai -> Lon
+      await danhMucService.capNhatHangHoa(sp.id, {
+        donViCoSo: 'Lon',
+      });
+      const ctSauSua = await danhMucService.layChiTietHang(sp.id);
+      expect(ctSauSua.don_vi_co_so).toBe('Lon');
+      const dvCoSo = ctSauSua.don_vi_quy_dois.filter((d) => d.la_co_so);
+      expect(dvCoSo).toHaveLength(1);
+      expect(dvCoSo[0].ten_dv).toBe('Lon');
+
+      // 2. Xóa mềm sản phẩm & nhóm rồi tạo lại đúng mã cũ
+      await danhMucService.xoaMemHangHoa(chiNhanhId, sp.id);
+      await danhMucService.xoaMemNhom(chiNhanhId, nhom.id);
+
+      const nhomMoi = await danhMucService.taoNhom(chiNhanhId, 'admin', {
+        maNhom: `NH-TAI-${ts}`,
+        tenNhom: 'Nhóm tạo lại',
+      });
+      const spMoi = await danhMucService.taoHangHoa(chiNhanhId, 'admin', {
+        maHang: `SP-TAI-${ts}`,
+        tenHang: 'Nước tạo lại',
+        maVach: `89399${ts}`,
+        nhomHangId: nhomMoi.id,
+        loaiHang: LoaiHang.THUONG,
+        donViCoSo: 'Lon',
+        giaBan: 12000,
+      });
+      expect(spMoi.ma_hang).toBe(`SP-TAI-${ts}`);
+      expect(spMoi.ma_vach).toBe(`89399${ts}`);
     });
   });
 

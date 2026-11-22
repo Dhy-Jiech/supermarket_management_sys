@@ -155,7 +155,7 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
 
       expect(don.id).toBeDefined();
       expect(don.trang_thai).toBe(TrangThaiDonHang.NHAP);
-      expect(don.tong_tien).toBe(250000);
+      expect(don.tong_tien).toBe(0);
       donDatId = don.id;
 
       // Chặn gửi khi da_xem_xet = false
@@ -179,7 +179,7 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
       });
       expect(guiRes.trangThai).toBe(TrangThaiDonHang.DA_GUI);
       expect(guiRes.textTemplateZalo).toContain('Sữa tươi tiệt trùng Vinamilk 1L');
-      expect(guiRes.pdfMetadata.tongTien).toBe(250000);
+      expect(guiRes.pdfMetadata.tongTien).toBe(0);
     });
 
     it('FR-MH-03: Hủy đơn đặt hàng nháp khi chưa có phiếu nhận', async () => {
@@ -265,9 +265,17 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
       expect(phieu1.ket_qua).toBe(KetQuaNhanHang.THIEU_VA_LOI);
       // Theo D13: vừa thiếu vừa hỏng ưu tiên trạng thái đơn là THIEU
       expect(phieu1.trangThaiDonHang).toBe(TrangThaiDonHang.THIEU);
-      // Công nợ chỉ ghi nhận cho 6 hộp đạt chuẩn: 6 * 25.000 = 150.000 đ
-      expect(phieu1.tongTienNhap).toBe(150000);
+      // Bước nhận hàng chưa có giá NCC -> tongTienNhap = 0
+      expect(phieu1.tongTienNhap).toBe(0);
       phieuNhan1Id = phieu1.id;
+
+      // Xác nhận hàng thiếu/lỗi -> Quản lý nhập giá NCC 25.000đ cho 6 hộp đạt chuẩn = 150.000đ
+      await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, phieu1.id, 'admin', {});
+      const dsP1 = await muaHangService.doiSoatPhieuNhan(phieu1.id);
+      const kqGia1 = await muaHangService.nhapGiaPhieuNhan(chiNhanhId, phieu1.id, adminId, 'admin', {
+        chiTietList: [{ chiTietId: dsP1.dongDoiSoat[0].chiTietId, donGia: 25000 }],
+      });
+      expect(kqGia1.tongTienHangDat).toBe(150000);
 
       // Gửi lại cùng Idempotency-Key -> trả kết quả cũ, không nhân đôi tồn kho hay phiếu
       const phieuTrung = await muaHangService.taoPhieuNhanHang(
@@ -347,8 +355,7 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
 
       // Tổng sữa đã nhập = 6 + 4 = 10 (đủ đơn đặt 10) -> đơn chuyển sang DU
       expect(phieu2.trangThaiDonHang).toBe(TrangThaiDonHang.DU);
-      // Tiền nhập chỉ tính 4 hộp sữa (4 * 30.000 = 120.000), không tính hàng SAI_HANG
-      expect(phieu2.tongTienNhap).toBe(120000);
+      expect(phieu2.tongTienNhap).toBe(0);
 
       // Đối soát phiếu nhận 2 (FR-MH-05): phát hiện dòng SAI_HANG
       const doiSoat = await muaHangService.doiSoatPhieuNhan(phieu2.id);
@@ -358,6 +365,15 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
       );
       expect(dongSai?.laSaiHang).toBe(true);
       expect(dongSai?.deXuatTraHang).toBe(true);
+
+      // Chốt đối soát & Quản lý nhập giá NCC 30.000đ cho 4 hộp sữa (tăng +20% -> sinh cảnh báo GIA_NHAP)
+      await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, phieu2.id, 'admin', {});
+      const dongSua2 = doiSoat.dongDoiSoat.find((d) => d.hangHoaId === hangSuaId)!;
+      const kqGia2 = await muaHangService.nhapGiaPhieuNhan(chiNhanhId, phieu2.id, adminId, 'admin', {
+        chiTietList: [{ chiTietId: dongSua2.chiTietId, donGia: 30000 }],
+      });
+      // Tiền nhập chỉ tính 4 hộp sữa (4 * 30.000 = 120.000), không tính hàng SAI_HANG
+      expect(kqGia2.tongTienHangDat).toBe(120000);
 
       // Kiểm tra mặt hàng SAI_HANG không được cộng tồn kho
       const tonSai = await khoService.layTonKho(chiNhanhId, hangSaiId);

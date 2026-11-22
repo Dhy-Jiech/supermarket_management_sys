@@ -1,4 +1,11 @@
 import type {
+  KetQuaTraCuuHangHoaPos,
+  KhuyenMaiPosXem,
+  NhomHangPosTraCuu,
+  SanPhamPosTraCuu,
+  TrangThaiTonPos,
+} from '@sieuthi/shared';
+import type {
   BanChupDanhMucPos,
   CaLamViecPos,
   KetQuaKiemThuPos,
@@ -60,6 +67,41 @@ export const posApi = {
   layDanhMucPos(capNhatSau?: string): Promise<BanChupDanhMucPos> {
     const query = capNhatSau ? `?capNhatSau=${encodeURIComponent(capNhatSau)}` : '';
     return goiApi<BanChupDanhMucPos>(`/pos/danh-muc${query}`);
+  },
+
+  layNhomHangTraCuuPos(): Promise<NhomHangPosTraCuu[]> {
+    return goiApi<NhomHangPosTraCuu[]>('/pos/nhom-hang');
+  },
+
+  traCuuHangHoaPos(params: {
+    search?: string;
+    danhMucId?: string;
+    trangThaiTon?: TrangThaiTonPos;
+    page?: number;
+    limit?: number;
+  }): Promise<KetQuaTraCuuHangHoaPos> {
+    const sp = new URLSearchParams();
+    if (params.search?.trim()) sp.set('search', params.search.trim());
+    if (params.danhMucId) sp.set('danhMucId', params.danhMucId);
+    if (params.trangThaiTon && params.trangThaiTon !== 'TAT_CA') {
+      sp.set('trangThaiTon', params.trangThaiTon);
+    }
+    if (params.page) sp.set('page', String(params.page));
+    if (params.limit) sp.set('limit', String(params.limit));
+    const q = sp.toString();
+    return goiApi<KetQuaTraCuuHangHoaPos>(`/pos/tra-cuu-hang-hoa${q ? `?${q}` : ''}`);
+  },
+
+  layChiTietTraCuuHangHoaPos(hangHoaId: string): Promise<SanPhamPosTraCuu> {
+    return goiApi<SanPhamPosTraCuu>(`/pos/tra-cuu-hang-hoa/${encodeURIComponent(hangHoaId)}`);
+  },
+
+  layKhuyenMaiPos(params?: { search?: string; loai?: string }): Promise<KhuyenMaiPosXem[]> {
+    const sp = new URLSearchParams();
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    if (params?.loai && params.loai !== 'TAT_CA') sp.set('loai', params.loai);
+    const q = sp.toString();
+    return goiApi<KhuyenMaiPosXem[]>(`/pos/khuyen-mai${q ? `?${q}` : ''}`);
   },
 
   layCaHienTai(): Promise<CaLamViecPos | null> {
@@ -261,6 +303,11 @@ export const posApi = {
     giaBan: number;
     laCoSo: boolean;
     tongTon: number;
+    trangThai?: string;
+    trangThaiSanPham?: string;
+    trangThaiNhom?: string;
+    choPhepBan?: boolean;
+    lyDoNgungBan?: string;
     nguonTraCuu: 'NOI_BO' | 'MO_RONG';
   }> {
     return goiApi(`/hang-hoa/quet-ma-vach/${encodeURIComponent(maVach)}`);
@@ -335,7 +382,6 @@ export const posApi = {
         loaiLoi?: 'HONG' | 'LOI';
         maLo?: string;
         hanSuDung?: string;
-        giaNhap: number;
       }>;
     },
     idempotencyKey: string,

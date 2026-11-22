@@ -25,7 +25,7 @@ export function useTongQuanQueries(tuNgay?: string, denNgay?: string) {
     dinhDang: 'xlsx' | 'pdf',
   ) => {
     try {
-      const blob = await quanTriApi.taiBaoCaoXuat(loai, dinhDang);
+      const blob = await quanTriApi.taiBaoCaoXuat(loai, dinhDang, tuNgay, denNgay);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -40,11 +40,164 @@ export function useTongQuanQueries(tuNgay?: string, denNgay?: string) {
   return { doanhThu, kho, hangBan, taiChinh, xuatBaoCao };
 }
 
-export function useThongBaoHeaderQueries() {
+export function useBaoCaoPhanTichQueries(params: {
+  tuNgay?: string;
+  denNgay?: string;
+  top?: number;
+  tieuChiTop?: 'soLuong' | 'doanhThu';
+  soNgayGiaoChuan?: number;
+  hangHoaId?: string;
+  donViId?: string;
+  coQuyenBanHangKho?: boolean;
+  coQuyenTaiChinh?: boolean;
+}) {
+  const coBanHangKho = params.coQuyenBanHangKho ?? true;
+  const coTaiChinh = params.coQuyenTaiChinh ?? true;
+
+  const banHangHieuSuat = useQuery({
+    queryKey: [
+      'bao-cao',
+      'ban-hang-hieu-suat',
+      params.tuNgay || '',
+      params.denNgay || '',
+      params.top || 10,
+      params.tieuChiTop || 'soLuong',
+    ],
+    queryFn: () =>
+      quanTriApi.layBaoCaoBanHangHieuSuat({
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+        top: params.top,
+        tieuChiTop: params.tieuChiTop,
+      }),
+    enabled: coBanHangKho,
+  });
+
+  const nhapHangNcc = useQuery({
+    queryKey: [
+      'bao-cao',
+      'nhap-hang-ncc',
+      params.tuNgay || '',
+      params.denNgay || '',
+      params.soNgayGiaoChuan || 3,
+    ],
+    queryFn: () =>
+      quanTriApi.layBaoCaoNhapHangNcc({
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+        soNgayGiaoChuan: params.soNgayGiaoChuan,
+      }),
+    enabled: coBanHangKho,
+  });
+
+  const bienDongGiaNhap = useQuery({
+    queryKey: [
+      'bao-cao',
+      'bien-dong-gia-nhap',
+      params.tuNgay || '',
+      params.denNgay || '',
+      params.hangHoaId || '',
+      params.donViId || '',
+    ],
+    queryFn: () =>
+      quanTriApi.layBaoCaoBienDongGiaNhap({
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+        hangHoaId: params.hangHoaId,
+        donViId: params.donViId,
+      }),
+    enabled: coBanHangKho,
+  });
+
+  const tonKhoKiemKe = useQuery({
+    queryKey: [
+      'bao-cao',
+      'ton-kho-kiem-ke',
+      params.tuNgay || '',
+      params.denNgay || '',
+    ],
+    queryFn: () =>
+      quanTriApi.layBaoCaoTonKhoKiemKe({
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+      }),
+    enabled: coBanHangKho,
+  });
+
+  const taiChinhLaiLo = useQuery({
+    queryKey: [
+      'bao-cao',
+      'tai-chinh-lai-lo',
+      params.tuNgay || '',
+      params.denNgay || '',
+    ],
+    queryFn: () =>
+      quanTriApi.layBaoCaoTaiChinhLaiLo({
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+      }),
+    enabled: coTaiChinh,
+  });
+
+  const danhSachHangHoa = useQuery({
+    queryKey: ['bao-cao', 'danh-sach-hang-hoa-loc'],
+    queryFn: () => quanTriApi.layHangHoa(),
+    enabled: coBanHangKho,
+  });
+
+  const xuatBaoCao = async (
+    loai: 'doanh-thu' | 'hang-ban' | 'kho' | 'tai-chinh',
+    dinhDang: 'xlsx' | 'pdf',
+  ) => {
+    try {
+      const blob = await quanTriApi.taiBaoCaoXuat(
+        loai,
+        dinhDang,
+        params.tuNgay,
+        params.denNgay,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bao-cao-${loai}.${dinhDang}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể xuất báo cáo');
+    }
+  };
+
+  return {
+    banHangHieuSuat,
+    nhapHangNcc,
+    bienDongGiaNhap,
+    tonKhoKiemKe,
+    taiChinhLaiLo,
+    danhSachHangHoa,
+    xuatBaoCao,
+  };
+}
+
+export function useThongBaoHeaderQueries(boLoc?: {
+  nhomThongBao?: string;
+  mucDoNghiemTrong?: string;
+  daXem?: boolean;
+}) {
   const qc = useQueryClient();
   const canhBao = useQuery({
-    queryKey: ['kho', 'canh-bao'],
-    queryFn: () => quanTriApi.layCanhBaoKho(),
+    queryKey: [
+      'kho',
+      'canh-bao',
+      boLoc?.nhomThongBao || 'TAT_CA',
+      boLoc?.mucDoNghiemTrong || 'TAT_CA',
+      boLoc?.daXem ?? 'ALL',
+    ],
+    queryFn: () => quanTriApi.layCanhBaoKho(boLoc),
+    refetchInterval: 60_000,
+  });
+  const thongKe = useQuery({
+    queryKey: ['kho', 'canh-bao', 'thong-ke'],
+    queryFn: () => quanTriApi.layThongKeCanhBao(),
     refetchInterval: 60_000,
   });
   const danhDauDaXem = useMutation({
@@ -54,7 +207,15 @@ export function useThongBaoHeaderQueries() {
     },
     onError: (err: Error) => message.error(err.message),
   });
-  return { canhBao, danhDauDaXem };
+  const danhDauDaXemTatCa = useMutation({
+    mutationFn: (nhomThongBao?: string) =>
+      quanTriApi.danhDauCanhBaoDaXemTatCa(nhomThongBao),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['kho', 'canh-bao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  return { canhBao, thongKe, danhDauDaXem, danhDauDaXemTatCa };
 }
 
 export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
@@ -79,12 +240,13 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
   });
 
   const capNhatNhomHang = useMutation({
-    mutationFn: (p: { id: string; tenNhom?: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) =>
+    mutationFn: (p: { id: string; tenNhom?: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number; trangThai?: string }) =>
       quanTriApi.capNhatNhomHang(p.id, {
         tenNhom: p.tenNhom,
         moTa: p.moTa,
         mucCanhBao1: p.mucCanhBao1,
         mucCanhBao2: p.mucCanhBao2,
+        trangThai: p.trangThai,
       }),
     onSuccess: () => {
       message.success('Đã cập nhật nhóm hàng');
@@ -377,10 +539,10 @@ export function useMuaHangQueries(
     onError: (err: Error) => message.error(err.message),
   });
   const ganHangHoaNcc = useMutation({
-    mutationFn: (p: { nccId: string; danhSach: { hangHoaId: string; donGiaNcc: number }[] }) =>
-      quanTriApi.ganHangHoaChoNcc(p.nccId, p.danhSach),
+    mutationFn: (p: { nccId: string; hangHoaIds: string[] }) =>
+      quanTriApi.ganHangHoaChoNcc(p.nccId, p.hangHoaIds),
     onSuccess: () => {
-      message.success('Đã cập nhật danh sách hàng hóa & giá nhập của nhà cung cấp');
+      message.success('Đã cập nhật danh sách hàng hóa cung ứng của nhà cung cấp');
       void qc.invalidateQueries({ queryKey: ['mua-hang'] });
     },
     onError: (err: Error) => message.error(err.message),
@@ -391,10 +553,29 @@ export function useMuaHangQueries(
       body: Parameters<typeof quanTriApi.chotDoiSoatPhieuNhan>[1];
     }) => quanTriApi.chotDoiSoatPhieuNhan(p.id, p.body),
     onSuccess: () => {
-      message.success('Đã chốt đối soát phiếu nhận hàng & đồng bộ kho/công nợ');
+      message.success(
+        'Đã xác nhận hàng thiếu & hàng lỗi. Phiếu chuyển sang Chờ nhập giá NCC.',
+      );
       void qc.invalidateQueries({ queryKey: ['mua-hang'] });
       void qc.invalidateQueries({ queryKey: ['kho'] });
       void qc.invalidateQueries({ queryKey: ['danh-muc'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const nhapGiaPhieuNhan = useMutation({
+    mutationFn: (p: {
+      id: string;
+      body: Parameters<typeof quanTriApi.nhapGiaPhieuNhan>[1];
+    }) => quanTriApi.nhapGiaPhieuNhan(p.id, p.body),
+    onSuccess: (_data, vars) => {
+      message.success(
+        vars.body.choPhepCapNhatLai
+          ? 'Đã cập nhật lại giá nhập NCC, giá vốn lô & công nợ'
+          : 'Đã lưu giá nhập NCC, cập nhật giá vốn lô & chốt công nợ NCC',
+      );
+      void qc.invalidateQueries({ queryKey: ['mua-hang'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -421,6 +602,7 @@ export function useMuaHangQueries(
     yeuCauBoSung,
     taoPhieuNhanHang,
     chotDoiSoatPhieuNhan,
+    nhapGiaPhieuNhan,
     taoPhieuTraHang,
     xacNhanPhieuTraHang,
   };
@@ -826,5 +1008,72 @@ export function useHeThongVanHanhQueries() {
     dongBoOutbox,
     donDepThungRac,
     doiMatKhauCaNhan,
+  };
+}
+
+export function useChatbotQueries(phienId?: string) {
+  const qc = useQueryClient();
+  const lichSu = useQuery({
+    queryKey: ['chatbot', 'history', phienId || 'latest'],
+    queryFn: () => quanTriApi.layLichSuChatbot(phienId),
+  });
+
+  const guiTinNhan = useMutation({
+    mutationFn: (payload: { noiDung: string; phienId?: string }) =>
+      quanTriApi.guiTinNhanChatbot(payload.noiDung, payload.phienId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['chatbot'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const taoPhienMoi = useMutation({
+    mutationFn: () => quanTriApi.taoPhienChatbot(),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['chatbot'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const xoaLichSu = useMutation({
+    mutationFn: (id?: string) => quanTriApi.xoaLichSuChatbot(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['chatbot'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const cauHinh = useQuery({
+    queryKey: ['chatbot', 'config'],
+    queryFn: () => quanTriApi.layCauHinhChatbot(),
+  });
+
+  const capNhatPrompt = useMutation({
+    mutationFn: (systemPrompt: string) =>
+      quanTriApi.capNhatPromptChatbot(systemPrompt),
+    onSuccess: () => {
+      message.success('Đã lưu System Prompt và làm mới cache');
+      void qc.invalidateQueries({ queryKey: ['chatbot', 'config'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const xoaCache = useMutation({
+    mutationFn: () => quanTriApi.xoaCacheChatbot(),
+    onSuccess: () => {
+      message.success('Đã xóa bộ nhớ đệm Chatbot');
+      void qc.invalidateQueries({ queryKey: ['chatbot', 'config'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  return {
+    lichSu,
+    guiTinNhan,
+    taoPhienMoi,
+    xoaLichSu,
+    cauHinh,
+    capNhatPrompt,
+    xoaCache,
   };
 }

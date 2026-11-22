@@ -149,5 +149,92 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
     const kiemTraKhongQuyen = (_q: string) => false;
     expect(layMucMenuMacDinh(kiemTraKhongQuyen)).toBe('tong-quan');
   });
+
+  it('7. Báo cáo trực quan: gọi đúng 5 endpoint phân tích & truyền tham số lọc thời gian', async () => {
+    const getSpy = vi.spyOn(httpClient, 'get').mockResolvedValue({ data: {} });
+
+    await quanTriApi.layBaoCaoBanHangHieuSuat({
+      tuNgay: '2026-11-01',
+      denNgay: '2026-11-30',
+      top: 10,
+      tieuChiTop: 'doanhThu',
+    });
+    expect(getSpy).toHaveBeenCalledWith('/bao-cao/ban-hang-hieu-suat', {
+      params: {
+        tuNgay: '2026-11-01',
+        denNgay: '2026-11-30',
+        top: 10,
+        tieuChiTop: 'doanhThu',
+      },
+    });
+
+    await quanTriApi.layBaoCaoNhapHangNcc({
+      tuNgay: '2026-11-01',
+      denNgay: '2026-11-30',
+      soNgayGiaoChuan: 5,
+    });
+    expect(getSpy).toHaveBeenCalledWith('/bao-cao/nhap-hang-ncc', {
+      params: {
+        tuNgay: '2026-11-01',
+        denNgay: '2026-11-30',
+        soNgayGiaoChuan: 5,
+      },
+    });
+
+    await quanTriApi.layBaoCaoBienDongGiaNhap({
+      hangHoaId: 'hh-1',
+      donViId: 'dv-1',
+    });
+    expect(getSpy).toHaveBeenCalledWith('/bao-cao/bien-dong-gia-nhap', {
+      params: {
+        hangHoaId: 'hh-1',
+        donViId: 'dv-1',
+      },
+    });
+
+    await quanTriApi.layBaoCaoTonKhoKiemKe({
+      tuNgay: '2026-11-01',
+      denNgay: '2026-11-30',
+    });
+    expect(getSpy).toHaveBeenCalledWith('/bao-cao/ton-kho-kiem-ke', {
+      params: {
+        tuNgay: '2026-11-01',
+        denNgay: '2026-11-30',
+      },
+    });
+
+    await quanTriApi.layBaoCaoTaiChinhLaiLo({
+      tuNgay: '2026-11-01',
+      denNgay: '2026-11-30',
+    });
+    expect(getSpy).toHaveBeenCalledWith('/bao-cao/tai-chinh-lai-lo', {
+      params: {
+        tuNgay: '2026-11-01',
+        denNgay: '2026-11-30',
+      },
+    });
+  });
+
+  it('8. Quy trình nhập hàng mới: nhãn CHO_NHAP_GIA_NCC, gắn NCC chỉ gửi hangHoaIds và gọi đúng API nhập giá NCC', async () => {
+    expect(layNhanTrangThai('CHO_DOI_SOAT').nhan).toBe('Chờ xác nhận thiếu/lỗi');
+    expect(layNhanTrangThai('CHO_NHAP_GIA_NCC').nhan).toBe('Chờ nhập giá NCC');
+
+    const putSpy = vi.spyOn(httpClient, 'put').mockResolvedValue({ data: { ok: true } });
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValue({ data: { ok: true } });
+
+    await quanTriApi.ganHangHoaChoNcc('ncc-1', ['hh-1', 'hh-2']);
+    expect(putSpy).toHaveBeenCalledWith('/nha-cung-cap/ncc-1/hang-hoa', {
+      hangHoaIds: ['hh-1', 'hh-2'],
+    });
+
+    await quanTriApi.nhapGiaPhieuNhan('pn-1', {
+      chiTietList: [{ chiTietId: 'ct-1', donGia: 20000 }],
+      choPhepCapNhatLai: false,
+    });
+    expect(postSpy).toHaveBeenCalledWith('/phieu-nhan-hang/pn-1/nhap-gia', {
+      chiTietList: [{ chiTietId: 'ct-1', donGia: 20000 }],
+      choPhepCapNhatLai: false,
+    });
+  });
 });
 

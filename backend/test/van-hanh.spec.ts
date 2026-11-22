@@ -10,6 +10,7 @@ import { SepayAdapter } from '../src/adapters/thanh-toan/sepay.adapter';
 
 describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đồng bộ Outbox, Chạy bù Job khởi động & Giám sát Sao lưu (SRS 4.2, 4.3, 4.5, 10.4, NFR-12, NFR-13)', () => {
   let prisma: PrismaService;
+  let khoService: KhoService;
   let vanHanhService: VanHanhService;
   let chiNhanhId: string;
 
@@ -18,7 +19,7 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
     await prisma.$connect();
 
     const realtimeGateway = new RealtimeGateway();
-    const khoService = new KhoService(prisma);
+    khoService = new KhoService(prisma);
     const kiemKeService = new KiemKeService(prisma, khoService);
     const khachHangService = new KhachHangService(prisma);
     const sepayAdapter = new SepayAdapter();
@@ -153,5 +154,255 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
     expect(timConHan).not.toBeNull();
 
     await prisma.nhomHang.delete({ where: { id: nhomConHan.id } });
+  });
+
+  it('6. Xóa vĩnh viễn trong Thùng rác cho bản ghi đã phát sinh giao dịch lịch sử không bị lỗi FK, giữ nguyên lịch sử và cho phép tái sử dụng mã/SĐT', async () => {
+    const { xoaVinhVienBanGhi, khoiPhucBanGhi } = await import(
+      '../src/common/utils/xoa-mem.util'
+    );
+    const suf = Date.now().toString().slice(-6);
+    const maNhom = `NH_PURGE_${suf}`;
+    const maHang = `HH_PURGE_${suf}`;
+    const maVach = `893999${suf}`;
+    const maNcc = `NCC_PURGE_${suf}`;
+    const sdt = `0988${suf}`;
+
+    const nhom = await prisma.nhomHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_nhom: maNhom,
+        ten_nhom: 'Nhóm test xóa vĩnh viễn có lịch sử',
+      },
+    });
+    const hh = await prisma.hangHoa.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        nhom_hang_id: nhom.id,
+        ma_hang: maHang,
+        ten_hang: 'Sản phẩm test xóa vĩnh viễn có lịch sử',
+        ten_khong_dau: 'san pham test xoa vinh vien co lich su',
+        ma_vach: maVach,
+        don_vi_co_so: 'Chai',
+        da_xoa_luc: new Date(),
+        don_vi_quy_dois: {
+          create: {
+            ma_dv: `CHAI_${suf}`,
+            ten_dv: 'Chai',
+            ma_vach: maVach,
+            he_so_quy_doi: 1,
+            gia_ban: 15000,
+            la_co_so: true,
+          },
+        },
+      },
+      include: { don_vi_quy_dois: true },
+    });
+    // Phát sinh giao dịch lịch sử (LoHang gắn FK tới HangHoa)
+    const lo = await prisma.loHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: hh.id,
+        ma_lo: `LO_PURGE_${suf}`,
+        so_luong_ton: 10,
+        gia_von: 10000,
+      },
+    });
+
+    const ncc = await prisma.nhaCungCap.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_ncc: maNcc,
+        ten_ncc: 'NCC test xóa vĩnh viễn có lịch sử',
+        da_xoa_luc: new Date(),
+      },
+    });
+    const donDat = await prisma.congNoNCC.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ncc_id: ncc.id,
+        loai: 'GHI_NO',
+        so_tien: 100000,
+      },
+    });
+
+    const kh = await prisma.khachHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_kh: `KH_PURGE_${suf}`,
+        so_dien_thoai: sdt,
+        ho_ten: 'Khách hàng test xóa vĩnh viễn có lịch sử',
+        da_xoa_luc: new Date(),
+      },
+    });
+    const lsDiem = await prisma.lichSuDiem.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        khach_hang_id: kh.id,
+        loai: 'TICH_DIEM',
+        so_diem: 10,
+        so_du_sau: 10,
+      },
+    });
+
+    // 1. Xóa vĩnh viễn HangHoa, NhaCungCap, KhachHang -> không lỗi FK, đánh dấu da_xoa_vinh_vien_luc
+    const kqHh = await xoaVinhVienBanGhi(
+      prisma.hangHoa,
+      chiNhanhId,
+      hh.id,
+      'Hàng hóa',
+      async (id) => {
+        await prisma.donViQuyDoi.updateMany({
+          where: { hang_hoa_id: id },
+          data: { da_xoa_vinh_vien_luc: new Date() },
+        });
+      },
+    );
+    expect(kqHh.daXoaVinhVien).toBe(true);
+    expect(kqHh.kieuXoa).toBe('AN_LICH_SU');
+
+    const kqNcc = await xoaVinhVienBanGhi(prisma.nhaCungCap, chiNhanhId, ncc.id, 'Nhà cung cấp');
+    expect(kqNcc.daXoaVinhVien).toBe(true);
+    expect(kqNcc.kieuXoa).toBe('AN_LICH_SU');
+
+    const kqKh = await xoaVinhVienBanGhi(prisma.khachHang, chiNhanhId, kh.id, 'Khách hàng');
+    expect(kqKh.daXoaVinhVien).toBe(true);
+    expect(kqKh.kieuXoa).toBe('AN_LICH_SU');
+
+    // 2. Không thể khôi phục bản ghi đã xóa vĩnh viễn
+    await expect(
+      khoiPhucBanGhi(prisma.hangHoa, chiNhanhId, hh.id, 'Hàng hóa'),
+    ).rejects.toThrow();
+
+    // 3. Dữ liệu giao dịch lịch sử vẫn toàn vẹn 100%
+    const loDb = await prisma.loHang.findUnique({ where: { id: lo.id } });
+    const donDb = await prisma.congNoNCC.findUnique({ where: { id: donDat.id } });
+    const diemDb = await prisma.lichSuDiem.findUnique({ where: { id: lsDiem.id } });
+    expect(loDb).not.toBeNull();
+    expect(donDb).not.toBeNull();
+    expect(diemDb).not.toBeNull();
+
+    // 4. Cho phép tạo mới bản ghi trùng ma_hang, ma_vach, ma_ncc, so_dien_thoai nhờ Partial Unique Index
+    const hhMoi = await prisma.hangHoa.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        nhom_hang_id: nhom.id,
+        ma_hang: maHang,
+        ten_hang: 'Sản phẩm mới tái sử dụng mã',
+        ten_khong_dau: 'san pham moi tai su dung ma',
+        ma_vach: maVach,
+        don_vi_co_so: 'Chai',
+        don_vi_quy_dois: {
+          create: {
+            ma_dv: `CHAI_MOI_${suf}`,
+            ten_dv: 'Chai',
+            ma_vach: maVach,
+            he_so_quy_doi: 1,
+            gia_ban: 16000,
+            la_co_so: true,
+          },
+        },
+      },
+    });
+    const nccMoi = await prisma.nhaCungCap.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_ncc: maNcc,
+        ten_ncc: 'NCC mới tái sử dụng mã',
+      },
+    });
+    const khMoi = await prisma.khachHang.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_kh: `KH_PURGE_${suf}`,
+        so_dien_thoai: sdt,
+        ho_ten: 'Khách hàng mới tái sử dụng SĐT',
+      },
+    });
+    expect(hhMoi.ma_hang).toBe(maHang);
+    expect(nccMoi.ma_ncc).toBe(maNcc);
+    expect(khMoi.so_dien_thoai).toBe(sdt);
+
+    // Dọn dẹp dữ liệu test
+    await prisma.lichSuDiem.delete({ where: { id: lsDiem.id } });
+    await prisma.congNoNCC.delete({ where: { id: donDat.id } });
+    await prisma.loHang.delete({ where: { id: lo.id } });
+    await prisma.hangHoa.deleteMany({ where: { id: { in: [hh.id, hhMoi.id] } } });
+    await prisma.nhaCungCap.deleteMany({ where: { id: { in: [ncc.id, nccMoi.id] } } });
+    await prisma.khachHang.deleteMany({ where: { id: { in: [kh.id, khMoi.id] } } });
+    await prisma.nhomHang.delete({ where: { id: nhom.id } });
+  });
+
+  it('Phân loại thông báo theo category/severity, thống kê chưa đọc và đánh dấu đã đọc theo từng mục', async () => {
+    const suf = Date.now().toString().slice(-6);
+    const cbKho = await prisma.canhBao.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        loai: 'CAN_DATE',
+        nhom_thong_bao: 'TON_KHO',
+        muc_do_nghiem_trong: 'KHAN_CAP',
+        tieu_de: `Test kho ${suf}`,
+        muc_do: 2,
+        noi_dung: `Nội dung kho ${suf}`,
+      },
+    });
+    const cbMua = await prisma.canhBao.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        loai: 'GIA_NHAP',
+        nhom_thong_bao: 'MUA_HANG',
+        muc_do_nghiem_trong: 'CANH_BAO',
+        tieu_de: `Test mua hàng ${suf}`,
+        muc_do: 2,
+        noi_dung: `Nội dung mua hàng ${suf}`,
+      },
+    });
+    const cbDon = await prisma.canhBao.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        loai: 'GIAM_TAY',
+        nhom_thong_bao: 'DON_HANG',
+        muc_do_nghiem_trong: 'THONG_TIN',
+        tieu_de: `Test đơn hàng ${suf}`,
+        muc_do: 1,
+        noi_dung: `Nội dung đơn hàng ${suf}`,
+      },
+    });
+
+    try {
+      const locPurchase = await khoService.layDanhSachCanhBao(
+        chiNhanhId,
+        undefined,
+        false,
+        'purchase',
+      );
+      expect(locPurchase.some((c) => c.id === cbMua.id)).toBe(true);
+      expect(locPurchase.every((c) => c.category === 'purchase')).toBe(true);
+
+      const locCritical = await khoService.layDanhSachCanhBao(
+        chiNhanhId,
+        undefined,
+        false,
+        undefined,
+        'critical',
+      );
+      expect(locCritical.some((c) => c.id === cbKho.id)).toBe(true);
+      expect(locCritical.every((c) => c.severity === 'critical')).toBe(true);
+
+      const thongKeTruoc = await khoService.layThongKeCanhBaoChuaDoc(chiNhanhId);
+      expect(thongKeTruoc.byCategory.inventory).toBeGreaterThanOrEqual(1);
+      expect(thongKeTruoc.byCategory.purchase).toBeGreaterThanOrEqual(1);
+      expect(thongKeTruoc.byCategory.order).toBeGreaterThanOrEqual(1);
+
+      await khoService.danhDauDaXemTatCa(chiNhanhId, 'purchase');
+
+      const muaSau = await prisma.canhBao.findUnique({ where: { id: cbMua.id } });
+      const donSau = await prisma.canhBao.findUnique({ where: { id: cbDon.id } });
+      expect(muaSau?.da_xem).toBe(true);
+      expect(donSau?.da_xem).toBe(false);
+    } finally {
+      await prisma.canhBao.deleteMany({
+        where: { id: { in: [cbKho.id, cbMua.id, cbDon.id] } },
+      });
+    }
   });
 });

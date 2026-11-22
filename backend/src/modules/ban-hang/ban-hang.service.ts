@@ -17,6 +17,8 @@ import {
 } from './dto/ban-hang.dto';
 import {
   tinhTienHoaDon,
+  tinhKhuyenMaiDongTotNhat,
+  chonKhuyenMaiHoaDonTotNhat,
   DongHangInput,
   KhuyenMaiApDung,
   GiamGiaTayInput,
@@ -31,6 +33,8 @@ import {
   LoaiBienDongDiem,
   LoaiBienDongTon,
   LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
   TrangThaiLo,
   TrangThaiPhieu,
   LyDoChiTietHuyHang,
@@ -42,7 +46,7 @@ export class BanHangService {
     private readonly prisma: PrismaService,
     private readonly khoService: KhoService,
     private readonly realtimeGateway: RealtimeGateway,
-  ) {}
+  ) { }
 
   /**
    * FR-DM-08: Bản chụp tăng dần danh mục, đơn vị, khuyến mãi hiệu lực và cấu hình cho máy POS (Dexie cache)
@@ -64,6 +68,9 @@ export class BanHangService {
             ...dieuKienCapNhat,
           },
           include: {
+            nhom_hang: {
+              select: { id: true, ten_nhom: true, trang_thai: true, da_xoa_luc: true },
+            },
             combo_root: { include: { chi_tiet_combos: true } },
           },
           orderBy: { ma_hang: 'asc' },
@@ -99,20 +106,36 @@ export class BanHangService {
 
     return {
       capNhatDen: capNhatDen.toISOString(),
-      hangHoa: hangHoas.map((h) => ({
-        id: h.id,
-        maHang: h.ma_hang,
-        tenHang: h.ten_hang,
-        tenKhongDau: h.ten_khong_dau,
-        maVach: h.ma_vach,
-        loaiHang: h.loai_hang,
-        donViCoSo: h.don_vi_co_so,
-        nhomHangId: h.nhom_hang_id,
-        trangThai: h.trang_thai,
-        daXoa: h.trang_thai !== 'DANG_BAN',
-        giaCombo: h.combo_root ? Number(h.combo_root.gia_combo) : null,
-        capNhatLuc: h.cap_nhat_luc.toISOString(),
-      })),
+      hangHoa: hangHoas.map((h) => {
+        const nhomNgungBan = Boolean(
+          h.nhom_hang &&
+          (h.nhom_hang.da_xoa_luc !== null ||
+            (h.nhom_hang as any).trang_thai === 'NGUNG_BAN'),
+        );
+        const daXoaMem = h.da_xoa_luc !== null;
+        const trangThaiHieuLuc =
+          daXoaMem || h.trang_thai !== 'DANG_BAN' || nhomNgungBan
+            ? 'NGUNG_BAN'
+            : 'DANG_BAN';
+        return {
+          id: h.id,
+          maHang: h.ma_hang,
+          tenHang: h.ten_hang,
+          tenKhongDau: h.ten_khong_dau,
+          maVach: h.ma_vach,
+          loaiHang: h.loai_hang,
+          donViCoSo: h.don_vi_co_so,
+          nhomHangId: h.nhom_hang_id,
+          tenNhom: h.nhom_hang?.ten_nhom || '',
+          trangThai: trangThaiHieuLuc,
+          trangThaiSanPham: h.trang_thai,
+          trangThaiNhom: nhomNgungBan ? 'NGUNG_BAN' : 'DANG_BAN',
+          daXoa: trangThaiHieuLuc !== 'DANG_BAN',
+          daXoaMem,
+          giaCombo: h.combo_root ? Number(h.combo_root.gia_combo) : null,
+          capNhatLuc: h.cap_nhat_luc.toISOString(),
+        };
+      }),
       donVi: donVis.map((dv) => ({
         id: dv.id,
         hangHoaId: dv.hang_hoa_id,
@@ -129,15 +152,19 @@ export class BanHangService {
         maKm: km.ma_km,
         tenKm: km.ten_km,
         loai: km.loai,
+        donViGiam: km.don_vi_giam,
         mucGiam: Number(km.muc_giam),
         mucGiamToiDa: km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : null,
+        loaiDieuKien: km.loai_dieu_kien,
+        giaTriDonToiThieu: Number(km.gia_tri_don_toi_thieu),
         ngayBd: km.ngay_bd.toISOString(),
         ngayKt: km.ngay_kt.toISOString(),
         apDungTheoLo: km.ap_dung_theo_lo,
+        nhomHangId: km.nhom_hang_id,
         hangHoaId: km.hang_hoa_id,
         loHangId: km.lo_hang_id,
         trangThai: km.trang_thai,
-        daXoa: km.trang_thai !== 'HIEU_LUC',
+        daXoa: km.da_xoa_luc !== null || km.trang_thai !== 'HIEU_LUC',
       })),
       cauHinh: cauHinhs.map((ch) => ({
         nhom: ch.nhom,
@@ -305,6 +332,9 @@ export class BanHangService {
             data: {
               chi_nhanh_id: chiNhanhId,
               loai: LoaiCanhBao.BO_SUNG_SAU_KET_CA,
+              nhom_thong_bao: NhomThongBao.DON_HANG,
+              muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+              tieu_de: 'Hóa đơn offline bổ sung sau kết ca',
               muc_do: 1,
               noi_dung: `[D19] Hóa đơn offline (${dto.id}) từ ca đã đóng được ghi nhận bổ sung vào ca ${caDangMo.ma_ca} (bo_sung_sau_ket_ca = true)`,
             },
@@ -329,7 +359,7 @@ export class BanHangService {
         const [hangHoa, donVi] = await Promise.all([
           tx.hangHoa.findFirst({
             where: { id: dongDto.hangHoaId, chi_nhanh_id: chiNhanhId },
-            include: { combo_root: true },
+            include: { combo_root: true, nhom_hang: true },
           }),
           tx.donViQuyDoi.findFirst({
             where: { id: dongDto.donViId, hang_hoa_id: dongDto.hangHoaId },
@@ -340,6 +370,24 @@ export class BanHangService {
           throw new NotFoundException({
             maLoi: 'KHONG_TIM_THAY',
             thongDiep: `Không tìm thấy hàng hóa hoặc đơn vị quy đổi ở dòng thứ ${i + 1}`,
+          });
+        }
+
+        if (hangHoa.da_xoa_luc !== null || hangHoa.trang_thai !== 'DANG_BAN') {
+          throw new BadRequestException({
+            maLoi: 'SAN_PHAM_NGUNG_BAN',
+            thongDiep: `Sản phẩm "${hangHoa.ten_hang}" đã ngừng bán, không thể tạo hóa đơn`,
+          });
+        }
+
+        if (
+          hangHoa.nhom_hang &&
+          (hangHoa.nhom_hang.da_xoa_luc !== null ||
+            (hangHoa.nhom_hang as any).trang_thai === 'NGUNG_BAN')
+        ) {
+          throw new BadRequestException({
+            maLoi: 'DANH_MUC_NGUNG_BAN',
+            thongDiep: `Danh mục "${hangHoa.nhom_hang.ten_nhom}" của sản phẩm "${hangHoa.ten_hang}" đã ngừng bán, không thể tạo hóa đơn`,
           });
         }
 
@@ -370,14 +418,19 @@ export class BanHangService {
             ? tongGiaVonDong / dongDto.soLuong
             : giaVonBinhQuanCoSo * heSoQuyDoi;
 
-        // Tải khuyến mãi dòng đang hiệu lực
+        // Tải khuyến mãi dòng đang hiệu lực (theo sản phẩm, theo nhóm hàng, toàn cửa hàng, hoặc theo lô)
         const cacLoId = phanBoLos.map((pb) => pb.loHangId);
-        const khuyenMaiHieuLuc = await tx.khuyenMai.findMany({
+        const dauNgayHienTai = new Date(hienTai);
+        dauNgayHienTai.setHours(0, 0, 0, 0);
+
+        const dsKmUngVien = await tx.khuyenMai.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
+            da_xoa_luc: null,
+            da_xoa_vinh_vien_luc: null,
             trang_thai: 'HIEU_LUC',
             ngay_bd: { lte: hienTai },
-            ngay_kt: { gte: hienTai },
+            ngay_kt: { gte: dauNgayHienTai },
             loai: {
               in: [
                 LoaiKhuyenMai.GIAM_PHAN_TRAM,
@@ -387,6 +440,16 @@ export class BanHangService {
             },
             OR: [
               { hang_hoa_id: hangHoa.id, ap_dung_theo_lo: false },
+              {
+                nhom_hang_id: hangHoa.nhom_hang_id,
+                hang_hoa_id: null,
+                ap_dung_theo_lo: false,
+              },
+              {
+                hang_hoa_id: null,
+                nhom_hang_id: null,
+                ap_dung_theo_lo: false,
+              },
               ...(cacLoId.length > 0
                 ? [{ ap_dung_theo_lo: true, lo_hang_id: { in: cacLoId } }]
                 : []),
@@ -394,12 +457,30 @@ export class BanHangService {
           },
         });
 
+        const khuyenMaiHieuLuc = dsKmUngVien.filter((km) => {
+          const kt = new Date(km.ngay_kt);
+          if (
+            kt.getHours() === 0 &&
+            kt.getMinutes() === 0 &&
+            kt.getSeconds() === 0 &&
+            kt.getMilliseconds() === 0
+          ) {
+            kt.setHours(23, 59, 59, 999);
+          }
+          return kt.getTime() >= hienTai.getTime();
+        });
+
         const kmApDungList: KhuyenMaiApDung[] = khuyenMaiHieuLuc.map((km) => ({
           id: km.id,
+          maKm: km.ma_km,
+          tenKm: km.ten_km,
           loai: km.loai as 'GIAM_PHAN_TRAM' | 'GIAM_SO_TIEN' | 'HA_GIA',
+          donViGiam: km.don_vi_giam as 'PHAN_TRAM' | 'SO_TIEN',
           mucGiam: Number(km.muc_giam),
           mucGiamToiDa:
             km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : undefined,
+          loaiDieuKien: km.loai_dieu_kien as 'TAT_CA' | 'DON_TOI_THIEU',
+          giaTriDonToiThieu: Number(km.gia_tri_don_toi_thieu),
           apDungTheoLo: km.ap_dung_theo_lo,
           loHangId: km.lo_hang_id ?? undefined,
         }));
@@ -410,11 +491,11 @@ export class BanHangService {
         );
         const giamTayDong: GiamGiaTayInput | undefined = giamTayDongDto
           ? {
-              dongId,
-              loai: giamTayDongDto.loai,
-              giaTri: giamTayDongDto.giaTri,
-              lyDo: giamTayDongDto.lyDo,
-            }
+            dongId,
+            loai: giamTayDongDto.loai,
+            giaTri: giamTayDongDto.giaTri,
+            lyDo: giamTayDongDto.lyDo,
+          }
           : undefined;
 
         // Cờ miễn trừ bán dưới giá vốn khi có khuyến mãi cận date theo lô hoặc quản lý xác nhận (D14)
@@ -478,12 +559,11 @@ export class BanHangService {
 
       if (dto.khachHang?.soDienThoai) {
         const sdtChuan = this.chuanHoaSoDienThoai(dto.khachHang.soDienThoai);
-        const khTimThay = await tx.khachHang.findUnique({
+        const khTimThay = await tx.khachHang.findFirst({
           where: {
-            chi_nhanh_id_so_dien_thoai: {
-              chi_nhanh_id: chiNhanhId,
-              so_dien_thoai: sdtChuan,
-            },
+            chi_nhanh_id: chiNhanhId,
+            so_dien_thoai: sdtChuan,
+            da_xoa_vinh_vien_luc: null,
           },
         });
 
@@ -583,22 +663,93 @@ export class BanHangService {
       const giamTayHoaDonDto = danhSachGiamTay.find((g) => !g.dongId);
       const giamTayHoaDon: GiamGiaTayInput | undefined = giamTayHoaDonDto
         ? {
-            loai: giamTayHoaDonDto.loai,
-            giaTri: giamTayHoaDonDto.giaTri,
-            lyDo: giamTayHoaDonDto.lyDo,
-          }
+          loai: giamTayHoaDonDto.loai,
+          giaTri: giamTayHoaDonDto.giaTri,
+          lyDo: giamTayHoaDonDto.lyDo,
+        }
         : undefined;
+
+      // Tìm khuyến mãi giảm theo tổng hóa đơn đang hiệu lực (hỗ trợ cả % và VNĐ + điều kiện đơn tối thiểu)
+      const dauNgayHoaDon = new Date(hienTai);
+      dauNgayHoaDon.setHours(0, 0, 0, 0);
+      const dsKmHoaDonRaw = await tx.khuyenMai.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          da_xoa_luc: null,
+          da_xoa_vinh_vien_luc: null,
+          trang_thai: 'HIEU_LUC',
+          ngay_bd: { lte: hienTai },
+          ngay_kt: { gte: dauNgayHoaDon },
+          loai: LoaiKhuyenMai.GIAM_THEO_HOA_DON,
+        },
+      });
+      const dsKmHoaDon = dsKmHoaDonRaw
+        .filter((km) => {
+          const kt = new Date(km.ngay_kt);
+          if (
+            kt.getHours() === 0 &&
+            kt.getMinutes() === 0 &&
+            kt.getSeconds() === 0 &&
+            kt.getMilliseconds() === 0
+          ) {
+            kt.setHours(23, 59, 59, 999);
+          }
+          return kt.getTime() >= hienTai.getTime();
+        })
+        .map((km) => ({
+          id: km.id,
+          maKm: km.ma_km,
+          tenKm: km.ten_km,
+          donViGiam: km.don_vi_giam as 'PHAN_TRAM' | 'SO_TIEN',
+          mucGiam: Number(km.muc_giam),
+          mucGiamToiDa:
+            km.muc_giam_toi_da !== null ? Number(km.muc_giam_toi_da) : undefined,
+          loaiDieuKien: km.loai_dieu_kien as 'TAT_CA' | 'DON_TOI_THIEU',
+          giaTriDonToiThieu: Number(km.gia_tri_don_toi_thieu),
+        }));
+
+      // Tính trước tạm tính gốc & tổng sau giảm dòng để chọn đúng KM hóa đơn tốt nhất đạt điều kiện
+      const tongThanhTienGocTam = dongHangInputs.reduce(
+        (acc, d) => acc + lamTronNuaLen(d.soLuong * d.giaBan),
+        0,
+      );
+      const tongSauGiamDongTam = dongHangInputs.reduce((acc, d) => {
+        const ttGoc = lamTronNuaLen(d.soLuong * d.giaBan);
+        const { tienGiam } = tinhKhuyenMaiDongTotNhat(
+          ttGoc,
+          d.giaBan,
+          d.soLuong,
+          d.khuyenMaiList,
+          tongThanhTienGocTam,
+        );
+        let giamTay = 0;
+        if (d.giamTay) {
+          giamTay =
+            d.giamTay.loai === 'PHAN_TRAM'
+              ? lamTronNuaLen(((ttGoc - tienGiam) * d.giamTay.giaTri) / 100)
+              : lamTronNuaLen(d.giamTay.giaTri);
+          giamTay = Math.min(giamTay, ttGoc - tienGiam);
+        }
+        return acc + (ttGoc - tienGiam - giamTay);
+      }, 0);
+
+      const kmHoaDonTotNhat = chonKhuyenMaiHoaDonTotNhat(
+        dsKmHoaDon,
+        tongThanhTienGocTam,
+        tongSauGiamDongTam,
+      );
 
       let ketQuaTinhTien;
       try {
         ketQuaTinhTien = tinhTienHoaDon({
           dongHangList: dongHangInputs,
           giamTayHoaDon,
+          khuyenMaiHoaDon: kmHoaDonTotNhat,
           voucher: mucVoucherChon
             ? {
-                mucVoucherId: mucVoucherChon.id,
-                soTienGiam: Number(mucVoucherChon.so_tien_giam),
-              }
+              mucVoucherId: mucVoucherChon.id,
+              soTienGiam: Number(mucVoucherChon.so_tien_giam),
+            }
             : undefined,
         });
       } catch (err) {
@@ -738,7 +889,9 @@ export class BanHangService {
             so_luong: kqDong.soLuong,
             don_gia: BigInt(kqDong.donGia),
             thanh_tien: BigInt(kqDong.thanhTienThucTe),
-            khuyen_mai_id: kqDong.khuyenMaiDuocChon?.id ?? null,
+            khuyen_mai_id:
+              kqDong.khuyenMaiDuocChon?.id ??
+              (kqDong.tienGiamPhanBo > 0 && !giamTayHoaDon ? kmHoaDonTotNhat?.id ?? null : null),
             tao_boi: nguoiBanId,
           },
         });
@@ -763,6 +916,11 @@ export class BanHangService {
           soLuong: Number(chiTiet.so_luong),
           donGia: Number(chiTiet.don_gia),
           thanhTienGoc: kqDong.thanhTienGoc,
+          tienGiamKhuyenMai: kqDong.tienGiamKhuyenMai,
+          khuyenMaiId: chiTiet.khuyen_mai_id,
+          tenKhuyenMai:
+            kqDong.khuyenMaiDuocChon?.tenKm ??
+            (kqDong.tienGiamPhanBo > 0 && !giamTayHoaDon ? kmHoaDonTotNhat?.ten_km ?? null : null),
           tienGiamDong: kqDong.tienGiamKhuyenMai + kqDong.tienGiamTay,
           thanhTien: Number(chiTiet.thanh_tien),
         });
@@ -874,6 +1032,9 @@ export class BanHangService {
           data: {
             chi_nhanh_id: chiNhanhId,
             loai: LoaiCanhBao.GIAM_TAY,
+            nhom_thong_bao: NhomThongBao.DON_HANG,
+            muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+            tieu_de: 'Giảm giá thủ công trên hóa đơn',
             muc_do: 1,
             noi_dung: `[CQ-02] Giảm giá thủ công ${tongTienGiamTay} đ trên hóa đơn ${hoaDon.ma_hd}. Lý do: ${lyDoGop}`,
           },
@@ -943,8 +1104,8 @@ export class BanHangService {
           tongDiem: soDuDiemSau,
           ...(mucCaoNhat
             ? {
-                thongBaoDoiDiem: `Bạn có ${soDuDiemSau} điểm, có thể đổi giảm ${Number(mucCaoNhat.so_tien_giam)} đ`,
-              }
+              thongBaoDoiDiem: `Bạn có ${soDuDiemSau} điểm, có thể đổi giảm ${Number(mucCaoNhat.so_tien_giam)} đ`,
+            }
             : {}),
         };
       }

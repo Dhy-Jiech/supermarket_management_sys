@@ -51,6 +51,7 @@ async function main() {
     { ma: 'gia.giam_tay', mo_ta: 'Giảm giá tay cho đơn hàng/dòng hàng' },
     { ma: 'mua_hang.ghi', mo_ta: 'Lập, sửa, gửi đơn đặt hàng' },
     { ma: 'nhan_hang.ghi', mo_ta: 'Tạo phiếu nhận hàng, đối soát' },
+    { ma: 'nhap_hang.nhap_gia', mo_ta: 'Nhập và cập nhật giá nhập nhà cung cấp sau đối soát phiếu nhận' },
     { ma: 'can_date.xu_ly', mo_ta: 'Xử lý hàng cận date (hạ giá, combo)' },
     { ma: 'kiem_ke.ke_hoach', mo_ta: 'Lên kế hoạch kiểm kê' },
     { ma: 'kiem_ke.thuc_hien', mo_ta: 'Kiểm kê, lập phiếu điều chỉnh, soát hạn' },
@@ -192,21 +193,29 @@ async function main() {
   ];
 
   for (const vc of voucherMau) {
-    await prisma.mucVoucher.upsert({
-      where: { ma_muc: vc.ma },
-      update: {
-        so_diem_can: vc.diem,
-        so_tien_giam: vc.giam
-      },
-      create: {
-        chi_nhanh_id: chiNhanh.id,
-        ma_muc: vc.ma,
-        so_diem_can: vc.diem,
-        so_tien_giam: vc.giam,
-        kich_hoat: true,
-        tao_boi: 'SYSTEM'
-      }
+    const hienCo = await prisma.mucVoucher.findFirst({
+      where: { ma_muc: vc.ma, da_xoa_vinh_vien_luc: null },
     });
+    if (hienCo) {
+      await prisma.mucVoucher.update({
+        where: { id: hienCo.id },
+        data: {
+          so_diem_can: vc.diem,
+          so_tien_giam: vc.giam,
+        },
+      });
+    } else {
+      await prisma.mucVoucher.create({
+        data: {
+          chi_nhanh_id: chiNhanh.id,
+          ma_muc: vc.ma,
+          so_diem_can: vc.diem,
+          so_tien_giam: vc.giam,
+          kich_hoat: true,
+          tao_boi: 'SYSTEM',
+        },
+      });
+    }
   }
   console.log(`✓ Đã nạp ${voucherMau.length} mức voucher mẫu.`);
   console.log('--- Hoàn tất khởi tạo dữ liệu mẫu thành công! ---');

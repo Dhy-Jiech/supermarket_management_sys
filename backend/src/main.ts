@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
 
   // 1. Tiền tố API v1 theo quy định
   app.setGlobalPrefix('api/v1');

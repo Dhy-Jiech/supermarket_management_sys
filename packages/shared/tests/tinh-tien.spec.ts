@@ -9,6 +9,8 @@ import {
   lamTronNuaLen,
   tinhKhuyenMaiDongTotNhat,
   tinhTienHoaDon,
+  kiemTraDieuKienKhuyenMai,
+  chonKhuyenMaiHoaDonTotNhat,
   DongHangInput,
   TinhTienHoaDonInput
 } from '../src/tinh-tien/tinh-tien.js';
@@ -30,11 +32,11 @@ describe('Thuật toán tính tiền (@sieuthi/tinh-tien)', () => {
       expect(tinhKhuyenMaiDongTotNhat(100000, 10000, 10, [])).toEqual({ tienGiam: 0 });
     });
 
-    it('chọn khuyến mãi giảm nhiều nhất giữa giảm % và giảm số tiền', () => {
+    it('chọn khuyến mãi giảm nhiều nhất giữa giảm %, giảm số tiền và hạ giá', () => {
       const kmList = [
         { id: 'km1', loai: 'GIAM_PHAN_TRAM' as const, mucGiam: 10 }, // 10.000 đ
         { id: 'km2', loai: 'GIAM_SO_TIEN' as const, mucGiam: 2000 }, // 2000 * 10 = 20.000 đ
-        { id: 'km3', loai: 'HA_GIA' as const, mucGiam: 8500 } // (10000 - 8500) * 10 = 15.000 đ
+        { id: 'km3', loai: 'HA_GIA' as const, donViGiam: 'SO_TIEN' as const, mucGiam: 1500 } // 1500 * 10 = 15.000 đ
       ];
 
       const res = tinhKhuyenMaiDongTotNhat(100000, 10000, 10, kmList);
@@ -69,17 +71,65 @@ describe('Thuật toán tính tiền (@sieuthi/tinh-tien)', () => {
       expect(res.tienGiam).toBe(20000);
     });
 
-    it('xử lý hạ giá nhưng mức hạ lớn hơn giá bán thì không giảm', () => {
-      const kmList = [
-        {
-          id: 'km1',
-          loai: 'HA_GIA' as const,
-          mucGiam: 12000 // lớn hơn giá bán 10000
-        }
-      ];
+    it('hạ giá theo % và theo VNĐ: tính đúng và không làm giá bán âm', () => {
+      // Hạ giá 20% trên giá 50.000đ x 2 = 100.000đ -> giảm 20.000đ
+      const resPt = tinhKhuyenMaiDongTotNhat(100000, 50000, 2, [
+        { id: 'km-hg-pt', loai: 'HA_GIA', donViGiam: 'PHAN_TRAM', mucGiam: 20 }
+      ]);
+      expect(resPt.tienGiam).toBe(20000);
 
-      const res = tinhKhuyenMaiDongTotNhat(20000, 10000, 2, kmList);
-      expect(res.tienGiam).toBe(0);
+      // Hạ giá theo VNĐ vượt giá bán -> chặn tại giá bán (giá sau giảm >= 0)
+      const resVnd = tinhKhuyenMaiDongTotNhat(20000, 10000, 2, [
+        { id: 'km-hg-vnd', loai: 'HA_GIA', donViGiam: 'SO_TIEN', mucGiam: 12000 }
+      ]);
+      expect(resVnd.tienGiam).toBe(20000);
+    });
+
+    it('kiểm tra điều kiện áp dụng TAT_CA và DON_TOI_THIEU (chưa đạt & đạt ngưỡng)', () => {
+      expect(kiemTraDieuKienKhuyenMai({ loaiDieuKien: 'TAT_CA', giaTriDonToiThieu: 0 }, 50000)).toEqual({
+        duDieuKien: true,
+        conThieu: 0,
+      });
+
+      const chuaDat = kiemTraDieuKienKhuyenMai(
+        { loaiDieuKien: 'DON_TOI_THIEU', giaTriDonToiThieu: 200000 },
+        165000
+      );
+      expect(chuaDat.duDieuKien).toBe(false);
+      expect(chuaDat.conThieu).toBe(35000);
+      expect(chuaDat.thongDiep).toContain('35.000đ');
+
+      // Giảm theo đơn 10% tối đa 30.000đ với ngưỡng 200.000đ
+      const kmDonPt = {
+        id: 'km-hd-10',
+        tenKm: 'Giảm 10% đơn từ 200k',
+        donViGiam: 'PHAN_TRAM' as const,
+        mucGiam: 10,
+        mucGiamToiDa: 30000,
+        loaiDieuKien: 'DON_TOI_THIEU' as const,
+        giaTriDonToiThieu: 200000,
+      };
+      expect(chonKhuyenMaiHoaDonTotNhat([kmDonPt], 150000, 150000)).toBeUndefined();
+      expect(chonKhuyenMaiHoaDonTotNhat([kmDonPt], 250000, 250000)?.id).toBe('km-hd-10');
+
+      const kqChuaDat = tinhTienHoaDon({
+        dongHangList: [
+          { dongId: 'd1', hangHoaId: 'h1', tenHang: 'Sữa', donViId: 'dv1', soLuong: 1, giaBan: 150000 }
+        ],
+        khuyenMaiHoaDon: kmDonPt,
+      });
+      expect(kqChuaDat.tongGiamHoaDon).toBe(0);
+      expect(kqChuaDat.soTienPhaiTra).toBe(150000);
+
+      const kqDat = tinhTienHoaDon({
+        dongHangList: [
+          { dongId: 'd1', hangHoaId: 'h1', tenHang: 'Sữa', donViId: 'dv1', soLuong: 2, giaBan: 200000 }
+        ],
+        khuyenMaiHoaDon: kmDonPt,
+      });
+      // 10% của 400.000 = 40.000 -> trần 30.000đ
+      expect(kqDat.tongGiamHoaDon).toBe(30000);
+      expect(kqDat.soTienPhaiTra).toBe(370000);
     });
   });
 

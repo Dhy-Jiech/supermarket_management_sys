@@ -48,6 +48,12 @@ export enum KetQuaNhanHang {
   SAI_HANG = 'SAI_HANG'
 }
 
+export enum TrangThaiPhieuNhan {
+  CHO_DOI_SOAT = 'CHO_DOI_SOAT',
+  CHO_NHAP_GIA_NCC = 'CHO_NHAP_GIA_NCC',
+  HOAN_TAT = 'HOAN_TAT'
+}
+
 export enum TrangThaiPhieu {
   NHAP = 'NHAP',
   CHO_DUYET = 'CHO_DUYET',

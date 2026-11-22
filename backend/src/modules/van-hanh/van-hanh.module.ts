@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { VanHanhController } from './van-hanh.controller';
 import { VanHanhService } from './van-hanh.service';
+import { AiProcessManagerService } from './ai-process-manager.service';
 import { KhoModule } from '../kho/kho.module';
 import { KiemKeModule } from '../kiem-ke/kiem-ke.module';
 import { KhachHangModule } from '../khach-hang/khach-hang.module';
@@ -16,8 +17,8 @@ import { RealtimeModule } from '../../realtime/realtime.module';
     RealtimeModule,
   ],
   controllers: [VanHanhController],
-  providers: [VanHanhService],
-  exports: [VanHanhService],
+  providers: [AiProcessManagerService, VanHanhService],
+  exports: [VanHanhService, AiProcessManagerService],
 })
 export class VanHanhModule {}
 

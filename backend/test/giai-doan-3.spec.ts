@@ -14,6 +14,7 @@ import {
   LoaiBienDongDiem,
   LoaiCanhBao,
   LoaiHang,
+  LoaiKhuyenMai,
   PhuongThucTT,
   TrangThaiCa,
   TrangThaiHoaDon,
@@ -40,6 +41,7 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
   let qrTuDongId: string;
   let qrNoiDungCk: string;
   let hoaDon1Id: string;
+  let kmToanChTamDungIds: string[] = [];
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -115,7 +117,7 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
       .toISOString()
       .slice(0, 10);
 
-    await muaHangService.taoPhieuNhanHang(
+    const pnGd3 = await muaHangService.taoPhieuNhanHang(
       chiNhanhId,
       adminId,
       'admin',
@@ -128,15 +130,42 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
             slLoi: 0,
             maLo: `LO-CAFE-${Date.now()}`,
             hanSuDung: hsd,
-            giaNhap: 40000,
           },
         ],
       },
       `IDEM-PN-GD3-${Date.now()}`,
     );
+    await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, pnGd3.id, 'admin', {});
+    const dsGd3 = await muaHangService.doiSoatPhieuNhan(pnGd3.id);
+    await muaHangService.nhapGiaPhieuNhan(chiNhanhId, pnGd3.id, adminId, 'admin', {
+      chiTietList: [{ chiTietId: dsGd3.dongDoiSoat[0].chiTietId, donGia: 40000 }],
+    });
+
+    const dsKmToanCh = await prisma.khuyenMai.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: null,
+        nhom_hang_id: null,
+        trang_thai: 'HIEU_LUC',
+      },
+      select: { id: true },
+    });
+    kmToanChTamDungIds = dsKmToanCh.map((k) => k.id);
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'TAM_DUNG' },
+      });
+    }
   });
 
   afterAll(async () => {
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'HIEU_LUC' },
+      });
+    }
     await prisma.$disconnect();
   });
 
@@ -758,6 +787,178 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
       );
       expect(baoCaoDoiSoat.soHoaDonBoSungSauKetCa).toBe(1);
       expect(baoCaoDoiSoat.canhBaoBoSungSauKetCa).toBe(true);
+    });
+
+    it('FR-BH-02 & FR-DM-01/02: Chặn bán sản phẩm hoặc danh mục ở trạng thái Ngừng bán khi quét mã và tạo hóa đơn (400 SAN_PHAM_NGUNG_BAN / DANH_MUC_NGUNG_BAN)', async () => {
+      const caDangMo = await prisma.caLamViec.findFirst({
+        where: { chi_nhanh_id: chiNhanhId, trang_thai: TrangThaiCa.DANG_MO },
+        orderBy: { thoi_gian_mo: 'desc' },
+      });
+      expect(caDangMo).toBeDefined();
+
+      // 1. Chuyển sản phẩm sang NGUNG_BAN
+      await danhMucService.capNhatHangHoa(hangCafeId, { trangThai: 'NGUNG_BAN' });
+      const dvCafe = await prisma.donViQuyDoi.findUnique({ where: { id: donViCafeId } });
+      const quetSpNgung = await danhMucService.quetMaVach(chiNhanhId, dvCafe!.ma_vach);
+      expect(quetSpNgung.choPhepBan).toBe(false);
+      expect(quetSpNgung.trangThai).toBe('NGUNG_BAN');
+      expect(quetSpNgung.lyDoNgungBan).toContain('đã ngừng bán');
+
+      await expect(
+        banHangService.taoHoaDon(
+          chiNhanhId,
+          nhanVienId,
+          'NHAN_VIEN',
+          undefined,
+          crypto.randomUUID(),
+          {
+            id: crypto.randomUUID(),
+            maMay: 'POS-01',
+            caId: caDangMo!.id,
+            dong: [
+              {
+                dongId: 'D1',
+                hangHoaId: hangCafeId,
+                donViId: donViCafeId,
+                soLuong: 1,
+                donGia: 60000,
+              },
+            ],
+            thanhToan: [{ phuongThuc: PhuongThucTT.TIEN_MAT, soTien: 60000 }],
+          },
+        ),
+      ).rejects.toMatchObject({
+        response: { maLoi: 'SAN_PHAM_NGUNG_BAN' },
+      });
+
+      // 2. Mở bán lại sản phẩm nhưng chuyển Danh mục cha sang NGUNG_BAN
+      await danhMucService.capNhatHangHoa(hangCafeId, { trangThai: 'DANG_BAN' });
+      await danhMucService.capNhatNhom(nhomId, { trangThai: 'NGUNG_BAN' });
+
+      const quetNhomNgung = await danhMucService.quetMaVach(chiNhanhId, dvCafe!.ma_vach);
+      expect(quetNhomNgung.choPhepBan).toBe(false);
+      expect(quetNhomNgung.trangThaiNhom).toBe('NGUNG_BAN');
+      expect(quetNhomNgung.lyDoNgungBan).toContain('Danh mục');
+
+      await expect(
+        banHangService.taoHoaDon(
+          chiNhanhId,
+          nhanVienId,
+          'NHAN_VIEN',
+          undefined,
+          crypto.randomUUID(),
+          {
+            id: crypto.randomUUID(),
+            maMay: 'POS-01',
+            caId: caDangMo!.id,
+            dong: [
+              {
+                dongId: 'D1',
+                hangHoaId: hangCafeId,
+                donViId: donViCafeId,
+                soLuong: 1,
+                donGia: 60000,
+              },
+            ],
+            thanhToan: [{ phuongThuc: PhuongThucTT.TIEN_MAT, soTien: 60000 }],
+          },
+        ),
+      ).rejects.toMatchObject({
+        response: { maLoi: 'DANH_MUC_NGUNG_BAN' },
+      });
+
+      // Khôi phục lại trạng thái nhóm hàng DANG_BAN
+      await danhMucService.capNhatNhom(nhomId, { trangThai: 'DANG_BAN' });
+    });
+
+    it('FR-KM-01 & FR-BH-03: Khuyến mãi toàn cửa hàng / theo danh mục / cùng ngày 00:00:00 tự động chọn mức giảm tốt nhất và lưu khuyen_mai_id vào hóa đơn', async () => {
+      const caDangMo = await prisma.caLamViec.findFirst({
+        where: { chi_nhanh_id: chiNhanhId, trang_thai: TrangThaiCa.DANG_MO },
+        orderBy: { thoi_gian_mo: 'desc' },
+      });
+      expect(caDangMo).toBeDefined();
+
+      // Chuỗi ngày hôm nay lúc 00:00:00 (mô phỏng DatePicker gửi lên)
+      const homNayDauNgay = new Date();
+      homNayDauNgay.setHours(0, 0, 0, 0);
+
+      const tsKm = Date.now();
+      // 1. Tạo khuyến mãi Toàn cửa hàng giảm 5% (kết thúc trong hôm nay lúc 00:00:00 -> phải được chuẩn hóa về 23:59:59.999)
+      const kmToanCuaHang = await prisma.khuyenMai.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ma_km: `KM_TOAN_CH_5_${tsKm}`,
+          ten_km: 'Giảm 5% Toàn cửa hàng',
+          loai: LoaiKhuyenMai.GIAM_PHAN_TRAM,
+          muc_giam: 5,
+          ngay_bd: homNayDauNgay,
+          ngay_kt: homNayDauNgay,
+          ap_dung_theo_lo: false,
+          trang_thai: 'HIEU_LUC',
+          tao_boi: adminId,
+        },
+      });
+
+      // 2. Tạo khuyến mãi Theo Nhóm hàng giảm 10% (mức giảm tốt hơn 5%)
+      const kmTheoNhom = await prisma.khuyenMai.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          ma_km: `KM_NHOM_10_${tsKm}`,
+          ten_km: 'Giảm 10% Nhóm Đồ uống',
+          loai: LoaiKhuyenMai.GIAM_PHAN_TRAM,
+          muc_giam: 10,
+          nhom_hang_id: nhomId,
+          ngay_bd: homNayDauNgay,
+          ngay_kt: homNayDauNgay,
+          ap_dung_theo_lo: false,
+          trang_thai: 'HIEU_LUC',
+          tao_boi: adminId,
+        },
+      });
+
+      // Bán 1 gói Cafe giá 60.000đ -> Hệ thống tự chọn KM_NHOM_10 (giảm 6.000đ, còn 54.000đ)
+      const hdKmId = crypto.randomUUID();
+      const kqHd = (await banHangService.taoHoaDon(
+        chiNhanhId,
+        nhanVienId,
+        'NHAN_VIEN',
+        undefined,
+        hdKmId,
+        {
+          id: hdKmId,
+          maMay: 'POS-01',
+          caId: caDangMo!.id,
+          dong: [
+            {
+              dongId: 'D1',
+              hangHoaId: hangCafeId,
+              donViId: donViCafeId,
+              soLuong: 1,
+              donGia: 60000,
+            },
+          ],
+          thanhToan: [
+            {
+              phuongThuc: PhuongThucTT.TIEN_MAT,
+              soTien: 54000,
+              tienKhachDua: 54000,
+            },
+          ],
+        },
+      )) as any;
+
+      expect(kqHd.tongThanhTienGoc).toBe(60000);
+      expect(kqHd.tienGiam).toBe(6000);
+      expect(kqHd.soTienPhaiTra).toBe(54000);
+      expect(kqHd.chiTiet[0].khuyenMaiId).toBe(kmTheoNhom.id);
+      expect(kqHd.chiTiet[0].tenKhuyenMai).toBe('Giảm 10% Nhóm Đồ uống');
+      expect(kqHd.chiTiet[0].tienGiamKhuyenMai).toBe(6000);
+
+      // Dọn dữ liệu KM vừa tạo để không ảnh hưởng test khác
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: [kmToanCuaHang.id, kmTheoNhom.id] } },
+        data: { trang_thai: 'TAM_DUNG' },
+      });
     });
   });
 });

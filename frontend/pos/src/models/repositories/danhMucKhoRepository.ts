@@ -1,4 +1,9 @@
-import type { KhuyenMaiApDung } from '@sieuthi/shared';
+import {
+  chonKhuyenMaiHoaDonTotNhat,
+  kiemTraDieuKienKhuyenMai,
+  type KhuyenMaiApDung,
+  type KhuyenMaiHoaDonInput,
+} from '@sieuthi/shared';
 import { posDb, type PosDatabase } from '../db/posDexie';
 import type {
   BanChupDanhMucPos,
@@ -23,8 +28,22 @@ export interface KetQuaTraMaVach {
 export class DanhMucPosRepository {
   private mapMaVach = new Map<string, KetQuaTraMaVach>();
   private danhSachSanPham: SanPhamPos[] = [];
+  private spTheoId = new Map<string, SanPhamPos>();
   private donViTheoHang = new Map<string, DonViPos[]>();
   private khuyenMaiTheoHang = new Map<string, KhuyenMaiApDung[]>();
+  private khuyenMaiTheoNhom = new Map<string, KhuyenMaiApDung[]>();
+  private khuyenMaiToanCuaHang: KhuyenMaiApDung[] = [];
+  private khuyenMaiHoaDonList: Array<
+    KhuyenMaiHoaDonInput & {
+      id: string;
+      maKm: string;
+      tenKm: string;
+      donViGiam: 'PHAN_TRAM' | 'SO_TIEN';
+      mucGiam: number;
+      loaiDieuKien: 'TAT_CA' | 'DON_TOI_THIEU';
+      giaTriDonToiThieu: number;
+    }
+  > = [];
   private cauHinhMap = new Map<string, string>();
   private mucVoucherList: MucVoucherPos[] = [];
 
@@ -35,7 +54,10 @@ export class DanhMucPosRepository {
     return meta?.giaTri;
   }
 
-  async luuBanChup(banChup: BanChupDanhMucPos): Promise<void> {
+  async luuBanChup(
+    banChup: BanChupDanhMucPos,
+    thayTheToanBo = false,
+  ): Promise<void> {
     await this.db.transaction(
       'rw',
       [
@@ -47,6 +69,15 @@ export class DanhMucPosRepository {
         this.db.metaDongBo,
       ],
       async () => {
+        if (thayTheToanBo) {
+          await Promise.all([
+            this.db.sanPham.clear(),
+            this.db.donVi.clear(),
+            this.db.khuyenMai.clear(),
+            this.db.cauHinh.clear(),
+            this.db.mucVoucher.clear(),
+          ]);
+        }
         if (banChup.hangHoa.length > 0) {
           const chuanHoa = banChup.hangHoa.map((h) => ({
             ...h,
@@ -86,8 +117,11 @@ export class DanhMucPosRepository {
         this.db.mucVoucher.toArray(),
       ]);
 
-    const sanPhamHoatDong = sanPhams.filter((s) => !s.daXoa && s.trangThai === 'DANG_BAN');
-    this.danhSachSanPham = sanPhamHoatDong;
+    const sanPhamKhongXoaMem = sanPhams.filter((s) => !s.daXoaMem);
+    const sanPhamHoatDong = sanPhamKhongXoaMem.filter(
+      (s) => !s.daXoa && s.trangThai === 'DANG_BAN' && s.trangThaiNhom !== 'NGUNG_BAN',
+    );
+    this.danhSachSanPham = sanPhamKhongXoaMem;
 
     this.donViTheoHang.clear();
     for (const dv of donVis) {
@@ -98,32 +132,86 @@ export class DanhMucPosRepository {
 
     const now = Date.now();
     this.khuyenMaiTheoHang.clear();
+    this.khuyenMaiTheoNhom.clear();
+    this.khuyenMaiToanCuaHang = [];
+    this.khuyenMaiHoaDonList = [];
+
     for (const km of khuyenMais) {
       if (km.daXoa || km.trangThai !== 'HIEU_LUC') continue;
-      if (new Date(km.ngayBd).getTime() > now || new Date(km.ngayKt).getTime() < now) continue;
-      if (!km.hangHoaId) continue;
+      const bd = new Date(km.ngayBd);
+      const kt = new Date(km.ngayKt);
+      if (
+        kt.getHours() === 0 &&
+        kt.getMinutes() === 0 &&
+        kt.getSeconds() === 0 &&
+        kt.getMilliseconds() === 0
+      ) {
+        kt.setHours(23, 59, 59, 999);
+      }
+      if (bd.getTime() > now || kt.getTime() < now) continue;
+
+      if (km.loai === 'GIAM_THEO_HOA_DON') {
+        const donViGiam: 'PHAN_TRAM' | 'SO_TIEN' =
+          km.donViGiam === 'PHAN_TRAM' ? 'PHAN_TRAM' : 'SO_TIEN';
+        const loaiDieuKien: 'TAT_CA' | 'DON_TOI_THIEU' =
+          km.loaiDieuKien === 'DON_TOI_THIEU' ? 'DON_TOI_THIEU' : 'TAT_CA';
+        this.khuyenMaiHoaDonList.push({
+          id: km.id,
+          maKm: km.maKm,
+          tenKm: km.tenKm,
+          donViGiam,
+          mucGiam: km.mucGiam,
+          mucGiamPhanTram: donViGiam === 'PHAN_TRAM' ? km.mucGiam : undefined,
+          mucGiamSoTien: donViGiam === 'SO_TIEN' ? km.mucGiam : undefined,
+          mucGiamToiDa: km.mucGiamToiDa ?? undefined,
+          loaiDieuKien,
+          giaTriDonToiThieu: km.giaTriDonToiThieu ?? 0,
+        });
+        continue;
+      }
+
       if (km.loai !== 'GIAM_PHAN_TRAM' && km.loai !== 'GIAM_SO_TIEN' && km.loai !== 'HA_GIA') {
         continue;
       }
-      const list = this.khuyenMaiTheoHang.get(km.hangHoaId) || [];
-      list.push({
+
+      const kmApDung: KhuyenMaiApDung = {
         id: km.id,
+        maKm: km.maKm,
+        tenKm: km.tenKm,
         loai: km.loai,
+        donViGiam:
+          km.donViGiam ?? (km.loai === 'GIAM_PHAN_TRAM' ? 'PHAN_TRAM' : 'SO_TIEN'),
         mucGiam: km.mucGiam,
         mucGiamToiDa: km.mucGiamToiDa ?? undefined,
+        loaiDieuKien: km.loaiDieuKien ?? 'TAT_CA',
+        giaTriDonToiThieu: km.giaTriDonToiThieu ?? 0,
         apDungTheoLo: km.apDungTheoLo,
         loHangId: km.loHangId ?? undefined,
-      });
-      this.khuyenMaiTheoHang.set(km.hangHoaId, list);
+      };
+
+      if (km.hangHoaId) {
+        const list = this.khuyenMaiTheoHang.get(km.hangHoaId) || [];
+        list.push(kmApDung);
+        this.khuyenMaiTheoHang.set(km.hangHoaId, list);
+      } else if (km.nhomHangId) {
+        const list = this.khuyenMaiTheoNhom.get(km.nhomHangId) || [];
+        list.push(kmApDung);
+        this.khuyenMaiTheoNhom.set(km.nhomHangId, list);
+      } else if (!km.apDungTheoLo) {
+        this.khuyenMaiToanCuaHang.push(kmApDung);
+      }
     }
 
-    const spMap = new Map<string, SanPhamPos>(sanPhamHoatDong.map((s) => [s.id, s]));
+    this.khuyenMaiHoaDonList.sort((a, b) => b.mucGiam - a.mucGiam);
+
+    const spMap = new Map<string, SanPhamPos>(sanPhamKhongXoaMem.map((s) => [s.id, s]));
+    this.spTheoId = spMap;
     this.mapMaVach.clear();
 
     for (const dv of donVis) {
       const sp = spMap.get(dv.hangHoaId);
       if (!sp) continue;
-      const kmList = this.khuyenMaiTheoHang.get(sp.id) || [];
+      const kmList = this.layKhuyenMaiCuaHang(sp.id, sp.nhomHangId);
       if (dv.maVach) {
         this.mapMaVach.set(dv.maVach.trim(), { sanPham: sp, donVi: dv, khuyenMaiList: kmList });
       }
@@ -142,9 +230,19 @@ export class DanhMucPosRepository {
       .sort((a, b) => a.soDiemCan - b.soDiemCan);
 
     return {
-      tongSanPham: this.danhSachSanPham.length,
+      tongSanPham: sanPhamHoatDong.length,
       tongMaVach: this.mapMaVach.size,
     };
+  }
+
+  kiemTraNgungBan(sp: SanPhamPos): string | null {
+    if (sp.trangThaiNhom === 'NGUNG_BAN') {
+      return `Danh mục "${sp.tenNhom || 'của sản phẩm'}" (sản phẩm "${sp.tenHang}") đã ngừng bán`;
+    }
+    if (sp.trangThai !== 'DANG_BAN' || sp.daXoa) {
+      return `Sản phẩm "${sp.tenHang}" hoặc danh mục của sản phẩm đã ngừng bán`;
+    }
+    return null;
   }
 
   traCuuTheoMaVach(maVach: string): KetQuaTraMaVach | null {
@@ -155,8 +253,20 @@ export class DanhMucPosRepository {
     return this.donViTheoHang.get(hangHoaId) || [];
   }
 
-  layKhuyenMaiCuaHang(hangHoaId: string): KhuyenMaiApDung[] {
-    return this.khuyenMaiTheoHang.get(hangHoaId) || [];
+  layKhuyenMaiCuaHang(hangHoaId: string, nhomHangIdOverride?: string): KhuyenMaiApDung[] {
+    const sp = this.spTheoId.get(hangHoaId);
+    const nhomId = nhomHangIdOverride ?? sp?.nhomHangId;
+    const theoHang = this.khuyenMaiTheoHang.get(hangHoaId) || [];
+    const theoNhom = nhomId ? this.khuyenMaiTheoNhom.get(nhomId) || [] : [];
+    const ketQua: KhuyenMaiApDung[] = [];
+    const daCo = new Set<string>();
+    for (const km of [...theoHang, ...theoNhom, ...this.khuyenMaiToanCuaHang]) {
+      if (!daCo.has(km.id)) {
+        daCo.add(km.id);
+        ketQua.push(km);
+      }
+    }
+    return ketQua;
   }
 
   timKiemKhongDau(tuKhoa: string, gioiHan = 20): KetQuaTraMaVach[] {
@@ -175,7 +285,7 @@ export class DanhMucPosRepository {
           ketQua.push({
             sanPham: sp,
             donVi: dvChinh,
-            khuyenMaiList: this.khuyenMaiTheoHang.get(sp.id) || [],
+            khuyenMaiList: this.layKhuyenMaiCuaHang(sp.id, sp.nhomHangId),
           });
         }
         if (ketQua.length >= gioiHan) break;
@@ -202,13 +312,44 @@ export class DanhMucPosRepository {
     return this.mucVoucherList;
   }
 
-  layKhuyenMaiHoaDon(tongSauDong: number): {
-    mucGiamPhanTram?: number;
-    mucGiamSoTien?: number;
-    mucGiamToiDa?: number;
-  } | undefined {
-    void tongSauDong;
-    return undefined;
+  layKhuyenMaiHoaDon(
+    tongThanhTienGoc: number,
+    tongSauGiamDong?: number,
+  ): KhuyenMaiHoaDonInput | undefined {
+    const tongSau = tongSauGiamDong ?? tongThanhTienGoc;
+    if (tongThanhTienGoc <= 0 || tongSau <= 0 || this.khuyenMaiHoaDonList.length === 0) {
+      return undefined;
+    }
+    return chonKhuyenMaiHoaDonTotNhat(
+      this.khuyenMaiHoaDonList,
+      tongThanhTienGoc,
+      tongSau,
+    );
+  }
+
+  layGoiYKhuyenMaiHoaDonChuaDat(tongThanhTienGoc: number): {
+    tenKm: string;
+    giaTriDonToiThieu: number;
+    conThieu: number;
+    thongDiep: string;
+  } | null {
+    if (tongThanhTienGoc <= 0 || this.khuyenMaiHoaDonList.length === 0) return null;
+    const chuaDat = this.khuyenMaiHoaDonList
+      .map((km) => {
+        const dk = kiemTraDieuKienKhuyenMai(km, tongThanhTienGoc);
+        return { km, dk };
+      })
+      .filter((x) => !x.dk.duDieuKien && x.dk.conThieu > 0)
+      .sort((a, b) => a.dk.conThieu - b.dk.conThieu);
+
+    const ganNhat = chuaDat[0];
+    if (!ganNhat || !ganNhat.dk.thongDiep) return null;
+    return {
+      tenKm: ganNhat.km.tenKm,
+      giaTriDonToiThieu: ganNhat.km.giaTriDonToiThieu,
+      conThieu: ganNhat.dk.conThieu,
+      thongDiep: ganNhat.dk.thongDiep,
+    };
   }
 }
 

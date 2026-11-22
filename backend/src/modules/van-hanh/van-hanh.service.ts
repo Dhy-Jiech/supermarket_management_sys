@@ -1,4 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import * as fs from 'fs';
 import PgBoss from 'pg-boss';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -7,8 +13,17 @@ import { KiemKeService } from '../kiem-ke/kiem-ke.service';
 import { KhachHangService } from '../khach-hang/khach-hang.service';
 import { ThanhToanService } from '../thanh-toan/thanh-toan.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
-import { GhiNhanSaoLuuDto, KiemThuAiDto } from './dto/van-hanh.dto';
-import { LoaiCanhBao } from '@prisma/client';
+import {
+  GhiNhanSaoLuuDto,
+  KiemThuAiDto,
+  PhanHoiAiDto,
+} from './dto/van-hanh.dto';
+import { AiProcessManagerService } from './ai-process-manager.service';
+import {
+  LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
+} from '@prisma/client';
 
 @Injectable()
 export class VanHanhService implements OnModuleInit, OnModuleDestroy {
@@ -22,6 +37,8 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
     private readonly khachHangService: KhachHangService,
     private readonly thanhToanService: ThanhToanService,
     private readonly realtimeGateway: RealtimeGateway,
+    @Optional()
+    private readonly aiProcessManager?: AiProcessManagerService,
   ) { }
 
   async onModuleInit() {
@@ -109,7 +126,26 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
           trangThai: lanSaoLuuGanNhat.trang_thai,
         }
         : null,
+      ai: this.aiProcessManager?.layTrangThai() ?? null,
     };
+  }
+
+  async layTrangThaiAi() {
+    if (!this.aiProcessManager) {
+      return {
+        trangThai: 'KHONG_KHA_DUNG' as const,
+        url: (process.env.AI_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
+        duongDanThucThi: null,
+        daTuKhoiChay: false,
+        modelLoaded: false,
+        faissVectors: 0,
+        patchcoreBanks: 0,
+        thoiGianWarmupMs: null,
+        thongBao: 'Trình quản lý tiến trình AI chưa được nạp.',
+        capNhatLuc: new Date().toISOString(),
+      };
+    }
+    return this.aiProcessManager.dongBoTrangThaiNhanh();
   }
 
   /**
@@ -233,7 +269,8 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Dọn dẹp & xóa vĩnh viễn dữ liệu đã xóa mềm quá số ngày cấu hình (he_thong.so_ngay_luu_thung_rac, mặc định 30 ngày).
-   * Bỏ qua các bản ghi đang có ràng buộc khóa ngoại lịch sử (hóa đơn, sổ cái tồn...).
+   * Nếu bản ghi đã có giao dịch lịch sử (lỗi FK P2003), tự động đánh dấu da_xoa_vinh_vien_luc = now()
+   * để ẩn hoàn toàn khỏi danh mục & thùng rác trong khi vẫn bảo toàn báo cáo lịch sử.
    */
   async donDepDuLieuDaXoa(chiNhanhId?: string) {
     const batDauLuc = new Date();
@@ -250,28 +287,63 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
         : 30;
     const mocThoiGian = new Date(Date.now() - soNgayLuu * 24 * 60 * 60 * 1000);
 
-    const xoaHetHanTrongBang = async (delegate: {
-      findMany(args: any): Promise<Array<{ id: string }>>;
-      delete(args: any): Promise<unknown>;
-    }) => {
+    const xoaHetHanTrongBang = async (
+      delegate: {
+        findMany(args: any): Promise<Array<{ id: string }>>;
+        delete(args: any): Promise<unknown>;
+        update(args: any): Promise<unknown>;
+      },
+      xuLySauKhiAn?: (id: string) => Promise<void>,
+    ) => {
       const ds = await delegate.findMany({
         where: {
           ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
           da_xoa_luc: { lt: mocThoiGian },
+          da_xoa_vinh_vien_luc: null,
         },
         select: { id: true },
       });
       let daXoa = 0;
+      let daAnLichSu = 0;
       let boQuaDoRangBuoc = 0;
       for (const item of ds) {
         try {
           await delegate.delete({ where: { id: item.id } });
           daXoa += 1;
         } catch {
-          boQuaDoRangBuoc += 1;
+          try {
+            await delegate.update({
+              where: { id: item.id },
+              data: { da_xoa_vinh_vien_luc: new Date() },
+            });
+            if (xuLySauKhiAn) {
+              await xuLySauKhiAn(item.id);
+            }
+            daAnLichSu += 1;
+          } catch {
+            boQuaDoRangBuoc += 1;
+          }
         }
       }
-      return { daXoa, boQuaDoRangBuoc };
+      return { daXoa, daAnLichSu, boQuaDoRangBuoc };
+    };
+
+    const anDonViKhiXoaHang = async (hangHoaId: string) => {
+      const dsDonVi = await this.prisma.donViQuyDoi.findMany({
+        where: { hang_hoa_id: hangHoaId, da_xoa_vinh_vien_luc: null },
+        select: { id: true },
+      });
+      const now = new Date();
+      for (const dv of dsDonVi) {
+        try {
+          await this.prisma.donViQuyDoi.delete({ where: { id: dv.id } });
+        } catch {
+          await this.prisma.donViQuyDoi.update({
+            where: { id: dv.id },
+            data: { da_xoa_vinh_vien_luc: now },
+          });
+        }
+      }
     };
 
     const ketQua = {
@@ -279,11 +351,14 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       khuyenMai: await xoaHetHanTrongBang(this.prisma.khuyenMai),
       khachHang: await xoaHetHanTrongBang(this.prisma.khachHang),
       nhaCungCap: await xoaHetHanTrongBang(this.prisma.nhaCungCap),
-      hangHoa: await xoaHetHanTrongBang(this.prisma.hangHoa),
+      hangHoa: await xoaHetHanTrongBang(this.prisma.hangHoa, anDonViKhiXoaHang),
       nhomHang: await xoaHetHanTrongBang(this.prisma.nhomHang),
     };
 
-    const tongDaXoa = Object.values(ketQua).reduce((s, r) => s + r.daXoa, 0);
+    const tongDaXoa = Object.values(ketQua).reduce(
+      (s, r) => s + r.daXoa + r.daAnLichSu,
+      0,
+    );
 
     await this.prisma.lanChayJob.create({
       data: {
@@ -337,6 +412,9 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
         data: {
           chi_nhanh_id: chiNhanhId,
           loai: LoaiCanhBao.TON_THAP,
+          nhom_thong_bao: NhomThongBao.HE_THONG,
+          muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+          tieu_de: 'Lỗi sao lưu cơ sở dữ liệu',
           muc_do: 3,
           noi_dung: `[SRS 10.4 - LỖI SAO LƯU CSDL] Tiến trình sao lưu pg_dump thất bại: ${dto.thongBaoLoi || 'Không rõ nguyên nhân'}. Vui lòng kiểm tra ổ đĩa sao lưu ngoài máy chủ ngay.`,
         },
@@ -366,41 +444,259 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private giaiMaAnhBase64(anhBase64?: string): {
+    buffer: Buffer;
+    mimeType: string;
+  } | null {
+    if (!anhBase64 || !anhBase64.trim()) return null;
+    const raw = anhBase64.trim();
+    const match = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    const mimeType = match ? match[1] : 'image/jpeg';
+    const b64 = match ? match[2] : raw;
+    try {
+      const buffer = Buffer.from(b64, 'base64');
+      if (buffer.length === 0) return null;
+      return { buffer, mimeType };
+    } catch {
+      return null;
+    }
+  }
+
+  private chuyenDoiKetQuaInspect(
+    dto: KiemThuAiDto,
+    data: Record<string, any>,
+    batDau: number,
+  ) {
+    const detections: Array<Record<string, any>> = Array.isArray(data.detections)
+      ? data.detections
+      : [];
+    const nguongDat =
+      dto.nhomHang === 'THUC_PHAM'
+        ? 0.85
+        : dto.nhomHang === 'GIA_DUNG'
+          ? 0.8
+          : 0.75;
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+    const thoiGianXuLyMs = Number(data.elapsed_ms ?? Date.now() - batDau);
+    const anhKhoanhVung =
+      typeof data.annotated_image === 'string'
+        ? data.annotated_image
+        : undefined;
+
+    if (detections.length === 0) {
+      return {
+        nhomHang: dto.nhomHang,
+        diemTongHop: 0,
+        nguongDat,
+        ketLuan: 'LOI' as const,
+        khongPhatHienVatThe: true,
+        lyDoLoi: [
+          'Không phát hiện thấy sản phẩm nào trong khung hình. Vui lòng đặt sản phẩm vào giữa khung ngắm và chụp lại.',
+        ],
+        nhanDien: undefined,
+        tieuChi: [
+          {
+            maTieuChi: 'dinh_danh_faiss',
+            tenTieuChi: 'Định danh sản phẩm (DINOv2 + FAISS)',
+            trongSo: 0.35,
+            diemSo: 0,
+            nguongToiThieu: 0.68,
+            datYeuCau: false,
+          },
+          {
+            maTieuChi: 'phat_hien_loi_yolo',
+            tenTieuChi: 'Kiểm tra khuyết tật ngoại quan (YOLO)',
+            trongSo: 0.35,
+            diemSo: 0,
+            nguongToiThieu: 0.75,
+            datYeuCau: false,
+          },
+          {
+            maTieuChi: 'bat_thuong_patchcore',
+            tenTieuChi: 'Độ toàn vẹn bề mặt (PatchCore)',
+            trongSo: 0.3,
+            diemSo: 0,
+            nguongToiThieu: 0.75,
+            datYeuCau: false,
+          },
+        ],
+        anhKhoanhVung,
+        chiTietPhatHien: [],
+        nguonKetQua: 'AI_SERVICE' as const,
+        thoiGianXuLyMs,
+      };
+    }
+
+    const detChinh =
+      detections.find((d) => Boolean(d.is_defective)) || detections[0];
+    const simScore = clamp01(Number(detChinh.sim_score ?? 0));
+    const anomScore = Number(detChinh.anomaly_score ?? 0);
+    const thresh = Number(detChinh.threshold ?? 0.55);
+    const yoloDefects: string[] = Array.isArray(detChinh.yolo_defects)
+      ? detChinh.yolo_defects.map(String)
+      : [];
+
+    const diemPatchCore =
+      thresh > 0
+        ? anomScore <= thresh
+          ? clamp01(1 - 0.2 * (anomScore / thresh))
+          : clamp01(0.75 * (thresh / Math.max(anomScore, 1e-6)))
+        : detChinh.is_defective
+          ? 0.5
+          : 0.95;
+
+    const diemYolo =
+      yoloDefects.length === 0
+        ? 0.98
+        : clamp01(0.7 - 0.15 * yoloDefects.length);
+
+    const diemTongHop = Number(
+      (0.35 * simScore + 0.35 * diemYolo + 0.3 * diemPatchCore).toFixed(3),
+    );
+    const coLoi = Boolean(data.has_defect);
+    const lyDoLoi: string[] = [];
+
+    if (coLoi) {
+      for (const d of detections) {
+        const tenSp = String(d.name || d.product_key || 'Sản phẩm');
+        const dsLoiYolo: string[] = Array.isArray(d.yolo_defects)
+          ? d.yolo_defects.map(String)
+          : [];
+        for (const l of dsLoiYolo) {
+          lyDoLoi.push(`${tenSp}: ${l}`);
+        }
+        const aScore = Number(d.anomaly_score ?? 0);
+        const aThresh = Number(d.threshold ?? 0.55);
+        if (Boolean(d.is_defective) && aScore > aThresh) {
+          lyDoLoi.push(
+            `${tenSp}: Bất thường bề mặt PatchCore (${aScore.toFixed(2)} > ngưỡng ${aThresh.toFixed(2)})`,
+          );
+        }
+      }
+      if (lyDoLoi.length === 0) {
+        lyDoLoi.push('Phát hiện bất thường ngoại quan trên sản phẩm.');
+      }
+    }
+
+    return {
+      nhomHang: dto.nhomHang,
+      diemTongHop,
+      nguongDat,
+      ketLuan: coLoi ? ('LOI' as const) : ('DAT' as const),
+      khongPhatHienVatThe: false,
+      lyDoLoi,
+      nhanDien: {
+        tenSanPhanGoiY: String(detChinh.name || 'Sản phẩm chưa đăng ký'),
+        maHangGoiY: detChinh.product_key
+          ? String(detChinh.product_key)
+          : undefined,
+        maVachPhatHien: undefined,
+        doTinCayNhanDien: simScore,
+      },
+      tieuChi: [
+        {
+          maTieuChi: 'dinh_danh_faiss',
+          tenTieuChi: 'Định danh sản phẩm (DINOv2 + FAISS)',
+          trongSo: 0.35,
+          diemSo: Number(simScore.toFixed(3)),
+          nguongToiThieu: 0.68,
+          datYeuCau: simScore >= 0.68,
+        },
+        {
+          maTieuChi: 'phat_hien_loi_yolo',
+          tenTieuChi: 'Kiểm tra khuyết tật ngoại quan (YOLO)',
+          trongSo: 0.35,
+          diemSo: Number(diemYolo.toFixed(3)),
+          nguongToiThieu: 0.75,
+          datYeuCau: yoloDefects.length === 0,
+          ghiChu:
+            yoloDefects.length > 0 ? yoloDefects.join(', ') : 'Không có vết lỗi',
+        },
+        {
+          maTieuChi: 'bat_thuong_patchcore',
+          tenTieuChi: 'Độ toàn vẹn bề mặt (PatchCore)',
+          trongSo: 0.3,
+          diemSo: Number(diemPatchCore.toFixed(3)),
+          nguongToiThieu: 0.75,
+          datYeuCau: anomScore <= thresh,
+          ghiChu: `Điểm ${anomScore.toFixed(2)} / Ngưỡng ${thresh.toFixed(2)}`,
+        },
+      ],
+      anhKhoanhVung,
+      chiTietPhatHien: detections.map((d) => ({
+        productKey: d.product_key ? String(d.product_key) : null,
+        name: String(d.name || 'Chưa định danh'),
+        simScore: Number(d.sim_score ?? 0),
+        isDefective: Boolean(d.is_defective),
+        yoloDefects: Array.isArray(d.yolo_defects)
+          ? d.yolo_defects.map(String)
+          : [],
+        anomalyScore: Number(d.anomaly_score ?? 0),
+        threshold: Number(d.threshold ?? 0.55),
+        heatmapImage:
+          typeof d.heatmap_image === 'string' ? d.heatmap_image : undefined,
+      })),
+      nguonKetQua: 'AI_SERVICE' as const,
+      thoiGianXuLyMs,
+    };
+  }
+
   /**
-   * Chuyển tiếp yêu cầu kiểm thử ngoại quan tới AI Service (AI_URL),
+   * Chuyển tiếp yêu cầu kiểm thử ngoại quan tới AI Service (POST ${AI_URL}/api/inspect),
    * hoặc tự động fallback sang Mock Engine khi AI service offline / timeout (SRS Mục 8.5).
    */
   async kiemThuNgoaiQuan(dto: KiemThuAiDto) {
-    const aiUrl = process.env.AI_URL || 'http://127.0.0.1:8000';
+    const aiUrl = (
+      this.aiProcessManager?.layAiUrl() ||
+      process.env.AI_URL ||
+      'http://127.0.0.1:8000'
+    ).replace(/\/+$/, '');
     const batDau = Date.now();
 
-    // 1. Thử gọi tới AI Service nếu không bị ép kết quả kiểm thử
+    // 1. Thử gọi tới FastAPI /api/inspect (multipart/form-data) nếu không ép kết quả kiểm thử
     if (!dto.epKetQua) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3000);
-        const res = await fetch(`${aiUrl}/api/v1/predict/inspect`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nhomHang: dto.nhomHang,
-            anhBase64: dto.anhBase64,
-            maHang: dto.maHang,
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
+      const anhDecoded = this.giaiMaAnhBase64(dto.anhBase64);
+      if (anhDecoded) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 10000);
+          const formData = new FormData();
+          formData.append(
+            'file',
+            new Blob([new Uint8Array(anhDecoded.buffer)], {
+              type: anhDecoded.mimeType,
+            }),
+            'frame.jpg',
+          );
+          formData.append(
+            'include_annotated_image',
+            String(dto.kemAnhKhoanhVung ?? true),
+          );
+          formData.append(
+            'include_heatmap',
+            String(dto.kemBanDoNhiet ?? false),
+          );
+          if (
+            dto.nguongTuyChinh !== undefined &&
+            Number.isFinite(dto.nguongTuyChinh)
+          ) {
+            formData.append('custom_threshold', String(dto.nguongTuyChinh));
+          }
 
-        if (res.ok) {
-          const data = (await res.json()) as Record<string, unknown>;
-          return {
-            ...data,
-            nguonKetQua: 'AI_SERVICE',
-            thoiGianXuLyMs: Date.now() - batDau,
-          };
+          const res = await fetch(`${aiUrl}/api/inspect`, {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+
+          if (res.ok) {
+            const data = (await res.json()) as Record<string, any>;
+            return this.chuyenDoiKetQuaInspect(dto, data, batDau);
+          }
+        } catch {
+          // Fallback tự động xuống Mock Inspection Engine bên dưới
         }
-      } catch {
-        // Fallback tự động xuống Mock Inspection Engine bên dưới
       }
     }
 
@@ -579,5 +875,58 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       nguonKetQua: 'GIA_LAP_MOCK',
       thoiGianXuLyMs: Date.now() - batDau,
     };
+  }
+
+  /**
+   * Chuyển tiếp phản hồi Active Learning (Thưởng/Phạt) từ POS sang AI server (POST /api/feedback).
+   */
+  async guiPhanHoiAi(dto: PhanHoiAiDto) {
+    const aiUrl = (
+      this.aiProcessManager?.layAiUrl() ||
+      process.env.AI_URL ||
+      'http://127.0.0.1:8000'
+    ).replace(/\/+$/, '');
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const res = await fetch(`${aiUrl}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: dto.cheDo,
+          defect_class_id: dto.maLopLoi ?? null,
+        }),
+        signal: controller.signal,
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, any>;
+
+      if (!res.ok) {
+        const detail = json.detail as Record<string, any> | undefined;
+        return {
+          thanhCong: false,
+          thongDiep:
+            detail?.message ||
+            json.message ||
+            `AI server từ chối phản hồi (HTTP ${res.status}).`,
+        };
+      }
+
+      return {
+        thanhCong: true,
+        thongDiep:
+          json.data?.msg || 'Đã gửi phản hồi huấn luyện cho AI thành công.',
+        duLieu: json.data ?? null,
+      };
+    } catch {
+      return {
+        thanhCong: false,
+        thongDiep:
+          'Không thể gửi phản hồi vì dịch vụ AI Camera trực tuyến hiện chưa sẵn sàng.',
+      };
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 }

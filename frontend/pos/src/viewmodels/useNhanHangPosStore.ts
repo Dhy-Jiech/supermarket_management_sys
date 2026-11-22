@@ -34,7 +34,6 @@ export interface DongNhanHangPos {
   loaiLoi: 'HONG' | 'LOI';
   maLo: string;
   hanSuDung: string;
-  giaNhap: number;
   laHangNgoaiDon: boolean;
 }
 
@@ -146,7 +145,6 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
           loaiLoi: 'LOI',
           maLo: `LO-${today}-${idx + 1}`,
           hanSuDung: '',
-          giaNhap: c.donGiaDuKien,
           laHangNgoaiDon: false,
         })),
     });
@@ -165,14 +163,12 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
     let maHang = '';
     let tenHang = '';
     let donViCoSo = 'Cái';
-    let giaBan = 0;
 
     if (kq.length > 0) {
       hangHoaId = kq[0].sanPham.id;
       maHang = kq[0].sanPham.maHang;
       tenHang = kq[0].sanPham.tenHang;
       donViCoSo = kq[0].sanPham.donViCoSo;
-      giaBan = kq[0].donVi.giaBan;
     } else {
       try {
         const apiSp = await posApi.quetMaVach(q);
@@ -180,7 +176,6 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
         maHang = apiSp.maHang;
         tenHang = apiSp.tenHang;
         donViCoSo = apiSp.donViCoSo;
-        giaBan = apiSp.giaBan;
       } catch {
         set({ loi: `Không tìm thấy hàng hóa với mã "${q}"` });
         return;
@@ -207,7 +202,6 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
           loaiLoi: 'LOI',
           maLo: `LO-${today}-${s.dongList.length + 1}`,
           hanSuDung: '',
-          giaNhap: giaBan,
           laHangNgoaiDon: Boolean(don && !coTrongDon),
         },
       ],
@@ -269,15 +263,12 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
             loaiLoi: d.slLoi > 0 ? d.loaiLoi : undefined,
             maLo: d.maLo.trim() || undefined,
             hanSuDung: d.hanSuDung.trim() || undefined,
-            giaNhap: d.giaNhap,
           })),
         },
         idemKey,
       );
       set({
-        thongBao: `Đã lập phiếu ${res.ma_phieu} (Kết quả: ${res.ket_qua}${
-          res.trangThaiDonHang ? ` · Trạng thái đơn: ${res.trangThaiDonHang}` : ''
-        })`,
+        thongBao: `Đã lập phiếu ${res.ma_phieu} (Kết quả: ${res.ket_qua}). Chuyển Quản lý đối soát & nhập giá NCC.`,
       });
       await get().napDuLieuBanDau();
       return true;

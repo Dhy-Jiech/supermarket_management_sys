@@ -24,6 +24,7 @@ export interface NhomHangQt {
   mucCanhBao1: number;
   mucCanhBao2: number;
   soHangHoa: number;
+  trangThai: string;
   daXoaLuc?: string | null;
 }
 
@@ -47,6 +48,7 @@ export interface HangHoaQt {
   donViCoSo: string;
   nhomHangId: string;
   tenNhom?: string;
+  trangThaiNhom?: string;
   trangThai: string;
   tonToiThieu: number;
   donViQuyDoi: DonViQuyDoiQt[];
@@ -58,8 +60,6 @@ export interface HangHoaNccQt {
   maHang: string;
   tenHang: string;
   donViCoSo: string;
-  /** Giá bán của NCC cho mặt hàng (giá nhập mặc định, đồng) */
-  donGiaNcc: number;
 }
 
 export interface NhaCungCapQt {
@@ -139,6 +139,13 @@ export interface ChiTietPhieuNhanHangQt {
   maHang: string;
   tenHang: string;
   donViCoSo: string;
+  donViQuyDoi?: {
+    id: string;
+    maDV: string;
+    tenDV: string;
+    heSoQuyDoi: number;
+    laCoSo: boolean;
+  }[];
   loHangId: string | null;
   maLo: string | null;
   slDat: number;
@@ -165,9 +172,12 @@ export interface PhieuNhanHangQt {
   ngayNhan: string;
   nguoiNhan: string;
   ketQua: string;
+  trangThai: 'CHO_DOI_SOAT' | 'CHO_NHAP_GIA_NCC' | 'HOAN_TAT';
   tongTienNhap: number;
   daDoiSoat?: boolean;
   doiSoatLuc?: string | null;
+  nguoiNhapGia?: string | null;
+  nhapGiaLuc?: string | null;
   chiTietList: ChiTietPhieuNhanHangQt[];
 }
 
@@ -221,9 +231,23 @@ export interface LoHangQt {
   trangThai: string;
 }
 
+export type NhomThongBaoQt =
+  | 'TON_KHO'
+  | 'DON_HANG'
+  | 'MUA_HANG'
+  | 'KHUYEN_MAI'
+  | 'HE_THONG';
+
+export type MucDoNghiemTrongQt = 'THONG_TIN' | 'CANH_BAO' | 'KHAN_CAP';
+
 export interface CanhBaoKhoQt {
   id: string;
   loai: string;
+  nhomThongBao: NhomThongBaoQt;
+  mucDoNghiemTrong: MucDoNghiemTrongQt;
+  tieuDe: string;
+  category: 'inventory' | 'order' | 'purchase' | 'promotion' | 'system';
+  severity: 'info' | 'warning' | 'critical';
   mucDo: string;
   noiDung: string;
   daXem: boolean;
@@ -231,6 +255,18 @@ export interface CanhBaoKhoQt {
   tenHang?: string;
   maLo?: string;
   soNgayConLai?: number | null;
+}
+
+export interface ThongKeThongBaoQt {
+  tongChuaDoc: number;
+  theoNhom: Record<NhomThongBaoQt, number>;
+  byCategory: {
+    inventory: number;
+    order: number;
+    purchase: number;
+    promotion: number;
+    system: number;
+  };
 }
 
 export interface PhieuHuyHangQt {
@@ -248,11 +284,18 @@ export interface KhuyenMaiQt {
   maKm: string;
   tenKm: string;
   loai: string;
+  donViGiam: 'PHAN_TRAM' | 'SO_TIEN';
   mucGiam: number;
   mucGiamToiDa: number | null;
+  loaiDieuKien: 'TAT_CA' | 'DON_TOI_THIEU';
+  giaTriDonToiThieu: number;
   ngayBd: string;
   ngayKt: string;
   apDungTheoLo: boolean;
+  nhomHangId?: string | null;
+  tenNhom?: string | null;
+  hangHoaId?: string | null;
+  tenHang?: string | null;
   trangThai: string;
   daXoaLuc?: string | null;
 }
@@ -366,4 +409,44 @@ export interface LanChayJobQt {
   ketThucLuc: string | null;
   trangThai: string;
   thongDiepLoi?: string | null;
+}
+
+export interface PhienChatbotQt {
+  id: string;
+  tieuDe: string;
+  taoLuc: string;
+  capNhatLuc: string;
+}
+
+export interface TinNhanChatbotQt {
+  id: string;
+  vaiTro: 'NGUOI_DUNG' | 'TRO_LY';
+  noiDung: string;
+  nguonXuLy?: string | null;
+  taoLuc: string;
+}
+
+export interface LichSuChatbotQt {
+  phienHienTai: PhienChatbotQt | null;
+  danhSachPhien: PhienChatbotQt[];
+  tinNhans: TinNhanChatbotQt[];
+}
+
+export interface KetQuaGuiTinNhanChatbotQt {
+  phienId: string;
+  tinNguoiDung: TinNhanChatbotQt;
+  tinTroLy: TinNhanChatbotQt;
+}
+
+export interface CauHinhChatbotQt {
+  systemPrompt: string;
+  systemPromptMacDinh: string;
+  thongKeCache: {
+    tongLuotHoi: number;
+    soLuotHitCachePhanHoi: number;
+    soLuotHitCacheDuLieu: number;
+    soMucCachePhanHoi: number;
+    soMucCacheDuLieu: number;
+    tyLeTietKiemPhanTram: number;
+  };
 }

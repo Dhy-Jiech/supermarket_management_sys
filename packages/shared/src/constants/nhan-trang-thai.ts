@@ -62,6 +62,8 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   CHO_XAC_NHAN: { nhan: 'Chờ xác nhận', mau: 'orange' },
   DA_XAC_NHAN: { nhan: 'Đã xác nhận', mau: 'green' },
   DANG_KIEM: { nhan: 'Đang kiểm kê', mau: 'blue' },
+  CHO_DOI_SOAT: { nhan: 'Chờ xác nhận thiếu/lỗi', mau: 'orange' },
+  CHO_NHAP_GIA_NCC: { nhan: 'Chờ nhập giá NCC', mau: 'cyan' },
   HOAN_TAT: { nhan: 'Hoàn tất', mau: 'green' },
 
   // Loại kiểm kê

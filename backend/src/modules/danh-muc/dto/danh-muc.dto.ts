@@ -79,6 +79,10 @@ export class CapNhatNhomHangDto {
   @IsOptional()
   @IsNumber()
   mucCanhBao2?: number;
+
+  @IsOptional()
+  @IsString()
+  trangThai?: string;
 }
 
 export class DonViQuyDoiDto {
@@ -186,6 +190,11 @@ export class CapNhatHangHoaDto {
   @IsOptional()
   @IsEnum(LoaiHang)
   loaiHang?: LoaiHang;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'Đơn vị cơ sở không được để trống' })
+  donViCoSo?: string;
 
   @IsOptional()
   @IsNumber()

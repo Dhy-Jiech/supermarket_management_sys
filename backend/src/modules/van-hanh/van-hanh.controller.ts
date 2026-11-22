@@ -13,7 +13,11 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { VanHanhService } from './van-hanh.service';
-import { GhiNhanSaoLuuDto, KiemThuAiDto } from './dto/van-hanh.dto';
+import {
+  GhiNhanSaoLuuDto,
+  KiemThuAiDto,
+  PhanHoiAiDto,
+} from './dto/van-hanh.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
 import { Quyen } from '../../common/decorators/quyen.decorator';
@@ -117,13 +121,31 @@ export class VanHanhController {
     );
   }
 
+  @Get('ai/trang-thai')
+  @ApiOperation({
+    summary:
+      'Kiểm tra trạng thái khởi chạy & nạp sẵn (preload/warmup) của dịch vụ AI Camera',
+  })
+  layTrangThaiAi() {
+    return this.vanHanhService.layTrangThaiAi();
+  }
+
   @Post('ai/kiem-thu')
   @ApiOperation({
     summary:
-      'SRS 8.5 & NFR: Proxy kiểm thử ngoại quan AI từ camera POS (chuyển tiếp AI_URL hoặc mock fallback an toàn)',
+      'SRS 8.5 & NFR: Proxy kiểm thử ngoại quan AI từ camera POS (chuyển tiếp /api/inspect hoặc mock fallback an toàn)',
   })
   kiemThuAi(@Body() dto: KiemThuAiDto) {
     return this.vanHanhService.kiemThuNgoaiQuan(dto);
+  }
+
+  @Post('ai/phan-hoi')
+  @ApiOperation({
+    summary:
+      'Gửi phản hồi Active Learning (Thưởng/Phạt) từ màn hình kiểm thử POS sang AI Camera server',
+  })
+  guiPhanHoiAi(@Body() dto: PhanHoiAiDto) {
+    return this.vanHanhService.guiPhanHoiAi(dto);
   }
 }
 

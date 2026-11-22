@@ -82,7 +82,7 @@ export const useDongBoStore = create<DongBoState>((set, get) => ({
     try {
       const moc = buocTaiLai ? undefined : await danhMucPosRepo.layMocCapNhatSau();
       const banChup = await posApi.layDanhMucPos(moc);
-      await danhMucPosRepo.luuBanChup(banChup);
+      await danhMucPosRepo.luuBanChup(banChup, buocTaiLai || !moc);
       const kq = await danhMucPosRepo.napChiMucRam();
       set({
         lanDongBoDanhMucCuoi: banChup.capNhatDen,

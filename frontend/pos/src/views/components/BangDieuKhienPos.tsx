@@ -11,6 +11,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import { danhMucPosRepo } from '../../models/repositories/danhMucKhoRepository';
 import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
 import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../../viewmodels/useDongBoStore';
@@ -306,15 +307,65 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
         )}
       </div>
 
-      {/* Thẻ Tổng tiền & Thanh toán */}
-      <div className="pos-card" style={{ marginTop: 'auto' }}>
+      {/* Thẻ Tổng tiền & Thanh toán (Deep Navy High-Contrast Cockpit) */}
+      <div className="pos-payment-cockpit">
         <div className="pos-summary-row">
-          <span>Tạm tính ({donHienTai?.dong.length ?? 0} dòng)</span>
-          <span className="so-tien">{dinhDangTienVnd(chiTiet.tongThanhTienGoc)}</span>
+          <span>Tạm tính ({donHienTai?.dong.length ?? 0} mặt hàng)</span>
+          <span className="so-tien" style={{ color: '#f8fafc', fontWeight: 600 }}>
+            {dinhDangTienVnd(chiTiet.tongThanhTienGoc)}
+          </span>
         </div>
-        <div className="pos-summary-row">
-          <span>Giảm khuyến mãi</span>
-          <span className="so-tien">-{dinhDangTienVnd(giamKhuyenMai)}</span>
+        <div className="pos-summary-row" style={{ alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+            <span>Giảm khuyến mãi</span>
+            {chiTiet.khuyenMaiHoaDonDuocChon ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: '#99f6e4',
+                  background: 'rgba(20, 184, 166, 0.16)',
+                  border: '1px solid rgba(45, 212, 191, 0.32)',
+                  borderRadius: 6,
+                  padding: '2px 7px',
+                  width: 'fit-content',
+                  maxWidth: '100%',
+                }}
+              >
+                KM đơn: {chiTiet.khuyenMaiHoaDonDuocChon.tenKm || chiTiet.khuyenMaiHoaDonDuocChon.maKm || 'Giảm theo hóa đơn'}
+                {chiTiet.tongGiamKhuyenMaiDong > 0 &&
+                  ` (-${dinhDangTienVnd(chiTiet.khuyenMaiHoaDonDuocChon.soTienGiam)})`}
+              </span>
+            ) : (() => {
+              const goiY = danhMucPosRepo.layGoiYKhuyenMaiHoaDonChuaDat(chiTiet.tongThanhTienGoc);
+              if (!goiY) return null;
+              return (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    fontSize: 11,
+                    fontWeight: 500,
+                    color: '#fde68a',
+                    background: 'rgba(245, 158, 11, 0.14)',
+                    border: '1px solid rgba(251, 191, 36, 0.32)',
+                    borderRadius: 6,
+                    padding: '2px 7px',
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {goiY.tenKm}: {goiY.thongDiep}
+                </span>
+              );
+            })()}
+          </div>
+          <span className="so-tien" style={{ color: giamKhuyenMai > 0 ? '#5eead4' : '#94a3b8' }}>
+            -{dinhDangTienVnd(giamKhuyenMai)}
+          </span>
         </div>
         <div className="pos-summary-row">
           <span>
@@ -322,23 +373,30 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
             {coGiamTay && (
               <button
                 type="button"
-                className="btn"
-                style={{ marginLeft: 6, padding: '1px 6px', fontSize: 11 }}
+                className="btn btn-ghost-dark"
+                style={{ marginLeft: 8, minHeight: 26, padding: '2px 8px', fontSize: 11 }}
                 onClick={() => goGiamGiaTay('HOA_DON')}
               >
                 Gỡ
               </button>
             )}
           </span>
-          <span className="so-tien">-{dinhDangTienVnd(giamThuCong)}</span>
+          <span className="so-tien" style={{ color: giamThuCong > 0 ? '#fde68a' : '#94a3b8' }}>
+            -{dinhDangTienVnd(giamThuCong)}
+          </span>
         </div>
         <div className="pos-summary-row">
           <span>Giảm voucher điểm</span>
-          <span className="so-tien">-{dinhDangTienVnd(chiTiet.tienGiamVoucher)}</span>
+          <span
+            className="so-tien"
+            style={{ color: chiTiet.tienGiamVoucher > 0 ? '#5eead4' : '#94a3b8' }}
+          >
+            -{dinhDangTienVnd(chiTiet.tienGiamVoucher)}
+          </span>
         </div>
 
         <div className="pos-total-box">
-          <span style={{ fontWeight: 700, fontSize: 15 }}>KHÁCH PHẢI TRẢ</span>
+          <span className="pos-total-label">KHÁCH PHẢI TRẢ</span>
           <span className="pos-total-amount">{dinhDangTienVnd(chiTiet.soTienPhaiTra)}</span>
         </div>
 
@@ -346,25 +404,31 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
           style={{
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
-            gap: 8,
+            gap: 10,
             marginTop: 12,
           }}
         >
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost-dark"
+            style={{ minHeight: 42 }}
             disabled={!coHang}
             onClick={onMoGiamGiaTay}
           >
-            <Percent size={15} /> Giảm giá (F4)
+            <Percent size={15} />
+            Giảm giá
+            <kbd className="btn-kbd">F4</kbd>
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost-dark"
+            style={{ minHeight: 42 }}
             disabled={!billGanNhat}
             onClick={() => void inLaiBillGanNhat(tenNhanVien, mayId, laOffline)}
           >
-            <Printer size={15} /> In lại bill (F7)
+            <Printer size={15} />
+            In lại bill
+            <kbd className="btn-kbd">F7</kbd>
           </button>
           <button
             type="button"
@@ -372,7 +436,9 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
             disabled={!coHang}
             onClick={() => onMoThanhToan('TIEN_MAT')}
           >
-            <Banknote size={18} /> Tiền mặt (F5)
+            <Banknote size={20} />
+            Tiền mặt
+            <kbd className="btn-kbd">F5</kbd>
           </button>
           <button
             type="button"
@@ -380,7 +446,9 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
             disabled={!coHang}
             onClick={() => onMoThanhToan('CHUYEN_KHOAN')}
           >
-            <QrCode size={18} /> QR SePay (F6)
+            <QrCode size={20} />
+            QR SePay
+            <kbd className="btn-kbd">F6</kbd>
           </button>
         </div>
       </div>

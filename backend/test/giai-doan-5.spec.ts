@@ -33,6 +33,7 @@ describe('Giai đoạn 5: Khách Hàng Thân Thiết, Tích/Đổi Điểm, Gi�
   let donViId: string;
   let caId: string;
   let voucher100Id: string; // 100 điểm -> giảm 20.000đ
+  let kmToanChTamDungIds: string[] = [];
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -127,13 +128,36 @@ describe('Giai đoạn 5: Khách Hàng Thân Thiết, Tích/Đổi Điểm, Gi�
     }
 
     // Lấy mức voucher VC100 (100 điểm -> 20.000đ) từ seed
-    const vc100 = await prisma.mucVoucher.findUniqueOrThrow({
-      where: { ma_muc: 'VC100' },
+    const vc100 = await prisma.mucVoucher.findFirstOrThrow({
+      where: { ma_muc: 'VC100', da_xoa_vinh_vien_luc: null },
     });
     voucher100Id = vc100.id;
+
+    const dsKmToanCh = await prisma.khuyenMai.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: null,
+        nhom_hang_id: null,
+        trang_thai: 'HIEU_LUC',
+      },
+      select: { id: true },
+    });
+    kmToanChTamDungIds = dsKmToanCh.map((k) => k.id);
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'TAM_DUNG' },
+      });
+    }
   });
 
   afterAll(async () => {
+    if (kmToanChTamDungIds.length > 0) {
+      await prisma.khuyenMai.updateMany({
+        where: { id: { in: kmToanChTamDungIds } },
+        data: { trang_thai: 'HIEU_LUC' },
+      });
+    }
     await prisma.$disconnect();
   });
 
@@ -328,8 +352,8 @@ describe('Giai đoạn 5: Khách Hàng Thân Thiết, Tích/Đổi Điểm, Gi�
     });
 
     // 4.1 Chọn mức VC300 (cần 300 điểm) khi chỉ có 150 điểm -> 422 KHONG_DU_DIEM
-    const vc300 = await prisma.mucVoucher.findUniqueOrThrow({
-      where: { ma_muc: 'VC300' },
+    const vc300 = await prisma.mucVoucher.findFirstOrThrow({
+      where: { ma_muc: 'VC300', da_xoa_vinh_vien_luc: null },
     });
     await expect(
       khachHangService.giuDiemVoucher(chiNhanhId, kh.id, adminId, {

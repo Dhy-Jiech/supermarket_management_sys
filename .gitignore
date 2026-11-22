@@ -15,3 +15,10 @@ storage/backups/*
 !storage/backups/.gitkeep
 node_modules
 .agents/
+
+# Bản build AI Server đóng gói (nặng ~1.5GB, hàng nghìn file runtime PyInstaller - không đưa lên Git)
+ai_server/
+SupermarketDefectAI/
+*.pt
+*.pth
+*.onnx

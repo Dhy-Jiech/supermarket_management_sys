@@ -3,6 +3,7 @@ import {
   Get,
   Param,
   NotFoundException,
+  Optional,
   Query,
   Res,
   StreamableFile,
@@ -12,6 +13,7 @@ import {
 import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { BaoCaoService } from './bao-cao.service';
+import { BaoCaoPhanTichService } from './bao-cao-phan-tich.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
 import { Quyen } from '../../common/decorators/quyen.decorator';
@@ -27,7 +29,11 @@ import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor
 @UseGuards(JwtAuthGuard, QuyenGuard)
 @UseInterceptors(NhatKyInterceptor)
 export class BaoCaoController {
-  constructor(private readonly baoCaoService: BaoCaoService) {}
+  constructor(
+    private readonly baoCaoService: BaoCaoService,
+    @Optional()
+    private readonly baoCaoPhanTichService?: BaoCaoPhanTichService,
+  ) {}
 
   @Get('doanh-thu')
   @Quyen('bao_cao.ban_hang_kho')
@@ -173,6 +179,97 @@ export class BaoCaoController {
       nguoiDung.hoTen,
       tuNgay,
       denNgay,
+    );
+  }
+
+  @Get('ban-hang-hieu-suat')
+  @Quyen('bao_cao.ban_hang_kho')
+  @ApiOperation({
+    summary:
+      'Tab 1 - Bán hàng & Hiệu suất POS: Chỉ số hóa đơn (AOV, UPT), doanh thu theo PTTT, khung giờ/thứ (Heatmap) & Top bán chạy/chậm',
+  })
+  baoCaoBanHangHieuSuat(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+    @Query('top') top?: string,
+    @Query('tieuChiTop') tieuChiTop?: string,
+  ) {
+    return this.baoCaoPhanTichService!.baoCaoBanHangHieuSuat(
+      nguoiDung.chiNhanhId,
+      { tuNgay, denNgay, top, tieuChiTop },
+    );
+  }
+
+  @Get('nhap-hang-ncc')
+  @Quyen('bao_cao.ban_hang_kho')
+  @ApiOperation({
+    summary:
+      'Tab 2 - Nhập hàng (PO) & Hiệu suất NCC: Số lượng/giá trị PO theo kỳ, tỷ lệ giao đúng hạn, giao đủ & tỷ lệ hàng lỗi NCC',
+  })
+  baoCaoNhapHangNcc(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+    @Query('soNgayGiaoChuan') soNgayGiaoChuan?: string,
+  ) {
+    return this.baoCaoPhanTichService!.baoCaoNhapHangNcc(nguoiDung.chiNhanhId, {
+      tuNgay,
+      denNgay,
+      soNgayGiaoChuan,
+    });
+  }
+
+  @Get('bien-dong-gia-nhap')
+  @Quyen('bao_cao.ban_hang_kho')
+  @ApiOperation({
+    summary:
+      'Tab 2 - Biến động giá nhập theo thời gian & so sánh giữa các NCC theo sản phẩm và đơn vị tính',
+  })
+  baoCaoBienDongGiaNhap(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+    @Query('hangHoaId') hangHoaId?: string,
+    @Query('donViId') donViId?: string,
+  ) {
+    return this.baoCaoPhanTichService!.baoCaoBienDongGiaNhap(
+      nguoiDung.chiNhanhId,
+      { tuNgay, denNgay, hangHoaId, donViId },
+    );
+  }
+
+  @Get('ton-kho-kiem-ke')
+  @Quyen('bao_cao.ban_hang_kho')
+  @ApiOperation({
+    summary:
+      'Tab 3 - Tồn kho & Kiểm kê: Vòng quay tồn kho, số ngày tồn kho, chênh lệch kiểm kê & tỷ lệ hao hụt theo đợt/nhóm hàng',
+  })
+  baoCaoTonKhoKiemKe(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+  ) {
+    return this.baoCaoPhanTichService!.baoCaoTonKhoKiemKe(nguoiDung.chiNhanhId, {
+      tuNgay,
+      denNgay,
+    });
+  }
+
+  @Get('tai-chinh-lai-lo')
+  @Quyen('bao_cao.tai_chinh')
+  @ApiOperation({
+    summary:
+      'Tab 4 - Tài chính (Lãi / Lỗ): Doanh thu gộp, chiết khấu & hoàn trả, giá vốn COGS, lợi nhuận gộp & lợi nhuận ròng theo kỳ',
+  })
+  baoCaoTaiChinhLaiLo(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('tuNgay') tuNgay?: string,
+    @Query('denNgay') denNgay?: string,
+  ) {
+    return this.baoCaoPhanTichService!.baoCaoTaiChinhLaiLo(
+      nguoiDung.chiNhanhId,
+      { tuNgay, denNgay },
     );
   }
 

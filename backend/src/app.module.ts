@@ -18,6 +18,7 @@ import { KiemKeModule } from './modules/kiem-ke/kiem-ke.module';
 import { BaoCaoModule } from './modules/bao-cao/bao-cao.module';
 import { KhachHangModule } from './modules/khach-hang/khach-hang.module';
 import { VanHanhModule } from './modules/van-hanh/van-hanh.module';
+import { ChatbotModule } from './modules/chatbot/chatbot.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { VanHanhModule } from './modules/van-hanh/van-hanh.module';
     BaoCaoModule,
     KhachHangModule,
     VanHanhModule,
+    ChatbotModule,
   ],
   providers: [
     {

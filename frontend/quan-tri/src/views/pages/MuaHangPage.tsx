@@ -49,6 +49,7 @@ import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { useDanhMucQueries, useMuaHangQueries } from '../../viewmodels/useQuanTriQueries';
 import { DonDatHangModal, type DongDatHangForm } from '../components/DonDatHangModal';
 import { NhanHangModal } from '../components/NhanHangModal';
+import { NhapGiaNccModal } from '../components/NhapGiaNccModal';
 
 const TRANG_THAI_NHAN_DUOC = new Set(['DA_GUI', 'THIEU', 'HONG', 'LOI']);
 const TRANG_THAI_CAN_BO_SUNG = new Set(['THIEU', 'HONG', 'LOI']);
@@ -57,6 +58,7 @@ export const MuaHangPage: React.FC = () => {
   const { coQuyen } = useAuthQuanTri();
   const coMuaHang = coQuyen('mua_hang.ghi');
   const coNhanHang = coQuyen('nhan_hang.ghi');
+  const coNhapGia = coQuyen('nhap_hang.nhap_gia');
   const coCongNo = coQuyen('bao_cao.tai_chinh');
 
   const [xemThungRacNcc, setXemThungRacNcc] = useState(false);
@@ -82,6 +84,7 @@ export const MuaHangPage: React.FC = () => {
     yeuCauBoSung,
     taoPhieuNhanHang,
     chotDoiSoatPhieuNhan,
+    nhapGiaPhieuNhan,
     taoPhieuTraHang,
     xacNhanPhieuTraHang,
   } = useMuaHangQueries(xemThungRacNcc, {
@@ -93,6 +96,8 @@ export const MuaHangPage: React.FC = () => {
 
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThaiDon, setLocTrangThaiDon] = useState<string>('TAT_CA');
+  const [locTrangThaiPhieuNhan, setLocTrangThaiPhieuNhan] = useState<string>('TAT_CA');
+  const [phieuNhapGia, setPhieuNhapGia] = useState<PhieuNhanHangQt | null>(null);
 
   // Modals NCC & Công nợ
   const [moNccModal, setMoNccModal] = useState(false);
@@ -132,15 +137,14 @@ export const MuaHangPage: React.FC = () => {
       slTongGiao: number;
       slLoi: number;
       loaiLoi: 'HONG' | 'LOI';
-      giaNhap: number;
       laSaiHang: boolean;
       deXuatTraHang: boolean;
     }[]
   >([]);
 
-  // Modal gắn hàng hóa & giá NCC
+  // Modal gắn hàng hóa NCC (chỉ liên kết 2 chiều, không lưu giá cố định)
   const [nccGanHang, setNccGanHang] = useState<NhaCungCapQt | null>(null);
-  const [dsHangNcc, setDsHangNcc] = useState<{ hangHoaId: string; donGiaNcc: number }[]>([]);
+  const [dsHangNccIds, setDsHangNccIds] = useState<string[]>([]);
   const [hangNccThemId, setHangNccThemId] = useState<string | undefined>(undefined);
 
   const q = tuKhoa.trim().toLowerCase();
@@ -157,16 +161,25 @@ export const MuaHangPage: React.FC = () => {
     });
   }, [donDatHang.data, locTrangThaiDon, q]);
 
+  const soPhieuChoNhapGia = useMemo(
+    () => (phieuNhanHang.data || []).filter((p) => p.trangThai === 'CHO_NHAP_GIA_NCC').length,
+    [phieuNhanHang.data],
+  );
+
   const dsPhieuNhan = useMemo(() => {
     const list = phieuNhanHang.data || [];
-    if (!q) return list;
-    return list.filter(
-      (p) =>
+    return list.filter((p) => {
+      if (locTrangThaiPhieuNhan !== 'TAT_CA' && p.trangThai !== locTrangThaiPhieuNhan) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         p.maPhieu.toLowerCase().includes(q) ||
         (p.maDonDat || '').toLowerCase().includes(q) ||
-        p.tenNcc.toLowerCase().includes(q),
-    );
-  }, [phieuNhanHang.data, q]);
+        p.tenNcc.toLowerCase().includes(q)
+      );
+    });
+  }, [phieuNhanHang.data, locTrangThaiPhieuNhan, q]);
 
   const dsPhieuTra = useMemo(() => {
     const list = phieuTraHang.data || [];
@@ -245,8 +258,8 @@ export const MuaHangPage: React.FC = () => {
     guiNgay?: 'ZALO' | 'PDF';
     chiTietList: {
       hangHoaId: string;
+      donViId?: string;
       slDat: number;
-      donGiaDuKien: number;
       slDeXuat?: number;
       daXemXet?: boolean;
     }[];
@@ -299,7 +312,6 @@ export const MuaHangPage: React.FC = () => {
           slTongGiao: d.slTongGiao ?? d.slThucNhan + d.slLoi,
           slLoi: d.slLoi,
           loaiLoi: d.loaiLoi === 'HONG' ? 'HONG' : 'LOI',
-          giaNhap: d.giaNhap,
           laSaiHang: d.laSaiHang,
           deXuatTraHang: d.deXuatTraHang,
         })),
@@ -326,7 +338,6 @@ export const MuaHangPage: React.FC = () => {
           slThucNhan: d.slTongGiao,
           slLoi: d.slLoi,
           loaiLoi: d.slLoi > 0 ? d.loaiLoi : undefined,
-          giaNhap: d.giaNhap,
           maLo: d.maLo.trim() || undefined,
           hanSuDung: d.hanSuDung.trim() || undefined,
         })),
@@ -337,12 +348,7 @@ export const MuaHangPage: React.FC = () => {
 
   const moModalGanHangNcc = (ncc: NhaCungCapQt) => {
     setNccGanHang(ncc);
-    setDsHangNcc(
-      (ncc.hangHoaCungCap || []).map((h) => ({
-        hangHoaId: h.hangHoaId,
-        donGiaNcc: h.donGiaNcc,
-      })),
-    );
+    setDsHangNccIds((ncc.hangHoaCungCap || []).map((h) => h.hangHoaId));
     setHangNccThemId(undefined);
   };
 
@@ -350,7 +356,7 @@ export const MuaHangPage: React.FC = () => {
     if (!nccGanHang) return;
     await ganHangHoaNcc.mutateAsync({
       nccId: nccGanHang.id,
-      danhSach: dsHangNcc,
+      hangHoaIds: dsHangNccIds,
     });
     setNccGanHang(null);
   };
@@ -422,10 +428,15 @@ export const MuaHangPage: React.FC = () => {
                 render: (_, r) => r.chiTietList.length,
               },
               {
-                title: 'Tổng dự kiến',
+                title: 'Giá trị đã chốt',
                 dataIndex: 'tongTien',
                 align: 'right',
-                render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                render: (v) =>
+                  Number(v ?? 0) > 0 ? (
+                    <span className="so-tien">{dinhDangTienVnd(v)}</span>
+                  ) : (
+                    <Typography.Text type="secondary">Chờ báo giá</Typography.Text>
+                  ),
               },
               {
                 title: 'Kênh gửi',
@@ -547,76 +558,139 @@ export const MuaHangPage: React.FC = () => {
       ? [
           {
             key: 'phieu-nhan',
-            label: `Phiếu nhận hàng (${dsPhieuNhan.length})`,
+            label: (
+              <Space size={6}>
+                <span>Phiếu nhận hàng ({dsPhieuNhan.length})</span>
+                {soPhieuChoNhapGia > 0 && (
+                  <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                    {soPhieuChoNhapGia} chờ nhập giá
+                  </Tag>
+                )}
+              </Space>
+            ),
             children: (
-              <Table<PhieuNhanHangQt>
-                size="small"
-                loading={phieuNhanHang.isLoading}
-                rowKey="id"
-                dataSource={dsPhieuNhan}
-                pagination={{ pageSize: 10 }}
-                columns={[
-                  { title: 'Mã phiếu', dataIndex: 'maPhieu', width: 155 },
-                  {
-                    title: 'Ngày nhận',
-                    dataIndex: 'ngayNhan',
-                    width: 150,
-                    render: (v) => dinhDangNgayGioVn(v),
-                  },
-                  {
-                    title: 'Đơn đặt',
-                    dataIndex: 'maDonDat',
-                    width: 150,
-                    render: (v) => v || 'Nhận trực tiếp',
-                  },
-                  { title: 'Nhà cung cấp', dataIndex: 'tenNcc' },
-                  { title: 'Người nhận', dataIndex: 'nguoiNhan', width: 140 },
-                  {
-                    title: 'Tiền nhập kho',
-                    dataIndex: 'tongTienNhap',
-                    align: 'right',
-                    render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                  },
-                  {
-                    title: 'Kết quả',
-                    dataIndex: 'ketQua',
-                    width: 130,
-                    render: (v) => {
-                      const tt = layNhanTrangThaiDonHang(v);
-                      return <Tag color={tt.mau}>{tt.nhan}</Tag>;
+              <div>
+                <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <Segmented
+                    value={locTrangThaiPhieuNhan}
+                    onChange={(v) => setLocTrangThaiPhieuNhan(String(v))}
+                    options={[
+                      { label: `Tất cả (${(phieuNhanHang.data || []).length})`, value: 'TAT_CA' },
+                      { label: 'Chờ xác nhận thiếu/lỗi', value: 'CHO_DOI_SOAT' },
+                      {
+                        label: `Chờ nhập giá NCC (${soPhieuChoNhapGia})`,
+                        value: 'CHO_NHAP_GIA_NCC',
+                      },
+                      { label: 'Hoàn tất', value: 'HOAN_TAT' },
+                    ]}
+                  />
+                </div>
+                <Table<PhieuNhanHangQt>
+                  size="small"
+                  loading={phieuNhanHang.isLoading}
+                  rowKey="id"
+                  dataSource={dsPhieuNhan}
+                  pagination={{ pageSize: 10 }}
+                  scroll={{ x: 1080 }}
+                  columns={[
+                    { title: 'Mã phiếu', dataIndex: 'maPhieu', width: 155 },
+                    {
+                      title: 'Ngày nhận',
+                      dataIndex: 'ngayNhan',
+                      width: 145,
+                      render: (v) => dinhDangNgayGioVn(v),
                     },
-                  },
-                  {
-                    title: 'Đối soát',
-                    width: 115,
-                    render: (_, r) =>
-                      r.daDoiSoat ? (
-                        <Tag color="green">Đã đối soát</Tag>
-                      ) : (
-                        <Tag color="gold">Chờ đối soát</Tag>
-                      ),
-                  },
-                  {
-                    title: 'Thao tác',
-                    width: 130,
-                    render: (_, r) =>
-                      r.daDoiSoat ? (
-                        <Button size="small" disabled icon={<CheckOutlined />}>
-                          Đã đối soát
-                        </Button>
-                      ) : (
-                        <Button
-                          size="small"
-                          type="primary"
-                          icon={<SwapOutlined />}
-                          onClick={() => void moDoiSoat(r.id)}
-                        >
-                          Đối soát
-                        </Button>
-                      ),
-                  },
-                ]}
-              />
+                    {
+                      title: 'Đơn đặt',
+                      dataIndex: 'maDonDat',
+                      width: 145,
+                      render: (v) => v || 'Nhận trực tiếp',
+                    },
+                    { title: 'Nhà cung cấp', dataIndex: 'tenNcc' },
+                    { title: 'Người nhận', dataIndex: 'nguoiNhan', width: 130 },
+                    {
+                      title: 'Kết quả kiểm',
+                      dataIndex: 'ketQua',
+                      width: 120,
+                      render: (v) => {
+                        const tt = layNhanTrangThaiDonHang(v);
+                        return <Tag color={tt.mau}>{tt.nhan}</Tag>;
+                      },
+                    },
+                    {
+                      title: 'Trạng thái quy trình',
+                      dataIndex: 'trangThai',
+                      width: 170,
+                      render: (v: string, r) => {
+                        const tt = layNhanTrangThai(v || (r.daDoiSoat ? 'CHO_NHAP_GIA_NCC' : 'CHO_DOI_SOAT'));
+                        return <Tag color={tt.mau}>{tt.nhan}</Tag>;
+                      },
+                    },
+                    {
+                      title: 'Tiền hàng đạt',
+                      dataIndex: 'tongTienNhap',
+                      align: 'right',
+                      width: 135,
+                      render: (v, r) =>
+                        r.trangThai === 'HOAN_TAT' ? (
+                          <strong className="so-tien" style={{ color: '#0d9488' }}>
+                            {dinhDangTienVnd(v)}
+                          </strong>
+                        ) : (
+                          <Typography.Text type="secondary">Chưa chốt giá</Typography.Text>
+                        ),
+                    },
+                    {
+                      title: 'Thao tác',
+                      width: 210,
+                      render: (_, r) => {
+                        if (!r.daDoiSoat || r.trangThai === 'CHO_DOI_SOAT') {
+                          return (
+                            <Button
+                              size="small"
+                              type="primary"
+                              icon={<SwapOutlined />}
+                              onClick={() => void moDoiSoat(r.id)}
+                            >
+                              Xác nhận thiếu/lỗi
+                            </Button>
+                          );
+                        }
+                        if (r.trangThai === 'CHO_NHAP_GIA_NCC') {
+                          return coNhapGia ? (
+                            <Button
+                              size="small"
+                              type="primary"
+                              icon={<DollarOutlined />}
+                              onClick={() => setPhieuNhapGia(r)}
+                            >
+                              Nhập giá NCC
+                            </Button>
+                          ) : (
+                            <Tag color="cyan">Chờ Quản lý nhập giá</Tag>
+                          );
+                        }
+                        return (
+                          <Space size={4}>
+                            <Tag color="green" icon={<CheckOutlined />}>
+                              Đã chốt giá
+                            </Tag>
+                            {coNhapGia && (
+                              <Button
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => setPhieuNhapGia(r)}
+                              >
+                                Sửa giá
+                              </Button>
+                            )}
+                          </Space>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              </div>
             ),
           },
           {
@@ -701,7 +775,6 @@ export const MuaHangPage: React.FC = () => {
                             donViCoSo: x.donViCoSo,
                             slDeXuat: x.slDeXuat,
                             slDat: x.slDeXuat > 0 ? x.slDeXuat : 10,
-                            donGiaDuKien: x.donGiaUocTinh,
                             daXemXet: true,
                           })),
                         );
@@ -764,6 +837,31 @@ export const MuaHangPage: React.FC = () => {
             loading={nhaCungCap.isLoading}
             dataSource={dsNcc}
             pagination={{ pageSize: 10 }}
+            expandable={{
+              expandedRowRender: (ncc) => {
+                const dsSp = ncc.hangHoaCungCap || [];
+                if (dsSp.length === 0) {
+                  return (
+                    <Typography.Text type="secondary">
+                      Chưa gắn mặt hàng nào cho nhà cung cấp này. Nhấn &quot;Hàng cung ứng&quot; để gắn mặt hàng.
+                    </Typography.Text>
+                  );
+                }
+                return (
+                  <Table
+                    size="small"
+                    rowKey="hangHoaId"
+                    pagination={false}
+                    dataSource={dsSp}
+                    columns={[
+                      { title: 'Mã hàng', dataIndex: 'maHang', width: 140 },
+                      { title: 'Tên mặt hàng', dataIndex: 'tenHang' },
+                      { title: 'ĐVT cơ sở', dataIndex: 'donViCoSo', width: 120 },
+                    ]}
+                  />
+                );
+              },
+            }}
             columns={[
               { title: 'Mã NCC', dataIndex: 'maNcc', width: 110 },
               { title: 'Tên NCC', dataIndex: 'tenNcc' },
@@ -797,6 +895,10 @@ export const MuaHangPage: React.FC = () => {
                             </Button>
                             <Popconfirm
                               title="Xóa vĩnh viễn nhà cung cấp này?"
+                              description="Nhà cung cấp sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu phiếu nhập/công nợ/báo cáo cũ vẫn được giữ nguyên."
+                              okText="Xóa vĩnh viễn"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
                               onConfirm={() => xoaVinhVienNcc.mutate(r.id)}
                             >
                               <Button size="small" danger icon={<DeleteOutlined />}>
@@ -812,7 +914,7 @@ export const MuaHangPage: React.FC = () => {
                                 icon={<AppstoreOutlined />}
                                 onClick={() => moModalGanHangNcc(r)}
                               >
-                                Hàng & Giá ({r.hangHoaCungCap?.length ?? 0})
+                                Hàng cung ứng ({r.hangHoaCungCap?.length ?? 0})
                               </Button>
                             )}
                             {coMuaHang && (
@@ -1087,7 +1189,9 @@ export const MuaHangPage: React.FC = () => {
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Ngày lập">{dinhDangNgayGioVn(donChiTiet.ngayLap)}</Descriptions.Item>
-              <Descriptions.Item label="Tổng dự kiến">{dinhDangTienVnd(donChiTiet.tongTien)}</Descriptions.Item>
+              <Descriptions.Item label="Giá trị đã chốt">
+                {donChiTiet.tongTien > 0 ? dinhDangTienVnd(donChiTiet.tongTien) : 'Chưa chốt giá NCC'}
+              </Descriptions.Item>
               <Descriptions.Item label="Ghi chú" span={2}>{donChiTiet.ghiChu || '—'}</Descriptions.Item>
             </Descriptions>
             <Table
@@ -1098,15 +1202,10 @@ export const MuaHangPage: React.FC = () => {
               columns={[
                 { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
                 { title: 'Tên hàng', dataIndex: 'tenHang' },
+                { title: 'ĐV cơ sở', dataIndex: 'donViCoSo', width: 90 },
                 { title: 'SL đặt', dataIndex: 'slDat', align: 'right' },
                 { title: 'Đã nhận', dataIndex: 'slDaNhan', align: 'right' },
                 { title: 'Còn lại', dataIndex: 'slConLai', align: 'right' },
-                {
-                  title: 'Đơn giá dự kiến',
-                  dataIndex: 'donGiaDuKien',
-                  align: 'right',
-                  render: (v) => dinhDangTienVnd(v),
-                },
               ]}
             />
           </Space>
@@ -1162,12 +1261,12 @@ export const MuaHangPage: React.FC = () => {
         />
       </Modal>
 
-      {/* Modal Đối soát phiếu nhận */}
+      {/* Modal Xác nhận hàng thiếu & hàng lỗi (Đối soát phiếu nhận) */}
       <Modal
-        title={`Đối soát phiếu nhận: ${doiSoatData?.maPhieu || ''}`}
+        title={`Xác nhận hàng thiếu & hàng lỗi — Phiếu ${doiSoatData?.maPhieu || ''}`}
         open={Boolean(doiSoatData)}
         onCancel={() => setDoiSoatData(null)}
-        width={1120}
+        width={1040}
         footer={
           <Space>
             <Button onClick={() => setDoiSoatData(null)}>Đóng</Button>
@@ -1178,7 +1277,7 @@ export const MuaHangPage: React.FC = () => {
                 loading={chotDoiSoatPhieuNhan.isPending}
                 onClick={() => void xuLyChotDoiSoat()}
               >
-                Chốt đối soát & Đồng bộ kho/công nợ
+                Xác nhận hàng thiếu &amp; hàng lỗi
               </Button>
             )}
             {doiSoatData?.dongDoiSoat.some((d) => d.deXuatTraHang) && (
@@ -1187,7 +1286,7 @@ export const MuaHangPage: React.FC = () => {
                 loading={taoPhieuTraHang.isPending}
                 onClick={() => void lapPhieuTraTuDoiSoat()}
               >
-                Lập & Xác nhận phiếu trả hàng sai hàng
+                Lập &amp; Xác nhận phiếu trả hàng sai hàng
               </Button>
             )}
           </Space>
@@ -1200,23 +1299,23 @@ export const MuaHangPage: React.FC = () => {
               showIcon
               message={
                 doiSoatData.daDoiSoat
-                  ? 'Phiếu này đã chốt đối soát — không thể chỉnh sửa hoặc đối soát lại.'
-                  : 'Bạn có thể sửa Tổng SL giao tới, SL lỗi (trả lại ngay), Mã lô, Hạn sử dụng hoặc Giá nhập trước khi bấm Chốt đối soát. Hệ thống sẽ tự động đồng bộ tồn kho FEFO và công nợ NCC.'
+                  ? 'Phiếu này đã xác nhận xong hàng thiếu & hàng lỗi.'
+                  : 'Kiểm tra và chốt lại Tổng SL giao tới, SL lỗi (trả NCC ngay, không tính công nợ), Mã lô và Hạn sử dụng. Sau khi xác nhận, phiếu chuyển sang trạng thái "Chờ nhập giá NCC" để Quản lý nhập giá thực tế.'
               }
             />
             <Table
               size="small"
               rowKey="chiTietId"
               pagination={false}
-              scroll={{ x: 1020 }}
+              scroll={{ x: 880 }}
               dataSource={doiSoatEdits}
               columns={[
                 { title: 'Mã hàng', dataIndex: 'maHang', width: 95 },
-                { title: 'Tên hàng', dataIndex: 'tenHang', width: 170 },
-                { title: 'SL đặt', dataIndex: 'slDat', width: 65, align: 'right' },
+                { title: 'Tên hàng', dataIndex: 'tenHang', width: 185 },
+                { title: 'SL đặt', dataIndex: 'slDat', width: 70, align: 'right' },
                 {
                   title: 'Tổng SL giao tới',
-                  width: 110,
+                  width: 115,
                   render: (_, r, idx) =>
                     doiSoatData.daDoiSoat || r.laSaiHang ? (
                       <span>{r.slTongGiao}</span>
@@ -1239,7 +1338,7 @@ export const MuaHangPage: React.FC = () => {
                 },
                 {
                   title: 'SL lỗi (trả ngay)',
-                  width: 145,
+                  width: 150,
                   render: (_, r, idx) =>
                     doiSoatData.daDoiSoat || r.laSaiHang ? (
                       <span>{r.slLoi}</span>
@@ -1277,7 +1376,7 @@ export const MuaHangPage: React.FC = () => {
                 },
                 {
                   title: 'SL đạt chuẩn',
-                  width: 90,
+                  width: 105,
                   align: 'right',
                   render: (_, r) => {
                     if (r.laSaiHang) return <Tag color="purple">0 (Sai hàng)</Tag>;
@@ -1286,31 +1385,8 @@ export const MuaHangPage: React.FC = () => {
                   },
                 },
                 {
-                  title: 'Giá nhập (đ)',
-                  width: 115,
-                  render: (_, r, idx) =>
-                    doiSoatData.daDoiSoat || r.laSaiHang ? (
-                      <span className="so-tien">{dinhDangTienVnd(r.giaNhap)}</span>
-                    ) : (
-                      <InputNumber
-                        min={0}
-                        step={1000}
-                        size="small"
-                        style={{ width: '100%' }}
-                        value={r.giaNhap}
-                        onChange={(v) =>
-                          setDoiSoatEdits((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, giaNhap: Number(v ?? 0) } : item,
-                            ),
-                          )
-                        }
-                      />
-                    ),
-                },
-                {
                   title: 'Mã lô',
-                  width: 120,
+                  width: 125,
                   render: (_, r, idx) =>
                     doiSoatData.daDoiSoat || r.laSaiHang ? (
                       <span>{r.maLo || '—'}</span>
@@ -1330,7 +1406,7 @@ export const MuaHangPage: React.FC = () => {
                 },
                 {
                   title: 'Hạn sử dụng',
-                  width: 130,
+                  width: 135,
                   render: (_, r, idx) =>
                     doiSoatData.daDoiSoat || r.laSaiHang ? (
                       <span>{r.hanSuDung || '—'}</span>
@@ -1349,48 +1425,52 @@ export const MuaHangPage: React.FC = () => {
                       />
                     ),
                 },
-                {
-                  title: 'Thành tiền',
-                  width: 110,
-                  align: 'right',
-                  render: (_, r) => {
-                    if (r.laSaiHang) return '0 đ';
-                    const dat = Math.max(0, Number((r.slTongGiao - r.slLoi).toFixed(3)));
-                    return (
-                      <span className="so-tien">{dinhDangTienVnd(Math.round(dat * r.giaNhap))}</span>
-                    );
-                  },
-                },
               ]}
             />
           </Space>
         )}
       </Modal>
 
-      {/* Modal Gán hàng hóa & Giá NCC */}
+      {/* Modal Quản lý nhập giá NCC báo (chỉ mở cho phiếu đã xác nhận thiếu/lỗi) */}
+      <NhapGiaNccModal
+        open={Boolean(phieuNhapGia)}
+        phieu={phieuNhapGia}
+        dangLuu={nhapGiaPhieuNhan.isPending}
+        onCancel={() => setPhieuNhapGia(null)}
+        onLuuGia={async (payload) => {
+          await nhapGiaPhieuNhan.mutateAsync(payload);
+        }}
+      />
+
+      {/* Modal Gán hàng hóa cung ứng của NCC (không lưu giá nhập cố định) */}
       <Modal
-        title={`Gán mặt hàng & Giá nhập NCC: ${nccGanHang?.tenNcc || ''}`}
+        title={`Mặt hàng cung ứng của NCC: ${nccGanHang?.tenNcc || ''}`}
         open={Boolean(nccGanHang)}
         onCancel={() => setNccGanHang(null)}
         onOk={() => void xuLyLuuHangNcc()}
         okText="Lưu danh sách mặt hàng"
         confirmLoading={ganHangHoaNcc.isPending}
-        width={760}
+        width={680}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Liên kết Nhà cung cấp ↔ Hàng hóa chỉ xác định danh sách sản phẩm cung ứng (không lưu giá nhập cố định). Giá nhập thực tế do Quản lý nhập theo từng lần giao hàng sau khi xác nhận hàng thiếu/lỗi."
+          />
           <Space wrap>
             <Select
               showSearch
               allowClear
               placeholder="Chọn mặt hàng để gắn cho NCC..."
-              style={{ width: 420 }}
+              style={{ width: 440 }}
               value={hangNccThemId}
               onChange={(v) => setHangNccThemId(v)}
               filterOption={(input, opt) =>
                 String(opt?.label || '').toLowerCase().includes(input.toLowerCase())
               }
               options={(hangHoa.data || [])
-                .filter((h) => !dsHangNcc.some((x) => x.hangHoaId === h.id))
+                .filter((h) => !dsHangNccIds.includes(h.id))
                 .map((h) => ({
                   value: h.id,
                   label: `${h.maHang} — ${h.tenHang} (${h.donViCoSo})`,
@@ -1401,15 +1481,7 @@ export const MuaHangPage: React.FC = () => {
               disabled={!hangNccThemId}
               onClick={() => {
                 if (!hangNccThemId) return;
-                const hh = (hangHoa.data || []).find((h) => h.id === hangNccThemId);
-                const giaMacDinh =
-                  hh?.donViQuyDoi.find((d) => d.laCoSo)?.giaBan ??
-                  hh?.donViQuyDoi[0]?.giaBan ??
-                  0;
-                setDsHangNcc((prev) => [
-                  ...prev,
-                  { hangHoaId: hangNccThemId, donGiaNcc: giaMacDinh },
-                ]);
+                setDsHangNccIds((prev) => [...prev, hangNccThemId]);
                 setHangNccThemId(undefined);
               }}
             >
@@ -1418,46 +1490,40 @@ export const MuaHangPage: React.FC = () => {
           </Space>
           <Table
             size="small"
-            rowKey="hangHoaId"
+            rowKey={(id) => id}
             pagination={false}
-            dataSource={dsHangNcc}
+            dataSource={dsHangNccIds}
+            locale={{ emptyText: 'Chưa gắn mặt hàng nào cho NCC này' }}
             columns={[
               {
                 title: 'Mặt hàng',
-                render: (_, r) => {
-                  const hh = (hangHoa.data || []).find((h) => h.id === r.hangHoaId);
-                  return hh ? `${hh.maHang} — ${hh.tenHang} (${hh.donViCoSo})` : r.hangHoaId;
+                render: (_, id) => {
+                  const hh = (hangHoa.data || []).find((h) => h.id === id);
+                  return hh ? (
+                    <Typography.Text strong>
+                      {hh.maHang} — {hh.tenHang}
+                    </Typography.Text>
+                  ) : (
+                    id
+                  );
                 },
               },
               {
-                title: 'Giá bán của NCC (đ)',
-                width: 180,
-                render: (_, r, idx) => (
-                  <InputNumber
-                    min={0}
-                    step={1000}
-                    style={{ width: '100%' }}
-                    value={r.donGiaNcc}
-                    onChange={(v) =>
-                      setDsHangNcc((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, donGiaNcc: Number(v ?? 0) } : item,
-                        ),
-                      )
-                    }
-                  />
-                ),
+                title: 'ĐVT cơ sở',
+                width: 110,
+                render: (_, id) =>
+                  (hangHoa.data || []).find((h) => h.id === id)?.donViCoSo || '—',
               },
               {
                 title: '',
                 width: 55,
-                render: (_, r) => (
+                render: (_, id) => (
                   <Button
                     size="small"
                     danger
                     icon={<DeleteOutlined />}
                     onClick={() =>
-                      setDsHangNcc((prev) => prev.filter((x) => x.hangHoaId !== r.hangHoaId))
+                      setDsHangNccIds((prev) => prev.filter((x) => x !== id))
                     }
                   />
                 ),

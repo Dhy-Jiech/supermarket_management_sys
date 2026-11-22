@@ -115,22 +115,55 @@ export class KhoController {
   // 3. Cảnh báo (FR-KHO-04)
   @Get('canh-bao')
   @ApiOperation({
-    summary: 'FR-KHO-04: Danh sách cảnh báo cận date, hết hạn, tồn thấp, giá nhập',
+    summary:
+      'FR-KHO-04: Danh sách thông báo/cảnh báo hỗ trợ lọc theo phân loại, mức độ và trạng thái đọc',
   })
   layDanhSachCanhBao(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('loai') loai?: LoaiCanhBao,
     @Query('daXem') daXem?: string,
+    @Query('is_read') isRead?: string,
     @Query('chuaXem') chuaXem?: string,
+    @Query('nhomThongBao') nhomThongBao?: string,
+    @Query('category') category?: string,
+    @Query('mucDoNghiemTrong') mucDoNghiemTrong?: string,
+    @Query('severity') severity?: string,
   ) {
     let filterDaXem: boolean | undefined;
-    if (daXem !== undefined) filterDaXem = daXem === 'true';
+    const rawDaXem = daXem ?? isRead;
+    if (rawDaXem !== undefined) filterDaXem = rawDaXem === 'true';
     else if (chuaXem === 'true') filterDaXem = false;
 
     return this.khoService.layDanhSachCanhBao(
       nguoiDung.chiNhanhId,
       loai,
       filterDaXem,
+      nhomThongBao ?? category,
+      mucDoNghiemTrong ?? severity,
+    );
+  }
+
+  @Get('canh-bao/thong-ke')
+  @ApiOperation({
+    summary: 'Thống kê số lượng thông báo chưa đọc theo từng phân loại',
+  })
+  layThongKeCanhBao(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.khoService.layThongKeCanhBaoChuaDoc(nguoiDung.chiNhanhId);
+  }
+
+  @Post('canh-bao/da-xem-tat-ca')
+  @ApiOperation({
+    summary: 'Đánh dấu đã đọc toàn bộ thông báo hoặc theo phân loại',
+  })
+  danhDauDaXemTatCa(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('nhomThongBao') nhomThongBao?: string,
+    @Query('category') category?: string,
+    @Body() body?: { nhomThongBao?: string; category?: string },
+  ) {
+    return this.khoService.danhDauDaXemTatCa(
+      nguoiDung.chiNhanhId,
+      nhomThongBao ?? category ?? body?.nhomThongBao ?? body?.category,
     );
   }
 

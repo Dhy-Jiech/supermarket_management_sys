@@ -8,13 +8,115 @@
  * - Làm tròn nửa lên đến 1 đồng tại từng dòng hàng.
  */
 
+import type { DonViGiamGia, LoaiDieuKienKhuyenMai } from '../types/khuyen-mai.js';
+
 export interface KhuyenMaiApDung {
   id: string;
+  maKm?: string;
+  tenKm?: string;
   loai: 'GIAM_PHAN_TRAM' | 'GIAM_SO_TIEN' | 'HA_GIA';
+  donViGiam?: DonViGiamGia;
   mucGiam: number; // Tỷ lệ % (1-100) hoặc số tiền VND
   mucGiamToiDa?: number; // Trần giảm tối đa VND
+  loaiDieuKien?: LoaiDieuKienKhuyenMai;
+  giaTriDonToiThieu?: number;
   apDungTheoLo?: boolean;
   loHangId?: string;
+}
+
+export interface KhuyenMaiHoaDonInput {
+  id?: string;
+  maKm?: string;
+  tenKm?: string;
+  donViGiam?: DonViGiamGia;
+  mucGiam?: number;
+  mucGiamPhanTram?: number;
+  mucGiamSoTien?: number;
+  mucGiamToiDa?: number;
+  loaiDieuKien?: LoaiDieuKienKhuyenMai;
+  giaTriDonToiThieu?: number;
+}
+
+export interface KetQuaDieuKienKhuyenMai {
+  duDieuKien: boolean;
+  conThieu: number;
+  thongDiep?: string;
+}
+
+/**
+ * Kiểm tra điều kiện áp dụng khuyến mãi (TAT_CA hoặc DON_TOI_THIEU so với tổng tạm tính gốc)
+ */
+export function kiemTraDieuKienKhuyenMai(
+  km: { loaiDieuKien?: LoaiDieuKienKhuyenMai; giaTriDonToiThieu?: number },
+  tongThanhTienGoc: number
+): KetQuaDieuKienKhuyenMai {
+  const loaiDk = km.loaiDieuKien ?? 'TAT_CA';
+  const nguong = km.giaTriDonToiThieu ?? 0;
+  if (loaiDk === 'DON_TOI_THIEU' && nguong > 0 && tongThanhTienGoc < nguong) {
+    const conThieu = Math.max(0, Math.round(nguong - tongThanhTienGoc));
+    return {
+      duDieuKien: false,
+      conThieu,
+      thongDiep: `Đơn hàng chưa đạt mức tối thiểu ${nguong.toLocaleString('vi-VN')}đ (cần mua thêm ${conThieu.toLocaleString('vi-VN')}đ)`,
+    };
+  }
+  return { duDieuKien: true, conThieu: 0 };
+}
+
+/**
+ * Tính số tiền giảm cho một khuyến mãi theo hóa đơn (hỗ trợ cả % và VNĐ + điều kiện đơn tối thiểu)
+ */
+export function tinhTienGiamKhuyenMaiHoaDon(
+  km: KhuyenMaiHoaDonInput,
+  tongThanhTienGoc: number,
+  tongSauGiamDong: number
+): number {
+  if (tongSauGiamDong <= 0) return 0;
+  const dk = kiemTraDieuKienKhuyenMai(km, tongThanhTienGoc);
+  if (!dk.duDieuKien) return 0;
+
+  let giam = 0;
+  const laPhanTram =
+    km.donViGiam === 'PHAN_TRAM' ||
+    (km.donViGiam === undefined && km.mucGiamPhanTram !== undefined && km.mucGiamPhanTram > 0);
+
+  if (laPhanTram) {
+    const phanTram = km.mucGiamPhanTram ?? km.mucGiam ?? 0;
+    if (phanTram > 0) {
+      giam = lamTronNuaLen((tongSauGiamDong * phanTram) / 100);
+    }
+  } else {
+    const soTien = km.mucGiamSoTien ?? km.mucGiam ?? 0;
+    if (soTien > 0) {
+      giam = lamTronNuaLen(soTien);
+    }
+  }
+
+  if (km.mucGiamToiDa && km.mucGiamToiDa > 0) {
+    giam = Math.min(giam, km.mucGiamToiDa);
+  }
+
+  return Math.max(0, Math.min(giam, tongSauGiamDong));
+}
+
+/**
+ * Chọn chương trình khuyến mãi hóa đơn tốt nhất trong danh sách các KM đủ điều kiện
+ */
+export function chonKhuyenMaiHoaDonTotNhat<T extends KhuyenMaiHoaDonInput>(
+  dsKm: T[],
+  tongThanhTienGoc: number,
+  tongSauGiamDong: number
+): T | undefined {
+  let totNhat: T | undefined;
+  let giamMax = 0;
+  for (const km of dsKm) {
+    const giam = tinhTienGiamKhuyenMaiHoaDon(km, tongThanhTienGoc, tongSauGiamDong);
+    if (giam > giamMax) {
+      giamMax = giam;
+      totNhat = km;
+    }
+  }
+  return totNhat;
 }
 
 export interface GiamGiaTayInput {
@@ -60,11 +162,7 @@ export interface VoucherInput {
 
 export interface TinhTienHoaDonInput {
   dongHangList: DongHangInput[];
-  khuyenMaiHoaDon?: {
-    mucGiamPhanTram?: number;
-    mucGiamSoTien?: number;
-    mucGiamToiDa?: number;
-  };
+  khuyenMaiHoaDon?: KhuyenMaiHoaDonInput;
   giamTayHoaDon?: GiamGiaTayInput;
   voucher?: VoucherInput;
 }
@@ -75,6 +173,12 @@ export interface TinhTienHoaDonKetQua {
   tongGiamKhuyenMaiDong: number;
   tongGiamTayDong: number;
   tongGiamHoaDon: number;
+  khuyenMaiHoaDonDuocChon?: {
+    id?: string;
+    maKm?: string;
+    tenKm?: string;
+    soTienGiam: number;
+  };
   tongGiamTayHoaDon: number;
   tienGiamVoucher: number;
   tongTienGiam: number;
@@ -96,26 +200,33 @@ export function tinhKhuyenMaiDongTotNhat(
   thanhTienGoc: number,
   giaBan: number,
   soLuong: number,
-  kmList?: KhuyenMaiApDung[]
+  kmList?: KhuyenMaiApDung[],
+  tongThanhTienGocDon?: number
 ): { tienGiam: number; kmChon?: KhuyenMaiApDung } {
   if (!kmList || kmList.length === 0) {
     return { tienGiam: 0 };
   }
 
+  const tongDeKiemTra = tongThanhTienGocDon ?? thanhTienGoc;
   let tienGiamMax = 0;
   let kmDuocChon: KhuyenMaiApDung | undefined = undefined;
 
   for (const km of kmList) {
+    if (!kiemTraDieuKienKhuyenMai(km, tongDeKiemTra).duDieuKien) {
+      continue;
+    }
+
     let giam = 0;
-    if (km.loai === 'GIAM_PHAN_TRAM') {
+    const laPhanTram =
+      km.loai === 'GIAM_PHAN_TRAM' ||
+      (km.loai === 'HA_GIA' && km.donViGiam === 'PHAN_TRAM');
+
+    if (laPhanTram) {
       giam = lamTronNuaLen((thanhTienGoc * km.mucGiam) / 100);
-    } else if (km.loai === 'GIAM_SO_TIEN') {
-      giam = lamTronNuaLen(km.mucGiam * soLuong);
-    } else if (km.loai === 'HA_GIA') {
-      const giaSauHa = km.mucGiam;
-      if (giaSauHa < giaBan) {
-        giam = lamTronNuaLen((giaBan - giaSauHa) * soLuong);
-      }
+    } else if (km.loai === 'GIAM_SO_TIEN' || km.loai === 'HA_GIA') {
+      // Cả GIAM_SO_TIEN và HA_GIA theo VNĐ đều tính là số tiền giảm đi trên mỗi đơn vị, giá sau giảm >= 0
+      const giamMoiDonVi = Math.max(0, Math.min(km.mucGiam, giaBan));
+      giam = lamTronNuaLen(giamMoiDonVi * soLuong);
     }
 
     if (km.mucGiamToiDa && km.mucGiamToiDa > 0) {
@@ -123,7 +234,7 @@ export function tinhKhuyenMaiDongTotNhat(
     }
 
     // Không giảm quá thành tiền gốc
-    giam = Math.min(giam, thanhTienGoc);
+    giam = Math.max(0, Math.min(giam, thanhTienGoc));
 
     if (giam > tienGiamMax) {
       tienGiamMax = giam;
@@ -148,25 +259,30 @@ export function tinhTienHoaDon(input: TinhTienHoaDonInput): TinhTienHoaDonKetQua
 
   const dongKetQuaTam: DongHangKetQua[] = [];
 
-  // Bước 1 & 2 & Giảm tay dòng: Xử lý từng dòng hàng
-  for (const dong of input.dongHangList) {
+  // Tính trước tổng tạm tính gốc của toàn đơn để kiểm tra điều kiện DON_TOI_THIEU nhất quán
+  const tongThanhTienGocTruoc = input.dongHangList.reduce((acc, dong) => {
     if (dong.soLuong <= 0) {
       throw new Error(`DU_LIEU_KHONG_HOP_LE: Số lượng dòng ${dong.dongId} phải lớn hơn 0`);
     }
     if (dong.giaBan < 0) {
       throw new Error(`DU_LIEU_KHONG_HOP_LE: Giá bán dòng ${dong.dongId} không được âm`);
     }
+    return acc + lamTronNuaLen(dong.soLuong * dong.giaBan);
+  }, 0);
 
+  // Bước 1 & 2 & Giảm tay dòng: Xử lý từng dòng hàng
+  for (const dong of input.dongHangList) {
     // Bước 1: Giá dòng & thành tiền gốc
     const thanhTienGoc = lamTronNuaLen(dong.soLuong * dong.giaBan);
     tongThanhTienGoc += thanhTienGoc;
 
-    // Bước 2: Khuyến mãi dòng tốt nhất
+    // Bước 2: Khuyến mãi dòng tốt nhất (có xét điều kiện đơn tối thiểu so với tổng tạm tính gốc)
     const { tienGiam: tienGiamKM, kmChon } = tinhKhuyenMaiDongTotNhat(
       thanhTienGoc,
       dong.giaBan,
       dong.soLuong,
-      dong.khuyenMaiList
+      dong.khuyenMaiList,
+      tongThanhTienGocTruoc
     );
     tongGiamKhuyenMaiDong += tienGiamKM;
 
@@ -219,28 +335,16 @@ export function tinhTienHoaDon(input: TinhTienHoaDonInput): TinhTienHoaDonKetQua
     });
   }
 
-  // Bước 4: Giảm theo hóa đơn
+  // Bước 4: Giảm theo hóa đơn (hỗ trợ % và VNĐ, kiểm tra điều kiện đơn tối thiểu so với tổng tạm tính gốc)
   const tongSauGiamDong = tongThanhTienGoc - tongGiamKhuyenMaiDong - tongGiamTayDong;
-  let tongGiamHoaDon = 0;
-
-  if (input.khuyenMaiHoaDon && tongSauGiamDong > 0) {
-    if (input.khuyenMaiHoaDon.mucGiamPhanTram) {
-      tongGiamHoaDon = lamTronNuaLen(
-        (tongSauGiamDong * input.khuyenMaiHoaDon.mucGiamPhanTram) / 100
-      );
-    } else if (input.khuyenMaiHoaDon.mucGiamSoTien) {
-      tongGiamHoaDon = input.khuyenMaiHoaDon.mucGiamSoTien;
-    }
-
-    if (
-      input.khuyenMaiHoaDon.mucGiamToiDa &&
-      input.khuyenMaiHoaDon.mucGiamToiDa > 0
-    ) {
-      tongGiamHoaDon = Math.min(tongGiamHoaDon, input.khuyenMaiHoaDon.mucGiamToiDa);
-    }
-
-    tongGiamHoaDon = Math.min(tongGiamHoaDon, tongSauGiamDong);
-  }
+  const tongGiamHoaDon =
+    input.khuyenMaiHoaDon && tongSauGiamDong > 0
+      ? tinhTienGiamKhuyenMaiHoaDon(
+          input.khuyenMaiHoaDon,
+          tongThanhTienGoc,
+          tongSauGiamDong
+        )
+      : 0;
 
   // Giảm giá tay theo hóa đơn
   let tongGiamTayHoaDon = 0;
@@ -277,12 +381,23 @@ export function tinhTienHoaDon(input: TinhTienHoaDonInput): TinhTienHoaDonKetQua
     phanBoGiamGiaXuongDong(dongKetQuaTam, tongGiamPhanBo, tienGiamVoucher, tongSauGiamDong);
   }
 
+  const khuyenMaiHoaDonDuocChon =
+    tongGiamHoaDon > 0 && input.khuyenMaiHoaDon
+      ? {
+          id: input.khuyenMaiHoaDon.id,
+          maKm: input.khuyenMaiHoaDon.maKm,
+          tenKm: input.khuyenMaiHoaDon.tenKm,
+          soTienGiam: tongGiamHoaDon,
+        }
+      : undefined;
+
   return {
     dongHangList: dongKetQuaTam,
     tongThanhTienGoc,
     tongGiamKhuyenMaiDong,
     tongGiamTayDong,
     tongGiamHoaDon,
+    khuyenMaiHoaDonDuocChon,
     tongGiamTayHoaDon,
     tienGiamVoucher,
     tongTienGiam,

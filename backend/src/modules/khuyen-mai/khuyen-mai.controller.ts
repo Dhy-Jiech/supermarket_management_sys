@@ -30,6 +30,18 @@ export class KhuyenMaiController {
   constructor(private readonly khuyenMaiService: KhuyenMaiService) {}
 
   // 1. Khuyến mãi (FR-DM-07)
+  @Get('pos/khuyen-mai')
+  layKhuyenMaiChoPos(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('search') search?: string,
+    @Query('loai') loai?: string,
+  ) {
+    return this.khuyenMaiService.layKhuyenMaiChoPos(nguoiDung.chiNhanhId, {
+      search,
+      loai,
+    });
+  }
+
   @Get('khuyen-mai')
   layDanhSachKhuyenMai(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,

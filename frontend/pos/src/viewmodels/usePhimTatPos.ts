@@ -8,6 +8,7 @@ export interface BoXuLyPhimTat {
   onF5: () => void;
   onF6: () => void;
   onF7: () => void;
+  onF8?: () => void;
 }
 
 /**
@@ -49,6 +50,12 @@ export function usePhimTatPos(handlers: BoXuLyPhimTat, kichHoat = true) {
         case 'F7':
           e.preventDefault();
           refHandlers.current.onF7();
+          break;
+        case 'F8':
+          if (refHandlers.current.onF8) {
+            e.preventDefault();
+            refHandlers.current.onF8();
+          }
           break;
         default:
           break;

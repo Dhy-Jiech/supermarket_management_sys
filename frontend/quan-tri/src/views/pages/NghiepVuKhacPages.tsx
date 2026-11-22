@@ -40,6 +40,7 @@ import type {
 import { dinhDangNgayGioVn, dinhDangNgayVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import {
   useCaVaHoaDonQueries,
+  useDanhMucQueries,
   useKhachHangQueries,
   useKhuyenMaiQueries,
   useKiemKeQueries,
@@ -55,11 +56,24 @@ export const KhuyenMaiPage: React.FC = () => {
     khoiPhucKhuyenMai,
     xoaVinhVienKhuyenMai,
   } = useKhuyenMaiQueries(xemThungRac);
+  const { nhomHang, hangHoa } = useDanhMucQueries();
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
   const [moModal, setMoModal] = useState(false);
   const [kmSua, setKmSua] = useState<KhuyenMaiQt | null>(null);
   const [form] = Form.useForm();
+  const phamViChon = Form.useWatch('phamVi', form) || 'TOAN_CUA_HANG';
+  const loaiChon = Form.useWatch('loai', form) || 'GIAM_PHAN_TRAM';
+  const donViGiamForm = Form.useWatch('donViGiam', form);
+  const donViGiamHieuLuc: 'PHAN_TRAM' | 'SO_TIEN' =
+    loaiChon === 'GIAM_PHAN_TRAM'
+      ? 'PHAN_TRAM'
+      : loaiChon === 'GIAM_SO_TIEN'
+        ? 'SO_TIEN'
+        : donViGiamForm === 'PHAN_TRAM'
+          ? 'PHAN_TRAM'
+          : 'SO_TIEN';
+  const loaiDieuKienChon = Form.useWatch('loaiDieuKien', form) || 'TAT_CA';
 
   const dsLoc = useMemo(() => {
     const q = tuKhoa.trim().toLowerCase();
@@ -70,16 +84,56 @@ export const KhuyenMaiPage: React.FC = () => {
     });
   }, [khuyenMai.data, locTrangThai, tuKhoa]);
 
+  const chuanHoaNgayBatDau = (iso?: string) => {
+    const d = iso ? new Date(iso) : new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  };
+
+  const chuanHoaNgayKetThuc = (iso?: string) => {
+    const d = iso ? new Date(iso) : new Date(Date.now() + 7 * 86400_000);
+    d.setHours(23, 59, 59, 999);
+    return d.toISOString();
+  };
+
   const xuLyLuu = async () => {
     const vals = await form.validateFields();
     const ngayRange = vals.thoiGian as [{ toISOString: () => string }, { toISOString: () => string }] | undefined;
+    const laGiamHoaDon = vals.loai === 'GIAM_THEO_HOA_DON';
+    const nhomHangId = !laGiamHoaDon && vals.phamVi === 'THEO_NHOM' ? (vals.nhomHangId || null) : null;
+    const hangHoaId = !laGiamHoaDon && vals.phamVi === 'THEO_SAN_PHAM' ? (vals.hangHoaId || null) : null;
+    const donViGiam: 'PHAN_TRAM' | 'SO_TIEN' =
+      vals.loai === 'GIAM_PHAN_TRAM'
+        ? 'PHAN_TRAM'
+        : vals.loai === 'GIAM_SO_TIEN'
+          ? 'SO_TIEN'
+          : vals.donViGiam === 'PHAN_TRAM'
+            ? 'PHAN_TRAM'
+            : 'SO_TIEN';
+    const loaiDieuKien: 'TAT_CA' | 'DON_TOI_THIEU' =
+      vals.loaiDieuKien === 'DON_TOI_THIEU' ? 'DON_TOI_THIEU' : 'TAT_CA';
+    const giaTriDonToiThieu =
+      loaiDieuKien === 'DON_TOI_THIEU' ? Number(vals.giaTriDonToiThieu || 0) : 0;
+
     if (kmSua) {
       await capNhatKhuyenMai.mutateAsync({
         id: kmSua.id,
         body: {
           tenKm: vals.tenKm,
+          loai: vals.loai,
+          donViGiam,
           mucGiam: Number(vals.mucGiam),
-          mucGiamToiDa: vals.mucGiamToiDa ? Number(vals.mucGiamToiDa) : undefined,
+          mucGiamToiDa: vals.mucGiamToiDa != null ? Number(vals.mucGiamToiDa) : null,
+          loaiDieuKien,
+          giaTriDonToiThieu,
+          nhomHangId,
+          hangHoaId,
+          ...(ngayRange?.[0] && ngayRange?.[1]
+            ? {
+                ngayBd: chuanHoaNgayBatDau(ngayRange[0].toISOString()),
+                ngayKt: chuanHoaNgayKetThuc(ngayRange[1].toISOString()),
+              }
+            : {}),
         },
       });
     } else {
@@ -87,10 +141,15 @@ export const KhuyenMaiPage: React.FC = () => {
         maKm: vals.maKm,
         tenKm: vals.tenKm,
         loai: vals.loai,
+        donViGiam,
         mucGiam: Number(vals.mucGiam),
-        mucGiamToiDa: vals.mucGiamToiDa ? Number(vals.mucGiamToiDa) : undefined,
-        ngayBd: ngayRange?.[0]?.toISOString() || new Date().toISOString(),
-        ngayKt: ngayRange?.[1]?.toISOString() || new Date(Date.now() + 7 * 86400_000).toISOString(),
+        mucGiamToiDa: vals.mucGiamToiDa != null ? Number(vals.mucGiamToiDa) : undefined,
+        loaiDieuKien,
+        giaTriDonToiThieu,
+        nhomHangId: nhomHangId || undefined,
+        hangHoaId: hangHoaId || undefined,
+        ngayBd: chuanHoaNgayBatDau(ngayRange?.[0]?.toISOString()),
+        ngayKt: chuanHoaNgayKetThuc(ngayRange?.[1]?.toISOString()),
       });
     }
     form.resetFields();
@@ -157,6 +216,28 @@ export const KhuyenMaiPage: React.FC = () => {
             { title: 'Mã KM', dataIndex: 'maKm', width: 110 },
             { title: 'Tên chương trình', dataIndex: 'tenKm' },
             {
+              title: 'Phạm vi áp dụng',
+              key: 'phamVi',
+              width: 190,
+              render: (_, r) => {
+                if (r.hangHoaId) {
+                  const tenSp =
+                    r.tenHang ||
+                    (hangHoa.data || []).find((h) => h.id === r.hangHoaId)?.tenHang ||
+                    'Sản phẩm';
+                  return <Tag color="blue">SP: {tenSp}</Tag>;
+                }
+                if (r.nhomHangId) {
+                  const tenNh =
+                    r.tenNhom ||
+                    (nhomHang.data || []).find((n) => n.id === r.nhomHangId)?.tenNhom ||
+                    'Nhóm hàng';
+                  return <Tag color="cyan">Nhóm: {tenNh}</Tag>;
+                }
+                return <Tag color="green">Toàn cửa hàng</Tag>;
+              },
+            },
+            {
               title: 'Loại',
               dataIndex: 'loai',
               width: 145,
@@ -169,8 +250,33 @@ export const KhuyenMaiPage: React.FC = () => {
               title: 'Mức giảm',
               dataIndex: 'mucGiam',
               align: 'right',
-              render: (v, r) =>
-                r.loai === 'GIAM_PHAN_TRAM' ? `${v}%` : dinhDangTienVnd(v),
+              render: (v, r) => {
+                const chinh =
+                  r.donViGiam === 'PHAN_TRAM' || r.loai === 'GIAM_PHAN_TRAM'
+                    ? `${v}%`
+                    : dinhDangTienVnd(v);
+                return (
+                  <div className="tabular-nums">
+                    <strong>{chinh}</strong>
+                    {r.mucGiamToiDa && r.mucGiamToiDa > 0 ? (
+                      <div style={{ fontSize: 11, color: '#64748b' }}>
+                        Tối đa {dinhDangTienVnd(r.mucGiamToiDa)}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              },
+            },
+            {
+              title: 'Điều kiện áp dụng',
+              key: 'dieuKien',
+              width: 170,
+              render: (_, r) =>
+                r.loaiDieuKien === 'DON_TOI_THIEU' && r.giaTriDonToiThieu > 0 ? (
+                  <Tag color="orange">Đơn từ {dinhDangTienVnd(r.giaTriDonToiThieu)}</Tag>
+                ) : (
+                  <Tag color="green">Áp dụng tất cả</Tag>
+                ),
             },
             {
               title: 'Hiệu lực',
@@ -201,6 +307,10 @@ export const KhuyenMaiPage: React.FC = () => {
                     </Button>
                     <Popconfirm
                       title="Xóa vĩnh viễn khuyến mãi này?"
+                      description="Chương trình khuyến mãi sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu lịch sử hóa đơn/báo cáo cũ vẫn được giữ nguyên."
+                      okText="Xóa vĩnh viễn"
+                      cancelText="Hủy"
+                      okButtonProps={{ danger: true }}
                       onConfirm={() => xoaVinhVienKhuyenMai.mutate(r.id)}
                     >
                       <Button size="small" danger icon={<DeleteOutlined />}>
@@ -215,7 +325,21 @@ export const KhuyenMaiPage: React.FC = () => {
                       icon={<EditOutlined />}
                       onClick={() => {
                         setKmSua(r);
-                        form.setFieldsValue(r);
+                        const phamVi = r.hangHoaId
+                          ? 'THEO_SAN_PHAM'
+                          : r.nhomHangId
+                            ? 'THEO_NHOM'
+                            : 'TOAN_CUA_HANG';
+                        form.setFieldsValue({
+                          ...r,
+                          phamVi,
+                          donViGiam:
+                            r.donViGiam ??
+                            (r.loai === 'GIAM_PHAN_TRAM' ? 'PHAN_TRAM' : 'SO_TIEN'),
+                          loaiDieuKien: r.loaiDieuKien ?? 'TAT_CA',
+                          giaTriDonToiThieu:
+                            r.giaTriDonToiThieu > 0 ? r.giaTriDonToiThieu : undefined,
+                        });
                         setMoModal(true);
                       }}
                     >
@@ -263,28 +387,180 @@ export const KhuyenMaiPage: React.FC = () => {
           <Form.Item name="tenKm" label="Tên chương trình" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          {!kmSua && (
-            <Form.Item name="loai" label="Hình thức giảm" initialValue="GIAM_PHAN_TRAM" rules={[{ required: true }]}>
-              <Select
+          <Form.Item
+            name="loai"
+            label="Hình thức giảm"
+            initialValue="GIAM_PHAN_TRAM"
+            rules={[{ required: true }]}
+          >
+            <Select
+              onChange={(loaiMoi) => {
+                if (loaiMoi === 'GIAM_PHAN_TRAM') {
+                  form.setFieldValue('donViGiam', 'PHAN_TRAM');
+                } else if (loaiMoi === 'GIAM_SO_TIEN') {
+                  form.setFieldValue('donViGiam', 'SO_TIEN');
+                }
+              }}
+              options={[
+                { value: 'GIAM_PHAN_TRAM', label: layNhanTrangThai('GIAM_PHAN_TRAM').nhan },
+                { value: 'GIAM_SO_TIEN', label: layNhanTrangThai('GIAM_SO_TIEN').nhan },
+                { value: 'HA_GIA', label: layNhanTrangThai('HA_GIA').nhan },
+                { value: 'GIAM_THEO_HOA_DON', label: layNhanTrangThai('GIAM_THEO_HOA_DON').nhan },
+              ]}
+            />
+          </Form.Item>
+
+          {(loaiChon === 'HA_GIA' || loaiChon === 'GIAM_THEO_HOA_DON') && (
+            <Form.Item
+              name="donViGiam"
+              label="Đơn vị giảm giá"
+              initialValue="SO_TIEN"
+              rules={[{ required: true, message: 'Vui lòng chọn đơn vị giảm giá' }]}
+            >
+              <Segmented
+                block
                 options={[
-                  { value: 'GIAM_PHAN_TRAM', label: layNhanTrangThai('GIAM_PHAN_TRAM').nhan },
-                  { value: 'GIAM_SO_TIEN', label: layNhanTrangThai('GIAM_SO_TIEN').nhan },
-                  { value: 'HA_GIA', label: layNhanTrangThai('HA_GIA').nhan },
+                  { value: 'PHAN_TRAM', label: 'Theo phần trăm (%)' },
+                  { value: 'SO_TIEN', label: 'Theo số tiền cố định (VNĐ)' },
                 ]}
               />
             </Form.Item>
           )}
-          <Form.Item name="mucGiam" label="Mức giảm (% hoặc đồng)" rules={[{ required: true }]}>
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mucGiamToiDa" label="Giảm tối đa (tùy chọn)">
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          {!kmSua && (
-            <Form.Item name="thoiGian" label="Thời gian áp dụng" rules={[{ required: true }]}>
-              <DatePicker.RangePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+
+          {loaiChon !== 'GIAM_THEO_HOA_DON' && (
+            <Form.Item
+              name="phamVi"
+              label="Phạm vi áp dụng"
+              initialValue="TOAN_CUA_HANG"
+              rules={[{ required: true }]}
+            >
+              <Select
+                options={[
+                  { value: 'TOAN_CUA_HANG', label: 'Toàn cửa hàng (Tất cả sản phẩm)' },
+                  { value: 'THEO_NHOM', label: 'Theo Nhóm hàng (Danh mục)' },
+                  { value: 'THEO_SAN_PHAM', label: 'Theo Sản phẩm cụ thể' },
+                ]}
+              />
             </Form.Item>
           )}
+          {loaiChon !== 'GIAM_THEO_HOA_DON' && phamViChon === 'THEO_NHOM' && (
+            <Form.Item
+              name="nhomHangId"
+              label="Chọn Nhóm hàng áp dụng"
+              rules={[{ required: true, message: 'Vui lòng chọn nhóm hàng' }]}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="Chọn nhóm hàng..."
+                options={(nhomHang.data || []).map((n) => ({
+                  value: n.id,
+                  label: `${n.maNhom} - ${n.tenNhom}`,
+                }))}
+              />
+            </Form.Item>
+          )}
+          {loaiChon !== 'GIAM_THEO_HOA_DON' && phamViChon === 'THEO_SAN_PHAM' && (
+            <Form.Item
+              name="hangHoaId"
+              label="Chọn Sản phẩm áp dụng"
+              rules={[{ required: true, message: 'Vui lòng chọn sản phẩm' }]}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="Tìm mã hoặc tên sản phẩm..."
+                options={(hangHoa.data || []).map((h) => {
+                  const giaBanCoSo =
+                    h.donViQuyDoi?.find((d) => d.laCoSo)?.giaBan ??
+                    h.donViQuyDoi?.[0]?.giaBan ??
+                    0;
+                  return {
+                    value: h.id,
+                    label: `${h.maHang} - ${h.tenHang} (${dinhDangTienVnd(giaBanCoSo)})`,
+                  };
+                })}
+              />
+            </Form.Item>
+          )}
+
+          <Form.Item
+            name="mucGiam"
+            label={donViGiamHieuLuc === 'PHAN_TRAM' ? 'Mức giảm (%)' : 'Mức giảm (VNĐ)'}
+            rules={[
+              { required: true, message: 'Vui lòng nhập mức giảm' },
+              {
+                validator: (_, val) => {
+                  const n = Number(val);
+                  if (!Number.isFinite(n) || n <= 0) {
+                    return Promise.reject(new Error('Mức giảm phải lớn hơn 0'));
+                  }
+                  if (donViGiamHieuLuc === 'PHAN_TRAM' && n > 100) {
+                    return Promise.reject(new Error('Mức giảm theo % không được vượt quá 100%'));
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <InputNumber
+              min={donViGiamHieuLuc === 'PHAN_TRAM' ? 0.1 : 1}
+              max={donViGiamHieuLuc === 'PHAN_TRAM' ? 100 : undefined}
+              addonAfter={donViGiamHieuLuc === 'PHAN_TRAM' ? '%' : 'đ'}
+              style={{ width: '100%' }}
+              placeholder={donViGiamHieuLuc === 'PHAN_TRAM' ? 'VD: 10' : 'VD: 20000'}
+            />
+          </Form.Item>
+
+          {donViGiamHieuLuc === 'PHAN_TRAM' && (
+            <Form.Item name="mucGiamToiDa" label="Mức giảm tối đa (VNĐ — tùy chọn)">
+              <InputNumber min={0} addonAfter="đ" style={{ width: '100%' }} placeholder="Để trống nếu không giới hạn" />
+            </Form.Item>
+          )}
+
+          <Form.Item
+            name="loaiDieuKien"
+            label="Điều kiện áp dụng"
+            initialValue="TAT_CA"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={[
+                { value: 'TAT_CA', label: 'Áp dụng tất cả (mọi đơn hàng)' },
+                { value: 'DON_TOI_THIEU', label: 'Mua từ mức giá tiền tối thiểu trở lên' },
+              ]}
+            />
+          </Form.Item>
+
+          {loaiDieuKienChon === 'DON_TOI_THIEU' && (
+            <Form.Item
+              name="giaTriDonToiThieu"
+              label="Giá trị đơn tối thiểu (VNĐ)"
+              rules={[
+                { required: true, message: 'Vui lòng nhập giá trị đơn tối thiểu' },
+                {
+                  validator: (_, val) =>
+                    Number(val) > 0
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('Giá trị đơn tối thiểu phải lớn hơn 0đ')),
+                },
+              ]}
+            >
+              <InputNumber
+                min={1}
+                addonAfter="đ"
+                style={{ width: '100%' }}
+                placeholder="VD: 200000"
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="thoiGian"
+            label={kmSua ? 'Đổi thời gian áp dụng (bỏ trống nếu giữ nguyên)' : 'Thời gian áp dụng'}
+            rules={kmSua ? [] : [{ required: true, message: 'Vui lòng chọn thời gian áp dụng' }]}
+          >
+            <DatePicker.RangePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+          </Form.Item>
         </Form>
       </Modal>
     </div>
@@ -819,6 +1095,10 @@ export const KhachHangPage: React.FC = () => {
                             </Button>
                             <Popconfirm
                               title="Xóa vĩnh viễn khách hàng này?"
+                              description="Khách hàng sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu lịch sử hóa đơn/báo cáo cũ vẫn được giữ nguyên."
+                              okText="Xóa vĩnh viễn"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
                               onConfirm={() => xoaVinhVienKhachHang.mutate(r.id)}
                             >
                               <Button size="small" danger icon={<DeleteOutlined />}>
@@ -923,6 +1203,10 @@ export const KhachHangPage: React.FC = () => {
                               </Button>
                               <Popconfirm
                                 title="Xóa vĩnh viễn mức voucher này?"
+                                description="Mức voucher sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu lịch sử hóa đơn/báo cáo cũ vẫn được giữ nguyên."
+                                okText="Xóa vĩnh viễn"
+                                cancelText="Hủy"
+                                okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienMucVoucher.mutate(r.id)}
                               >
                                 <Button size="small" danger icon={<DeleteOutlined />}>

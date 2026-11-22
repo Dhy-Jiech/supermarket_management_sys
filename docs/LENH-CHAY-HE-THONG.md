@@ -19,8 +19,11 @@ pnpm --filter backend prisma:migrate
 # Áp dụng migration (môi trường production)
 pnpm --filter backend prisma:deploy
 
-# Nạp dữ liệu mẫu ban đầu (tài khoản, vai trò, quyền, cấu hình, danh mục...)
+# Nạp dữ liệu mẫu ban đầu (tài khoản, vai trò, quyền, cấu hình, voucher)
 pnpm --filter backend prisma:seed
+
+# Nạp dữ liệu vận hành mẫu đầy đủ (15 sản phẩm, 6 nhóm, tồn kho FEFO, 4 NCC, 5 khách hàng, 3 KM, 1 PO — chạy lặp không trùng)
+pnpm --filter backend prisma:seed:demo
 ```
 
 ---

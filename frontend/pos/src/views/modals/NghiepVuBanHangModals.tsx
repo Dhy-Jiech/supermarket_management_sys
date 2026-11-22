@@ -345,40 +345,43 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'baseline',
-              padding: '10px 12px',
-              background: '#f8fafc',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              marginBottom: 12,
+              padding: '14px 16px',
+              background: '#0b1628',
+              color: '#f8fafc',
+              borderRadius: 8,
+              border: '1px solid #243652',
+              marginBottom: 14,
             }}
           >
-            <span style={{ fontWeight: 600 }}>Tổng cần thanh toán</span>
-            <span className="pos-total-amount" style={{ fontSize: 24 }}>
+            <span style={{ fontWeight: 700, fontSize: 14, color: '#cbd5e1' }}>
+              TỔNG CẦN THANH TOÁN
+            </span>
+            <span className="pos-total-amount" style={{ fontSize: 30 }}>
               {dinhDangTienVnd(tongPhaiTra)}
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
             <button
               type="button"
               className={`btn ${cheDo === 'TIEN_MAT' ? 'btn-primary' : ''}`}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minHeight: 44 }}
               onClick={() => setCheDo('TIEN_MAT')}
             >
-              <Banknote size={15} /> Tiền mặt
+              <Banknote size={16} /> Tiền mặt
             </button>
             <button
               type="button"
               className={`btn ${cheDo === 'CHUYEN_KHOAN' ? 'btn-qr' : ''}`}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minHeight: 44 }}
               onClick={() => setCheDo('CHUYEN_KHOAN')}
             >
-              <QrCode size={15} /> QR SePay
+              <QrCode size={16} /> QR SePay
             </button>
             <button
               type="button"
               className={`btn ${cheDo === 'KET_HOP' ? 'btn-primary' : ''}`}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minHeight: 44 }}
               onClick={() => setCheDo('KET_HOP')}
             >
               Kết hợp (Split)
@@ -404,17 +407,25 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
                   autoFocus
                   min={0}
                   className="pos-input tabular-nums"
-                  style={{ fontSize: 18, fontWeight: 700, height: 44 }}
+                  style={{
+                    fontSize: 22,
+                    fontWeight: 800,
+                    height: 52,
+                    textAlign: 'right',
+                    paddingRight: 14,
+                    color: '#0b1628',
+                  }}
                   value={tienKhachDua}
                   onChange={(e) => setTienKhachDua(e.target.value)}
                 />
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
                 {menhGiaNhanh.map((mg) => (
                   <button
                     key={mg}
                     type="button"
-                    className="btn"
+                    className="btn so-tien"
+                    style={{ minHeight: 44, fontWeight: 700 }}
                     onClick={() => setTienKhachDua(String(mg))}
                   >
                     {dinhDangTienVnd(mg)}
@@ -422,18 +433,24 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
                 ))}
               </div>
               <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: 10,
-                  background: '#ecfdf5',
-                  borderRadius: 6,
-                  fontWeight: 700,
-                }}
+                className={`pos-change-banner ${
+                  tienKhachDuaSo < tongPhaiTra ? 'pos-change-banner-warn' : ''
+                }`}
               >
-                <span>Tiền thối lại</span>
-                <span className="so-tien" style={{ color: '#0d7a5f', fontSize: 18 }}>
-                  {dinhDangTienVnd(tienThoiLai)}
+                <span style={{ fontSize: 15, color: tienKhachDuaSo < tongPhaiTra ? '#b91c1c' : '#0f766e' }}>
+                  {tienKhachDuaSo < tongPhaiTra ? 'Còn thiếu' : 'Tiền thối lại cho khách'}
+                </span>
+                <span
+                  className="so-tien"
+                  style={{
+                    color: tienKhachDuaSo < tongPhaiTra ? '#dc2626' : '#0d9488',
+                    fontSize: 24,
+                    fontWeight: 800,
+                  }}
+                >
+                  {tienKhachDuaSo < tongPhaiTra
+                    ? dinhDangTienVnd(tongPhaiTra - tienKhachDuaSo)
+                    : dinhDangTienVnd(tienThoiLai)}
                 </span>
               </div>
             </div>

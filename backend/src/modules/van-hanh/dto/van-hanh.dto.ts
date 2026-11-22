@@ -65,6 +65,48 @@ export class KiemThuAiDto {
   @IsOptional()
   @IsIn(['DAT', 'LOI'])
   epKetQua?: 'DAT' | 'LOI';
+
+  @ApiPropertyOptional({
+    description: 'Ngưỡng PatchCore tùy chỉnh (nếu để trống dùng ngưỡng tự động)',
+    example: 0.55,
+  })
+  @IsOptional()
+  @IsNumber()
+  nguongTuyChinh?: number;
+
+  @ApiPropertyOptional({
+    description: 'Có trả kèm ảnh khoanh vùng lỗi từ AI server hay không',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  kemAnhKhoanhVung?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Có trả kèm ảnh heatmap PatchCore hay không',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  kemBanDoNhiet?: boolean;
+}
+
+export class PhanHoiAiDto {
+  @ApiProperty({
+    description: 'Chế độ phản hồi Active Learning gửi tới AI Camera server',
+    enum: ['reward_correct', 'penalize_false_positive', 'penalize_missed_defect'],
+    example: 'reward_correct',
+  })
+  @IsIn(['reward_correct', 'penalize_false_positive', 'penalize_missed_defect'])
+  cheDo: 'reward_correct' | 'penalize_false_positive' | 'penalize_missed_defect';
+
+  @ApiPropertyOptional({
+    description: 'Mã lớp lỗi bỏ sót (0: Mất nắp, 1: Móp méo, 2: Rách nhãn)',
+    example: 1,
+  })
+  @IsOptional()
+  @IsNumber()
+  maLopLoi?: number;
 }
 
 

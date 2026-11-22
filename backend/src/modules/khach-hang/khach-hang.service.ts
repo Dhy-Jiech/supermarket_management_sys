@@ -19,7 +19,12 @@ import {
   GiuDiemVoucherDto,
   DieuChinhDiemDto,
 } from './dto/khach-hang.dto';
-import { LoaiBienDongDiem, LoaiCanhBao } from '@prisma/client';
+import {
+  LoaiBienDongDiem,
+  LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
+} from '@prisma/client';
 
 @Injectable()
 export class KhachHangService {
@@ -58,12 +63,11 @@ export class KhachHangService {
   ) {
     const sdtChuan = this.chuanHoaSoDienThoai(dto.soDienThoai);
 
-    const daTonTai = await this.prisma.khachHang.findUnique({
+    const daTonTai = await this.prisma.khachHang.findFirst({
       where: {
-        chi_nhanh_id_so_dien_thoai: {
-          chi_nhanh_id: chiNhanhId,
-          so_dien_thoai: sdtChuan,
-        },
+        chi_nhanh_id: chiNhanhId,
+        so_dien_thoai: sdtChuan,
+        da_xoa_vinh_vien_luc: null,
       },
     });
 
@@ -105,12 +109,11 @@ export class KhachHangService {
   async traCuuTheoSdtChoPos(chiNhanhId: string, soDienThoai: string) {
     const sdtChuan = this.chuanHoaSoDienThoai(soDienThoai);
 
-    const khach = await this.prisma.khachHang.findUnique({
+    const khach = await this.prisma.khachHang.findFirst({
       where: {
-        chi_nhanh_id_so_dien_thoai: {
-          chi_nhanh_id: chiNhanhId,
-          so_dien_thoai: sdtChuan,
-        },
+        chi_nhanh_id: chiNhanhId,
+        so_dien_thoai: sdtChuan,
+        da_xoa_vinh_vien_luc: null,
       },
     });
 
@@ -161,6 +164,7 @@ export class KhachHangService {
       where: {
         chi_nhanh_id: chiNhanhId,
         da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+        da_xoa_vinh_vien_luc: null,
         ...(chiKichHoat !== undefined ? { kich_hoat: chiKichHoat } : {}),
       },
       orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { so_diem_can: 'asc' },
@@ -185,8 +189,8 @@ export class KhachHangService {
     dto: TaoMucVoucherDto,
   ) {
     const maMuc = dto.maMuc.trim().toUpperCase();
-    const daCo = await this.prisma.mucVoucher.findUnique({
-      where: { ma_muc: maMuc },
+    const daCo = await this.prisma.mucVoucher.findFirst({
+      where: { ma_muc: maMuc, da_xoa_vinh_vien_luc: null },
     });
     if (daCo) {
       throw new ConflictException({
@@ -498,6 +502,7 @@ export class KhachHangService {
     const where: any = {
       chi_nhanh_id: chiNhanhId,
       da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+      da_xoa_vinh_vien_luc: null,
       ...(tuKhoa
         ? {
             OR: [
@@ -571,12 +576,11 @@ export class KhachHangService {
       if (dto.soDienThoai !== undefined) {
         sdtMoi = this.chuanHoaSoDienThoai(dto.soDienThoai);
         if (sdtMoi !== khach.so_dien_thoai) {
-          const trung = await tx.khachHang.findUnique({
+          const trung = await tx.khachHang.findFirst({
             where: {
-              chi_nhanh_id_so_dien_thoai: {
-                chi_nhanh_id: chiNhanhId,
-                so_dien_thoai: sdtMoi,
-              },
+              chi_nhanh_id: chiNhanhId,
+              so_dien_thoai: sdtMoi,
+              da_xoa_vinh_vien_luc: null,
             },
           });
           if (trung) {
@@ -802,6 +806,9 @@ export class KhachHangService {
           data: {
             chi_nhanh_id: chiNhanhId,
             loai: LoaiCanhBao.LECH_DIEM,
+            nhom_thong_bao: NhomThongBao.HE_THONG,
+            muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+            tieu_de: 'Lệch số dư điểm khách hàng',
             muc_do: 2,
             noi_dung: `[FR-KH-12] Lệch số dư điểm khách hàng ${kh.ma_kh} (${kh.ho_ten || kh.so_dien_thoai}): diem_hien_co = ${kh.diem_hien_co}, tổng sổ cái lich_su_diem = ${tongSoDiemSoCai} (chênh ${chenhLech}). Cần quản lý kiểm tra.`,
           },

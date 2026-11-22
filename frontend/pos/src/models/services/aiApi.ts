@@ -1,4 +1,9 @@
-import type { KetQuaKiemThuPos, NhomHangKiemThu } from '../types';
+import type {
+  CheDoPhanHoiAi,
+  KetQuaKiemThuPos,
+  NhomHangKiemThu,
+  ThongTinTrangThaiAi,
+} from '../types';
 import { goiApi } from './apiClient';
 
 /**
@@ -173,14 +178,26 @@ export function sinhKetQuaMockKiemThu(
 }
 
 /**
- * Gửi frame ảnh kiểm thử ngoại quan tới backend AI proxy,
- * tự động kích hoạt Mock Inspection Engine nội bộ khi ngoại tuyến hoặc AI service lỗi.
+ * Lấy trạng thái preload / warmup của tiến trình AI Camera từ Backend.
+ */
+export async function layTrangThaiDichVuAi(): Promise<ThongTinTrangThaiAi> {
+  return goiApi<ThongTinTrangThaiAi>('/ai/trang-thai', {
+    method: 'GET',
+    congKhai: true,
+    timeoutMs: 3500,
+  });
+}
+
+/**
+ * Gửi frame ảnh kiểm thử ngoại quan tới backend AI proxy (/api/v1/ai/kiem-thu -> FastAPI /api/inspect),
+ * tự động kích hoạt Mock Inspection Engine nội bộ khi ngoại tuyến hoặc AI service chưa sẵn sàng.
  */
 export async function kiemThuNhanDienAi(
   nhomHang: NhomHangKiemThu,
   anhBase64: string,
   maHang?: string,
   epKetQua?: 'DAT' | 'LOI',
+  nguongTuyChinh?: number,
 ): Promise<KetQuaKiemThuPos> {
   // Nếu người dùng đang ép kết quả trong chế độ kiểm thử thủ công, ưu tiên sinh mock theo ý muốn
   if (epKetQua) {
@@ -190,11 +207,13 @@ export async function kiemThuNhanDienAi(
   try {
     const ketQua = await goiApi<KetQuaKiemThuPos>('/ai/kiem-thu', {
       method: 'POST',
-      timeoutMs: 3500,
+      timeoutMs: 10000,
       body: {
         nhomHang,
         anhBase64,
         maHang,
+        kemAnhKhoanhVung: true,
+        ...(nguongTuyChinh !== undefined ? { nguongTuyChinh } : {}),
       },
     });
 
@@ -205,6 +224,36 @@ export async function kiemThuNhanDienAi(
   } catch {
     // Khi AI proxy hoặc AI_URL không phản hồi, tự động fallback sang client mock engine
     return sinhKetQuaMockKiemThu(nhomHang);
+  }
+}
+
+/**
+ * Gửi phản hồi Active Learning (Thưởng / Phạt) cho lần kiểm thử gần nhất trên AI server.
+ */
+export async function guiPhanHoiKiemThuAi(
+  cheDo: CheDoPhanHoiAi,
+  maLopLoi?: number,
+): Promise<{ thanhCong: boolean; thongDiep: string; duLieu?: unknown }> {
+  try {
+    return await goiApi<{ thanhCong: boolean; thongDiep: string; duLieu?: unknown }>(
+      '/ai/phan-hoi',
+      {
+        method: 'POST',
+        timeoutMs: 8000,
+        body: {
+          cheDo,
+          ...(maLopLoi !== undefined ? { maLopLoi } : {}),
+        },
+      },
+    );
+  } catch (err) {
+    return {
+      thanhCong: false,
+      thongDiep:
+        err instanceof Error
+          ? err.message
+          : 'Không thể gửi phản hồi tới dịch vụ AI.',
+    };
   }
 }
 

@@ -1,12 +1,24 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { MuaHangService } from '../src/modules/mua-hang/mua-hang.service';
+import { MuaHangController } from '../src/modules/mua-hang/mua-hang.controller';
 import { KhoService } from '../src/modules/kho/kho.service';
 import { DanhMucService } from '../src/modules/danh-muc/danh-muc.service';
-import { KenhGuiDon, KetQuaNhanHang, TrangThaiDonHang } from '@prisma/client';
+import { QuyenGuard } from '../src/common/guards/quyen.guard';
+import {
+  KenhGuiDon,
+  KetQuaNhanHang,
+  TrangThaiDonHang,
+  TrangThaiPhieuNhan,
+} from '@prisma/client';
 
-describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
+describe('Mua hàng, Nhận hàng, Đối soát & Nhập giá NCC sau đối soát (FR-MH-01..08)', () => {
   let prisma: PrismaService;
   let muaHangService: MuaHangService;
   let khoService: KhoService;
@@ -18,6 +30,7 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
   let nccId: string;
   let hangId: string;
   let donId: string;
+  let phieu1Id: string;
 
   const suf = Date.now().toString().slice(-6);
 
@@ -30,7 +43,9 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
 
     const cn = await prisma.chiNhanh.findFirst();
     const admin = await prisma.taiKhoan.findFirst();
-    if (!cn || !admin) throw new Error('Thiếu dữ liệu Chi nhánh hoặc Tài khoản trong DB');
+    if (!cn || !admin) {
+      throw new Error('Thiếu dữ liệu Chi nhánh hoặc Tài khoản trong DB');
+    }
     chiNhanhId = cn.id;
     adminId = admin.id;
 
@@ -38,7 +53,7 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
       data: {
         chi_nhanh_id: chiNhanhId,
         ma_nhom: `NH_MH_${suf}`,
-        ten_nhom: 'Nhóm test mua nhận hàng',
+        ten_nhom: 'Nhóm test mua nhận hàng mới',
         bat_buoc_lo: true,
         bat_buoc_han_dung: true,
         tao_boi: 'test',
@@ -56,13 +71,24 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
         don_vi_co_so: 'Hộp',
         ton_toi_thieu: 5,
         tao_boi: 'test',
+        don_vi_quy_dois: {
+          create: {
+            ma_dv: `HOP_${suf}`,
+            ten_dv: 'Hộp',
+            ma_vach: `MV_MH_${suf}`,
+            he_so_quy_doi: 1,
+            gia_ban: 25000,
+            la_co_so: true,
+            tao_boi: 'test',
+          },
+        },
       },
     });
     hangId = hh.id;
 
     const ncc = await muaHangService.taoNcc(chiNhanhId, 'test', {
       maNcc: `NCC_MH_${suf}`,
-      tenNcc: 'NCC Test Nhận Hàng',
+      tenNcc: 'NCC Test Quy Trình Mới',
     });
     nccId = ncc.id;
   }, 30000);
@@ -72,7 +98,9 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
       if (nccId) {
         await prisma.nccHangHoa.deleteMany({ where: { nha_cung_cap_id: nccId } });
         await prisma.congNoNCC.deleteMany({ where: { ncc_id: nccId } });
-        await prisma.phieuTraHang.deleteMany({ where: { phieu_nhan: { ncc_id: nccId } } });
+        await prisma.phieuTraHang.deleteMany({
+          where: { phieu_nhan: { ncc_id: nccId } },
+        });
         await prisma.phieuNhanHang.deleteMany({ where: { ncc_id: nccId } });
         await prisma.donDatHang.deleteMany({ where: { ncc_id: nccId } });
         await prisma.nhaCungCap.deleteMany({ where: { id: nccId } });
@@ -80,6 +108,7 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
       if (hangId) {
         await prisma.bienDongTon.deleteMany({ where: { hang_hoa_id: hangId } });
         await prisma.loHang.deleteMany({ where: { hang_hoa_id: hangId } });
+        await prisma.donViQuyDoi.deleteMany({ where: { hang_hoa_id: hangId } });
         await prisma.hangHoa.deleteMany({ where: { id: hangId } });
       }
       if (nhomHangId) {
@@ -90,35 +119,27 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
     }
   });
 
-  let phieu1Id: string;
-
-  it('Gán mặt hàng & giá NCC, tra cứu 2 chiều và tự động điền đơn giá khi đặt hàng', async () => {
+  it('1. Liên kết NCC – Hàng hóa chỉ lưu quan hệ 2 chiều (không lưu giá cố định) và tạo PO không cần giá nhập', async () => {
     await muaHangService.ganHangHoaChoNcc(nccId, {
-      danhSach: [{ hangHoaId: hangId, donGiaNcc: 20000 }],
+      hangHoaIds: [hangId],
     });
 
     const dsHangTheoNcc = await muaHangService.layHangHoaTheoNcc(nccId);
-    expect(dsHangTheoNcc.some((h) => h.hangHoaId === hangId && h.donGiaNcc === 20000)).toBe(true);
+    expect(dsHangTheoNcc.some((h) => h.hangHoaId === hangId)).toBe(true);
+    expect((dsHangTheoNcc[0] as any).donGiaNcc).toBeUndefined();
 
     const dsNccTheoHang = await muaHangService.layNccTheoHangHoa(hangId);
-    expect(dsNccTheoHang.some((n) => n.nccId === nccId && n.donGiaNcc === 20000)).toBe(true);
+    expect(dsNccTheoHang.some((n) => n.nccId === nccId)).toBe(true);
 
-    const donAutoGia = await muaHangService.taoDonDatHang(chiNhanhId, adminId, 'test', {
-      nccId,
-      chiTietList: [{ hangHoaId: hangId, slDat: 2, daXemXet: true }],
-    });
-    const chiTietAutoGia = await muaHangService.layChiTietDonDatHang(chiNhanhId, donAutoGia.id);
-    expect(chiTietAutoGia.chiTietList[0].donGiaDuKien).toBe(20000);
-    await muaHangService.huyDonDatHang(donAutoGia.id);
-  });
-
-  it('Tạo đơn nháp, chặn nhận hàng khi đơn còn NHAP, cho phép nhận sau khi DA_GUI', async () => {
+    // Tạo PO không truyền bất kỳ trường giá nhập nào
     const don = await muaHangService.taoDonDatHang(chiNhanhId, adminId, 'test', {
       nccId,
-      chiTietList: [{ hangHoaId: hangId, slDat: 10, donGiaDuKien: 20000, daXemXet: true }],
+      chiTietList: [{ hangHoaId: hangId, slDat: 10, daXemXet: true }],
     });
+    expect(don.tong_tien).toBe(0);
     donId = don.id;
 
+    // Chặn nhận hàng khi đơn còn NHAP
     await expect(
       muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
         donDatHangId: donId,
@@ -127,9 +148,8 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
           {
             hangHoaId: hangId,
             slThucNhan: 10,
-            maLo: `LO-${suf}-1`,
+            maLo: `LO-${suf}-BLK`,
             hanSuDung: '2027-12-31',
-            giaNhap: 20000,
           },
         ],
       }),
@@ -142,7 +162,7 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
     expect(guiRes.trangThai).toBe(TrangThaiDonHang.DA_GUI);
   });
 
-  it('Chặn slLoi > slThucNhan (400) và tính đúng slNhapKho = slThucNhan - slLoi khi vừa thiếu vừa lỗi', async () => {
+  it('2. Nhận hàng không cần giá nhập -> CHO_DOI_SOAT, chưa ghi công nợ, chặn gọi nhập giá NCC (409) trước khi xác nhận thiếu/lỗi', async () => {
     await expect(
       muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
         donDatHangId: donId,
@@ -154,13 +174,12 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
             slLoi: 5,
             maLo: `LO-${suf}-ERR`,
             hanSuDung: '2027-12-31',
-            giaNhap: 20000,
           },
         ],
       }),
     ).rejects.toThrow(BadRequestException);
 
-    // Đặt 10, nhận vật lý 8 trong đó 2 lỗi -> đạt chuẩn nhập kho 6, thiếu 4
+    // Đặt 10, giao 8 trong đó 2 lỗi -> đạt chuẩn 6, thiếu 4
     const p1 = await muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
       donDatHangId: donId,
       nccId,
@@ -172,173 +191,233 @@ describe('Mua hàng & Nhận hàng (SRS 6.3, FR-MH-03..07)', () => {
           loaiLoi: 'LOI',
           maLo: `LO-${suf}-D1`,
           hanSuDung: '2027-12-31',
-          giaNhap: 20000,
         },
       ],
     });
     expect(p1.ket_qua).toBe(KetQuaNhanHang.THIEU_VA_LOI);
-    expect(p1.trangThaiDonHang).toBe(TrangThaiDonHang.THIEU);
-    expect(p1.tongTienNhap).toBe(120000); // 6 * 20.000
+    expect(p1.trangThai).toBe(TrangThaiPhieuNhan.CHO_DOI_SOAT);
+    expect(p1.tongTienNhap).toBe(0);
     phieu1Id = p1.id;
 
-    const chiTietDon = await muaHangService.layChiTietDonDatHang(chiNhanhId, donId);
-    expect(chiTietDon.chiTietList[0].slDaNhan).toBe(6);
-    expect(chiTietDon.chiTietList[0].slConLai).toBe(4);
-    expect(chiTietDon.coTheNhanHang).toBe(false);
+    // Lô đã nhập tồn = 6 với giá vốn tạm = 0; công nợ NCC vẫn = 0
+    const lo1 = await prisma.loHang.findFirstOrThrow({
+      where: { hang_hoa_id: hangId },
+    });
+    expect(Number(lo1.so_luong_ton)).toBe(6);
+    expect(Number(lo1.gia_von)).toBe(0);
 
-    // Hàng lỗi hoàn trả ngay tại chỗ -> không đề xuất lập phiếu trả hàng ở bước đối soát
+    const noTruocGia = await muaHangService.layTongHopCongNo(chiNhanhId);
+    const noNccTruoc = noTruocGia.danhSachNcc.find((n) => n.nccId === nccId);
+    expect(noNccTruoc?.tongGhiNo ?? 0).toBe(0);
+
+    // Gate: Chặn 409 CHUA_XAC_NHAN_DOI_SOAT nếu gọi nhapGiaPhieuNhan khi chưa chốt thiếu/lỗi
     const dsPreview = await muaHangService.doiSoatPhieuNhan(phieu1Id);
-    expect(dsPreview.daDoiSoat).toBe(false);
-    expect(dsPreview.dongDoiSoat[0].deXuatTraHang).toBe(false);
+    try {
+      await muaHangService.nhapGiaPhieuNhan(chiNhanhId, phieu1Id, adminId, 'Admin', {
+        chiTietList: [
+          { chiTietId: dsPreview.dongDoiSoat[0].chiTietId, donGia: 20000 },
+        ],
+      });
+      expect.unreachable('Phải chặn nhập giá khi chưa xác nhận thiếu/lỗi');
+    } catch (e: any) {
+      expect(e).toBeInstanceOf(ConflictException);
+      expect(e.getResponse?.().maLoi).toBe('CHUA_XAC_NHAN_DOI_SOAT');
+    }
   });
 
-  it('Khóa nhận trùng & yêu cầu đối soát trước khi bổ sung; sửa sai khi đối soát đồng bộ tồn kho & công nợ', async () => {
-    // Chặn nhận hàng lần 2 khi chưa đối soát & chưa yêu cầu bổ sung
-    await expect(
-      muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
-        donDatHangId: donId,
-        nccId,
-        chiTietList: [
-          {
-            hangHoaId: hangId,
-            slThucNhan: 4,
-            maLo: `LO-${suf}-BLOCK`,
-            hanSuDung: '2028-01-15',
-            giaNhap: 20000,
-          },
-        ],
-      }),
-    ).rejects.toThrow(ConflictException);
+  it('3. Phân quyền chặt (@Quyen nhap_hang.nhap_gia): Chặn Nhân viên (403 Forbidden), cho phép Quản lý', () => {
+    const reflector = new Reflector();
+    const guard = new QuyenGuard(reflector);
+    const handler = MuaHangController.prototype.nhapGiaPhieuNhan;
 
-    // Chốt đối soát & sửa sai: giao 9, lỗi 1 -> đạt chuẩn nhập kho 8 (tăng +2 so với 6)
+    const taoContext = (danhSachQuyen: string[]) =>
+      ({
+        getHandler: () => handler,
+        getClass: () => MuaHangController,
+        switchToHttp: () => ({
+          getRequest: () => ({
+            headers: {},
+            nguoiDung: {
+              id: 'u-test',
+              vaiTroMa: danhSachQuyen.includes('nhap_hang.nhap_gia')
+                ? 'QUAN_LY'
+                : 'NHAN_VIEN',
+              danhSachQuyen,
+            },
+          }),
+        }),
+      }) as any;
+
+    // Nhân viên chỉ có nhan_hang.ghi (không có nhap_hang.nhap_gia) -> 403 Forbidden
+    expect(() =>
+      guard.canActivate(taoContext(['nhan_hang.ghi', 'kiem_ke.thuc_hien'])),
+    ).toThrow(ForbiddenException);
+
+    // Quản lý có nhap_hang.nhap_gia -> được phép
+    expect(
+      guard.canActivate(taoContext(['nhan_hang.ghi', 'nhap_hang.nhap_gia'])),
+    ).toBe(true);
+  });
+
+  it('4. Xác nhận hàng thiếu & lỗi -> CHO_NHAP_GIA_NCC -> Quản lý nhập giá NCC (tính đúng công nợ & giá vốn CHỈ trên hàng đạt) + hỗ trợ mở sửa lại giá', async () => {
     const dsPreview = await muaHangService.doiSoatPhieuNhan(phieu1Id);
-    const kqChot = await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, phieu1Id, 'test', {
-      chiTietList: [
-        {
-          chiTietId: dsPreview.dongDoiSoat[0].chiTietId,
-          hangHoaId: hangId,
-          slThucNhan: 9,
-          slLoi: 1,
-          loaiLoi: 'LOI',
-          giaNhap: 20000,
-          maLo: `LO-${suf}-D1`,
-          hanSuDung: '2027-12-31',
-        },
-      ],
-    });
-    expect(kqChot.daDoiSoat).toBe(true);
-    expect(kqChot.tongCongNo).toBe(160000);
 
-    // Tồn kho đồng bộ lên 8
-    const tonSauChot = await khoService.layTonKho(chiNhanhId, hangId);
-    expect(tonSauChot[0].tongTonCoSo).toBe(8);
-
-    // Chặn đối soát lại lần 2
-    await expect(
-      muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, phieu1Id, 'test', {
+    // Xác nhận thiếu/lỗi: sửa giao 9, lỗi 1 -> hàng đạt = 8 (thiếu 2)
+    const kqChot = await muaHangService.chotDoiSoatPhieuNhan(
+      chiNhanhId,
+      phieu1Id,
+      'test',
+      {
         chiTietList: [
           {
             chiTietId: dsPreview.dongDoiSoat[0].chiTietId,
             hangHoaId: hangId,
             slThucNhan: 9,
             slLoi: 1,
+            loaiLoi: 'LOI',
+            maLo: `LO-${suf}-D1`,
+            hanSuDung: '2027-12-31',
           },
         ],
-      }),
-    ).rejects.toThrow(ConflictException);
-
-    // Yêu cầu NCC giao bổ sung 2 hộp còn lại
-    const boSungRes = await muaHangService.yeuCauBoSungDonHang(donId, {
-      ghiChu: 'Giao bù 2 hộp còn thiếu',
-    });
-    expect(boSungRes.coTheNhanHang).toBe(true);
-  });
-
-  it('Nhận đợt 2 đủ 2 hộp còn lại -> đơn chuyển DU, tồn kho = 10, công nợ = 200.000đ', async () => {
-    const p2 = await muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
-      donDatHangId: donId,
-      nccId,
-      chiTietList: [
-        {
-          hangHoaId: hangId,
-          slThucNhan: 2,
-          maLo: `LO-${suf}-D2`,
-          hanSuDung: '2028-01-15',
-          giaNhap: 20000,
-        },
-      ],
-    });
-    expect(p2.ket_qua).toBe(KetQuaNhanHang.DU);
-    expect(p2.trangThaiDonHang).toBe(TrangThaiDonHang.DU);
-
-    const ton = await khoService.layTonKho(chiNhanhId, hangId);
-    expect(ton[0].tongTonCoSo).toBe(10);
-
-    const dsPhieu = await muaHangService.layDanhSachPhieuNhanHang(chiNhanhId, donId);
-    expect(dsPhieu.length).toBe(2);
-
-    const tongHopNo = await muaHangService.layTongHopCongNo(chiNhanhId);
-    const noNcc = tongHopNo.danhSachNcc.find((n) => n.nccId === nccId);
-    expect(noNcc?.tongGhiNo).toBe(200000);
-    expect(noNcc?.tongGhiGiam).toBe(0);
-    expect(noNcc?.duNoHienTai).toBe(200000);
-  });
-
-  it('Cấu hình đơn vị quy đổi (1 Cọc = 6 Hộp) kèm giá bán/nhập, đặt & nhận theo Cọc và trả soLuongNhap trong lịch sử', async () => {
-    const dvs = await danhMucService.capNhatDanhSachDonViQuyDoi(hangId, 'test', [
-      {
-        tenDv: 'Cọc',
-        heSoQuyDoi: 6,
-        giaBan: 150000,
-        giaNhap: 120000,
       },
-    ]);
-    const dvCoc = dvs.find((d) => d.ten_dv === 'Cọc');
-    expect(dvCoc).toBeDefined();
-    expect(dvCoc?.he_so_quy_doi).toBe(6);
-    expect(dvCoc?.gia_ban).toBe(150000);
-    expect(dvCoc?.gia_nhap).toBe(120000);
+    );
+    expect(kqChot.daDoiSoat).toBe(true);
+    expect(kqChot.trangThai).toBe(TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC);
+    expect(kqChot.tongCongNo).toBe(0); // Chưa chốt công nợ khi chưa có giá NCC
 
-    // Đặt 2 Cọc (tự quy đổi thành 12 Hộp cơ sở, đơn giá 20.000đ/Hộp)
+    const tonSauChot = await khoService.layTonKho(chiNhanhId, hangId);
+    expect(tonSauChot[0].tongTonCoSo).toBe(8);
+
+    // Quản lý nhập giá NCC báo: 20.000đ/Hộp -> chỉ tính trên 8 hộp đạt = 160.000đ (loại trừ 1 lỗi & 2 thiếu)
+    const kqNhapGia = await muaHangService.nhapGiaPhieuNhan(
+      chiNhanhId,
+      phieu1Id,
+      adminId,
+      'Quản lý',
+      {
+        chiTietList: [
+          { chiTietId: dsPreview.dongDoiSoat[0].chiTietId, donGia: 20000 },
+        ],
+      },
+    );
+    expect(kqNhapGia.trangThai).toBe(TrangThaiPhieuNhan.HOAN_TAT);
+    expect(kqNhapGia.tongTienHangDat).toBe(160000);
+    expect(kqNhapGia.chenhLechCongNo).toBe(160000);
+
+    // Kiểm tra giá vốn lô đã cập nhật = 20.000đ
+    const loSauGia = await prisma.loHang.findFirstOrThrow({
+      where: { hang_hoa_id: hangId },
+    });
+    expect(Number(loSauGia.gia_von)).toBe(20000);
+
+    // Kiểm tra công nợ NCC = 160.000đ
+    const tongNo1 = await muaHangService.layTongHopCongNo(chiNhanhId);
+    const noNcc1 = tongNo1.danhSachNcc.find((n) => n.nccId === nccId);
+    expect(noNcc1?.duNoHienTai).toBe(160000);
+
+    // Chặn gọi nhapGiaPhieuNhan lần 2 nếu không bật choPhepCapNhatLai
+    try {
+      await muaHangService.nhapGiaPhieuNhan(
+        chiNhanhId,
+        phieu1Id,
+        adminId,
+        'Quản lý',
+        {
+          chiTietList: [
+            { chiTietId: dsPreview.dongDoiSoat[0].chiTietId, donGia: 21000 },
+          ],
+        },
+      );
+      expect.unreachable('Phải chặn nhập giá trùng khi không bật choPhepCapNhatLai');
+    } catch (e: any) {
+      expect(e).toBeInstanceOf(ConflictException);
+      expect(e.getResponse?.().maLoi).toBe('DA_CHOT_GIA_NCC');
+    }
+
+    // Quản lý chủ động mở sửa lại giá bằng Thành tiền dòng = 168.000đ (8 hộp -> 21.000đ/hộp, chênh +8.000đ)
+    const kqSuaGia = await muaHangService.nhapGiaPhieuNhan(
+      chiNhanhId,
+      phieu1Id,
+      adminId,
+      'Quản lý',
+      {
+        choPhepCapNhatLai: true,
+        chiTietList: [
+          { chiTietId: dsPreview.dongDoiSoat[0].chiTietId, thanhTien: 168000 },
+        ],
+      },
+    );
+    expect(kqSuaGia.tongTienHangDat).toBe(168000);
+    expect(kqSuaGia.chenhLechCongNo).toBe(8000);
+
+    const loSauSua = await prisma.loHang.findFirstOrThrow({
+      where: { hang_hoa_id: hangId },
+    });
+    expect(Number(loSauSua.gia_von)).toBe(21000);
+
+    const tongNo2 = await muaHangService.layTongHopCongNo(chiNhanhId);
+    expect(tongNo2.danhSachNcc.find((n) => n.nccId === nccId)?.duNoHienTai).toBe(
+      168000,
+    );
+  });
+
+  it('5. Nhập giá theo Đơn vị quy đổi (Cọc = 6 Hộp) tự quy đổi chuẩn về giá vốn đơn vị cơ sở', async () => {
+    const dvs = await danhMucService.capNhatDanhSachDonViQuyDoi(hangId, 'test', [
+      { tenDv: 'Cọc', heSoQuyDoi: 6, giaBan: 150000, giaNhap: 0 },
+    ]);
+    const dvCoc = dvs.find((d) => d.ten_dv === 'Cọc')!;
+    expect(dvCoc).toBeDefined();
+
+    // Tạo PO đặt 2 Cọc (= 12 Hộp cơ sở) không cần giá
     const donCoc = await muaHangService.taoDonDatHang(chiNhanhId, adminId, 'test', {
       nccId,
-      chiTietList: [{ hangHoaId: hangId, donViId: dvCoc!.id, slDat: 2, daXemXet: true }],
+      chiTietList: [{ hangHoaId: hangId, donViId: dvCoc.id, slDat: 2, daXemXet: true }],
     });
-    const chiTietCoc = await muaHangService.layChiTietDonDatHang(chiNhanhId, donCoc.id);
-    expect(chiTietCoc.chiTietList[0].slDat).toBe(12);
-    expect(chiTietCoc.chiTietList[0].donGiaDuKien).toBe(20000);
-
+    expect(donCoc.tong_tien).toBe(0);
     await muaHangService.guiDonDatHang(donCoc.id, {
       kenhGui: KenhGuiDon.ZALO,
       xacNhanDaXemXet: true,
     });
 
-    // Nhận 2 Cọc với đơn giá 120.000đ/Cọc -> cộng 12 Hộp vào tồn kho (10 + 12 = 22)
-    const phieuCoc = await muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
+    // Nhận đủ 2 Cọc (= 12 Hộp cơ sở) không cần giá
+    const pnCoc = await muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
       donDatHangId: donCoc.id,
       nccId,
       chiTietList: [
         {
           hangHoaId: hangId,
-          donViId: dvCoc!.id,
+          donViId: dvCoc.id,
           slThucNhan: 2,
           maLo: `LO-${suf}-COC`,
-          hanSuDung: '2028-06-30',
-          giaNhap: 120000,
+          hanSuDung: '2028-03-01',
         },
       ],
     });
-    expect(phieuCoc.trangThaiDonHang).toBe(TrangThaiDonHang.DU);
-    expect(phieuCoc.tongTienNhap).toBe(240000);
+    await muaHangService.chotDoiSoatPhieuNhan(chiNhanhId, pnCoc.id, 'test', {});
+    const dsCoc = await muaHangService.doiSoatPhieuNhan(pnCoc.id);
 
-    const tonSauCoc = await khoService.layTonKho(chiNhanhId, hangId);
-    expect(tonSauCoc[0].tongTonCoSo).toBe(22);
+    // Quản lý nhập giá NCC theo Cọc = 120.000đ/Cọc -> giá vốn cơ sở = 20.000đ/Hộp, tổng 2 Cọc = 240.000đ
+    const kqGiaCoc = await muaHangService.nhapGiaPhieuNhan(
+      chiNhanhId,
+      pnCoc.id,
+      adminId,
+      'Quản lý',
+      {
+        chiTietList: [
+          {
+            chiTietId: dsCoc.dongDoiSoat[0].chiTietId,
+            donViId: dvCoc.id,
+            donGia: 120000,
+          },
+        ],
+      },
+    );
+    expect(kqGiaCoc.tongTienHangDat).toBe(240000);
 
-    // Kiểm tra Lịch sử nhập hàng có đủ soLuongNhap & slThucNhan = 12
-    const lichSu = await muaHangService.layLichSuMuaHang(chiNhanhId, hangId);
-    const dongMoi = lichSu.lichSuNhap.find((x) => x.maPhieuNhan === phieuCoc.ma_phieu);
-    expect(dongMoi?.slThucNhan).toBe(12);
-    expect(dongMoi?.soLuongNhap).toBe(12);
+    const loCoc = await prisma.loHang.findFirstOrThrow({
+      where: { ma_lo: `LO-${suf}-COC` },
+    });
+    expect(Number(loCoc.so_luong_ton)).toBe(12);
+    expect(Number(loCoc.gia_von)).toBe(20000);
   });
 });
-

@@ -1,5 +1,12 @@
 import { httpClient } from './apiClient';
 import type {
+  BaoCaoBanHangHieuSuat,
+  BaoCaoBienDongGiaNhap,
+  BaoCaoNhapHangNcc,
+  BaoCaoTaiChinhLaiLo,
+  BaoCaoTonKhoKiemKe,
+} from '@sieuthi/shared';
+import type {
   CaLamViecQt,
   CanhBaoKhoQt,
   CauHinhQt,
@@ -24,6 +31,7 @@ import type {
   PhieuNhanHangQt,
   PhieuTraHangQt,
   TaiKhoanQt,
+  ThongKeThongBaoQt,
   ThongTinNguoiDungQt,
   TonKhoQt,
   VaiTroQt,
@@ -86,11 +94,71 @@ export const quanTriApi = {
     });
     return res.data;
   },
-  async taiBaoCaoXuat(loai: 'doanh-thu' | 'hang-ban' | 'kho' | 'tai-chinh', dinhDang: 'xlsx' | 'pdf') {
+  async taiBaoCaoXuat(
+    loai: 'doanh-thu' | 'hang-ban' | 'kho' | 'tai-chinh',
+    dinhDang: 'xlsx' | 'pdf',
+    tuNgay?: string,
+    denNgay?: string,
+  ) {
     const res = await httpClient.get<Blob>(`/bao-cao/${loai}`, {
-      params: { dinhDang },
+      params: { dinhDang, tuNgay, denNgay },
       responseType: 'blob',
     });
+    return res.data;
+  },
+  async layBaoCaoBanHangHieuSuat(params: {
+    tuNgay?: string;
+    denNgay?: string;
+    top?: number;
+    tieuChiTop?: 'soLuong' | 'doanhThu';
+  }): Promise<BaoCaoBanHangHieuSuat> {
+    const res = await httpClient.get<BaoCaoBanHangHieuSuat>(
+      '/bao-cao/ban-hang-hieu-suat',
+      { params },
+    );
+    return res.data;
+  },
+  async layBaoCaoNhapHangNcc(params: {
+    tuNgay?: string;
+    denNgay?: string;
+    soNgayGiaoChuan?: number;
+  }): Promise<BaoCaoNhapHangNcc> {
+    const res = await httpClient.get<BaoCaoNhapHangNcc>(
+      '/bao-cao/nhap-hang-ncc',
+      { params },
+    );
+    return res.data;
+  },
+  async layBaoCaoBienDongGiaNhap(params: {
+    tuNgay?: string;
+    denNgay?: string;
+    hangHoaId?: string;
+    donViId?: string;
+  }): Promise<BaoCaoBienDongGiaNhap> {
+    const res = await httpClient.get<BaoCaoBienDongGiaNhap>(
+      '/bao-cao/bien-dong-gia-nhap',
+      { params },
+    );
+    return res.data;
+  },
+  async layBaoCaoTonKhoKiemKe(params: {
+    tuNgay?: string;
+    denNgay?: string;
+  }): Promise<BaoCaoTonKhoKiemKe> {
+    const res = await httpClient.get<BaoCaoTonKhoKiemKe>(
+      '/bao-cao/ton-kho-kiem-ke',
+      { params },
+    );
+    return res.data;
+  },
+  async layBaoCaoTaiChinhLaiLo(params: {
+    tuNgay?: string;
+    denNgay?: string;
+  }): Promise<BaoCaoTaiChinhLaiLo> {
+    const res = await httpClient.get<BaoCaoTaiChinhLaiLo>(
+      '/bao-cao/tai-chinh-lai-lo',
+      { params },
+    );
     return res.data;
   },
 
@@ -110,6 +178,7 @@ export const quanTriApi = {
         mucCanhBao1: num(r.muc_canh_bao_1 ?? 30),
         mucCanhBao2: num(r.muc_canh_bao_2 ?? 7),
         soHangHoa: num(cnt.hang_hoas),
+        trangThai: str(r.trang_thai ?? r.trangThai, 'DANG_BAN'),
         daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
       };
     });
@@ -118,7 +187,7 @@ export const quanTriApi = {
     const res = await httpClient.post('/nhom-hang', body);
     return res.data;
   },
-  async capNhatNhomHang(id: string, body: { tenNhom?: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) {
+  async capNhatNhomHang(id: string, body: { tenNhom?: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number; trangThai?: string }) {
     const res = await httpClient.patch(`/nhom-hang/${id}`, body);
     return res.data;
   },
@@ -157,7 +226,8 @@ export const quanTriApi = {
         loaiHang: str(r.loai_hang ?? r.loaiHang, 'THUONG'),
         donViCoSo: str(r.don_vi_co_so ?? r.donViCoSo, 'Cái'),
         nhomHangId: str(r.nhom_hang_id ?? r.nhomHangId),
-        tenNhom: str(nh.ten_nhom ?? nh.tenNhom),
+        tenNhom: str(nh.ten_nhom ?? nh.tenNhom ?? r.nhom_hang_ten),
+        trangThaiNhom: str(nh.trang_thai ?? nh.trangThai ?? r.nhom_hang_trang_thai, 'DANG_BAN'),
         trangThai: str(r.trang_thai ?? r.trangThai, 'DANG_BAN'),
         tonToiThieu: num(r.ton_toi_thieu ?? r.tonToiThieu),
         daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
@@ -241,7 +311,6 @@ export const quanTriApi = {
             maHang: str(h.maHang),
             tenHang: str(h.tenHang),
             donViCoSo: str(h.donViCoSo),
-            donGiaNcc: num(h.donGiaNcc),
           }))
         : [],
     }));
@@ -266,36 +335,26 @@ export const quanTriApi = {
     const res = await httpClient.delete(`/nha-cung-cap/${id}/vinh-vien`);
     return res.data;
   },
-  async ganHangHoaChoNcc(id: string, danhSach: { hangHoaId: string; donGiaNcc: number }[]) {
-    const res = await httpClient.put(`/nha-cung-cap/${id}/hang-hoa`, { danhSach });
+  async ganHangHoaChoNcc(id: string, hangHoaIds: string[]) {
+    const res = await httpClient.put(`/nha-cung-cap/${id}/hang-hoa`, { hangHoaIds });
     return res.data;
   },
   async layHangHoaTheoNcc(nccId: string): Promise<HangHoaNccQt[]> {
     const res = await httpClient.get<RawObj[]>(`/nha-cung-cap/${nccId}/hang-hoa`);
     return (res.data || []).map((r) => ({
-      nccId: str(r.nccId),
-      maNcc: str(r.maNcc),
-      tenNcc: str(r.tenNcc),
       hangHoaId: str(r.hangHoaId),
       maHang: str(r.maHang),
       tenHang: str(r.tenHang),
       donViCoSo: str(r.donViCoSo),
-      donGiaNcc: num(r.donGiaNcc),
     }));
   },
   async layNccTheoHangHoa(hangHoaId: string): Promise<HangHoaNccQt[]> {
     const res = await httpClient.get<RawObj[]>(`/nha-cung-cap/theo-hang-hoa/${hangHoaId}`);
     return (res.data || []).map((r) => ({
-      nccId: str(r.nccId),
-      maNcc: str(r.maNcc),
-      tenNcc: str(r.tenNcc),
-      soDienThoai: r.soDienThoai != null ? str(r.soDienThoai) : null,
-      dieuKhoanTt: r.dieuKhoanTt != null ? str(r.dieuKhoanTt) : null,
       hangHoaId: str(r.hangHoaId),
       maHang: str(r.maHang),
       tenHang: str(r.tenHang),
       donViCoSo: str(r.donViCoSo),
-      donGiaNcc: num(r.donGiaNcc),
     }));
   },
   async layDeXuatMuaHang(): Promise<DeXuatMuaHangQt[]> {
@@ -479,13 +538,28 @@ export const quanTriApi = {
         slThucNhan: number;
         slLoi?: number;
         loaiLoi?: 'HONG' | 'LOI';
-        giaNhap?: number;
         maLo?: string;
         hanSuDung?: string;
       }[];
     },
   ) {
     const res = await httpClient.post(`/phieu-nhan-hang/${id}/chot-doi-soat`, body);
+    return res.data;
+  },
+  async nhapGiaPhieuNhan(
+    id: string,
+    body: {
+      chiTietList: {
+        chiTietId: string;
+        donViId?: string;
+        donGia?: number;
+        thanhTien?: number;
+      }[];
+      choPhepCapNhatLai?: boolean;
+      ghiChu?: string;
+    },
+  ) {
+    const res = await httpClient.post(`/phieu-nhan-hang/${id}/nhap-gia`, body);
     return res.data;
   },
   async layPhieuTraHang(): Promise<PhieuTraHangQt[]> {
@@ -556,14 +630,41 @@ export const quanTriApi = {
     });
     return res.data;
   },
-  async layCanhBaoKho(): Promise<CanhBaoKhoQt[]> {
-    const res = await httpClient.get<RawObj[]>('/canh-bao');
+  async layCanhBaoKho(thamSo?: {
+    nhomThongBao?: string;
+    mucDoNghiemTrong?: string;
+    daXem?: boolean;
+  }): Promise<CanhBaoKhoQt[]> {
+    const params: Record<string, string | boolean> = {};
+    if (thamSo?.nhomThongBao && thamSo.nhomThongBao !== 'TAT_CA') {
+      params.nhomThongBao = thamSo.nhomThongBao;
+    }
+    if (thamSo?.mucDoNghiemTrong && thamSo.mucDoNghiemTrong !== 'TAT_CA') {
+      params.mucDoNghiemTrong = thamSo.mucDoNghiemTrong;
+    }
+    if (thamSo?.daXem !== undefined) {
+      params.daXem = thamSo.daXem;
+    }
+    const res = await httpClient.get<RawObj[]>('/canh-bao', { params });
     return (res.data || []).map((r) => {
       const hh = (r.hang_hoa || {}) as RawObj;
       const lo = (r.lo_hang || {}) as RawObj;
+      const nhomThongBao = str(
+        r.nhomThongBao ?? r.nhom_thong_bao,
+        'TON_KHO',
+      ) as CanhBaoKhoQt['nhomThongBao'];
+      const mucDoNghiemTrong = str(
+        r.mucDoNghiemTrong ?? r.muc_do_nghiem_trong,
+        'CANH_BAO',
+      ) as CanhBaoKhoQt['mucDoNghiemTrong'];
       return {
         id: str(r.id),
         loai: str(r.loai),
+        nhomThongBao,
+        mucDoNghiemTrong,
+        tieuDe: str(r.tieuDe ?? r.tieu_de, 'Thông báo hệ thống'),
+        category: str(r.category, 'inventory') as CanhBaoKhoQt['category'],
+        severity: str(r.severity, 'warning') as CanhBaoKhoQt['severity'],
         mucDo: str(r.muc_do ?? r.mucDo, 'CANH_BAO'),
         noiDung: str(r.noi_dung ?? r.noiDung),
         daXem: Boolean(r.da_xem ?? r.daXem),
@@ -574,8 +675,18 @@ export const quanTriApi = {
       };
     });
   },
+  async layThongKeCanhBao(): Promise<ThongKeThongBaoQt> {
+    const res = await httpClient.get<ThongKeThongBaoQt>('/canh-bao/thong-ke');
+    return res.data;
+  },
   async danhDauCanhBaoDaXem(id: string) {
     const res = await httpClient.patch(`/canh-bao/${id}/da-xem`);
+    return res.data;
+  },
+  async danhDauCanhBaoDaXemTatCa(nhomThongBao?: string) {
+    const body =
+      nhomThongBao && nhomThongBao !== 'TAT_CA' ? { nhomThongBao } : {};
+    const res = await httpClient.post('/canh-bao/da-xem-tat-ca', body);
     return res.data;
   },
   async layPhieuHuyHang(): Promise<PhieuHuyHangQt[]> {
@@ -607,19 +718,36 @@ export const quanTriApi = {
     const res = await httpClient.get<RawObj[]>('/khuyen-mai', {
       params: chiLayDaXoa ? { chiLayDaXoa: 'true' } : undefined,
     });
-    return (res.data || []).map((r) => ({
-      id: str(r.id),
-      maKm: str(r.ma_km ?? r.maKm),
-      tenKm: str(r.ten_km ?? r.tenKm),
-      loai: str(r.loai),
-      mucGiam: num(r.muc_giam ?? r.mucGiam),
-      mucGiamToiDa: r.muc_giam_toi_da != null ? num(r.muc_giam_toi_da) : null,
-      ngayBd: str(r.ngay_bd ?? r.ngayBd),
-      ngayKt: str(r.ngay_kt ?? r.ngayKt),
-      apDungTheoLo: Boolean(r.ap_dung_theo_lo ?? r.apDungTheoLo),
-      trangThai: str(r.trang_thai ?? r.trangThai),
-      daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
-    }));
+    return (res.data || []).map((r) => {
+      const nh = (r.nhom_hang || r.nhomHang || {}) as RawObj;
+      const hh = (r.hang_hoa || r.hangHoa || {}) as RawObj;
+      const loaiStr = str(r.loai);
+      const donViGiamRaw = str(
+        r.don_vi_giam ?? r.donViGiam,
+        loaiStr === 'GIAM_PHAN_TRAM' ? 'PHAN_TRAM' : 'SO_TIEN',
+      );
+      const loaiDieuKienRaw = str(r.loai_dieu_kien ?? r.loaiDieuKien, 'TAT_CA');
+      return {
+        id: str(r.id),
+        maKm: str(r.ma_km ?? r.maKm),
+        tenKm: str(r.ten_km ?? r.tenKm),
+        loai: loaiStr,
+        donViGiam: donViGiamRaw === 'PHAN_TRAM' ? 'PHAN_TRAM' : 'SO_TIEN',
+        mucGiam: num(r.muc_giam ?? r.mucGiam),
+        mucGiamToiDa: r.muc_giam_toi_da != null ? num(r.muc_giam_toi_da) : null,
+        loaiDieuKien: loaiDieuKienRaw === 'DON_TOI_THIEU' ? 'DON_TOI_THIEU' : 'TAT_CA',
+        giaTriDonToiThieu: num(r.gia_tri_don_toi_thieu ?? r.giaTriDonToiThieu),
+        ngayBd: str(r.ngay_bd ?? r.ngayBd),
+        ngayKt: str(r.ngay_kt ?? r.ngayKt),
+        apDungTheoLo: Boolean(r.ap_dung_theo_lo ?? r.apDungTheoLo),
+        nhomHangId: (r.nhom_hang_id ?? r.nhomHangId) != null ? str(r.nhom_hang_id ?? r.nhomHangId) : null,
+        tenNhom: nh.ten_nhom ? str(nh.ten_nhom) : null,
+        hangHoaId: (r.hang_hoa_id ?? r.hangHoaId) != null ? str(r.hang_hoa_id ?? r.hangHoaId) : null,
+        tenHang: hh.ten_hang ? str(hh.ten_hang) : null,
+        trangThai: str(r.trang_thai ?? r.trangThai),
+        daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
+      };
+    });
   },
   async taoKhuyenMai(body: RawObj) {
     const res = await httpClient.post('/khuyen-mai', body);
@@ -907,6 +1035,81 @@ export const quanTriApi = {
   },
   async donDepThungRac() {
     const res = await httpClient.post('/van-hanh/don-dep-thung-rac');
+    return res.data;
+  },
+  async layLichSuChatbot(phienId?: string) {
+    const res = await httpClient.get<RawObj>('/chatbot/history', {
+      params: phienId ? { phienId } : undefined,
+    });
+    const d = res.data || {};
+    const mapPhien = (p: RawObj) => ({
+      id: str(p.id),
+      tieuDe: str(p.tieu_de ?? p.tieuDe, 'Cuộc trò chuyện mới'),
+      taoLuc: str(p.tao_luc ?? p.taoLuc),
+      capNhatLuc: str(p.cap_nhat_luc ?? p.capNhatLuc),
+    });
+    const mapTin = (t: RawObj) => ({
+      id: str(t.id),
+      vaiTro: str(t.vai_tro ?? t.vaiTro, 'TRO_LY') as 'NGUOI_DUNG' | 'TRO_LY',
+      noiDung: str(t.noi_dung ?? t.noiDung),
+      nguonXuLy: t.nguon_xu_ly != null ? str(t.nguon_xu_ly) : null,
+      taoLuc: str(t.tao_luc ?? t.taoLuc),
+    });
+    return {
+      phienHienTai: d.phienHienTai ? mapPhien(d.phienHienTai as RawObj) : null,
+      danhSachPhien: Array.isArray(d.danhSachPhien)
+        ? (d.danhSachPhien as RawObj[]).map(mapPhien)
+        : [],
+      tinNhans: Array.isArray(d.tinNhans)
+        ? (d.tinNhans as RawObj[]).map(mapTin)
+        : [],
+    };
+  },
+  async guiTinNhanChatbot(noiDung: string, phienId?: string) {
+    const res = await httpClient.post<RawObj>('/chatbot/message', {
+      noiDung,
+      ...(phienId ? { phienId } : {}),
+    });
+    const d = res.data || {};
+    const mapTin = (t: RawObj) => ({
+      id: str(t.id),
+      vaiTro: str(t.vai_tro ?? t.vaiTro, 'TRO_LY') as 'NGUOI_DUNG' | 'TRO_LY',
+      noiDung: str(t.noi_dung ?? t.noiDung),
+      nguonXuLy: t.nguon_xu_ly != null ? str(t.nguon_xu_ly) : null,
+      taoLuc: str(t.tao_luc ?? t.taoLuc),
+    });
+    return {
+      phienId: str(d.phienId),
+      tinNguoiDung: mapTin((d.tinNguoiDung || {}) as RawObj),
+      tinTroLy: mapTin((d.tinTroLy || {}) as RawObj),
+    };
+  },
+  async taoPhienChatbot() {
+    const res = await httpClient.post<RawObj>('/chatbot/session');
+    const p = res.data || {};
+    return {
+      id: str(p.id),
+      tieuDe: str(p.tieu_de ?? p.tieuDe, 'Cuộc trò chuyện mới'),
+      taoLuc: str(p.tao_luc ?? p.taoLuc),
+      capNhatLuc: str(p.cap_nhat_luc ?? p.capNhatLuc),
+    };
+  },
+  async xoaLichSuChatbot(phienId?: string) {
+    const res = await httpClient.delete('/chatbot/history', {
+      params: phienId ? { phienId } : undefined,
+    });
+    return res.data;
+  },
+  async layCauHinhChatbot() {
+    const res = await httpClient.get<RawObj>('/chatbot/config');
+    return res.data;
+  },
+  async capNhatPromptChatbot(systemPrompt: string) {
+    const res = await httpClient.put<RawObj>('/chatbot/config', { systemPrompt });
+    return res.data;
+  },
+  async xoaCacheChatbot() {
+    const res = await httpClient.post('/chatbot/cache/clear');
     return res.data;
   },
 };

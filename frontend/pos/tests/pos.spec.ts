@@ -413,4 +413,285 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     expect(res.thongDiep).toContain(maKhongCo);
     expect(useGioHangStore.getState().loiNghiepVu).toContain(maKhongCo);
   });
+
+  it('10. Chặn thêm vào giỏ hàng khi sản phẩm hoặc danh mục đã Ngừng bán (cả cache Dexie lẫn online fallback)', async () => {
+    // a) Sản phẩm ngừng bán trong Dexie RAM cache
+    await posDb.sanPham.put({
+      id: 'hh-ngung-1',
+      maHang: 'NGUNG001',
+      tenHang: 'Nước ngọt ngừng kinh doanh',
+      tenKhongDau: 'nuoc ngot ngung kinh doanh',
+      maVach: '8937777000111',
+      loaiHang: 'THUONG',
+      donViCoSo: 'Lon',
+      nhomHangId: 'nh-1',
+      tenNhom: 'Nước giải khát',
+      trangThai: 'NGUNG_BAN',
+      trangThaiSanPham: 'NGUNG_BAN',
+      trangThaiNhom: 'DANG_BAN',
+      daXoa: true,
+      daXoaMem: false,
+      giaCombo: null,
+      capNhatLuc: '2026-11-14T00:00:00.000Z',
+    });
+    await posDb.donVi.put({
+      id: 'dv-ngung-1',
+      hangHoaId: 'hh-ngung-1',
+      maDV: 'LON',
+      tenDV: 'Lon',
+      heSoQuyDoi: 1,
+      maVach: '8937777000111',
+      giaBan: 12000,
+      laCoSo: true,
+      capNhatLuc: '2026-11-14T00:00:00.000Z',
+    });
+    await danhMucPosRepo.napChiMucRam();
+
+    // Quét mã vạch sản phẩm ngừng bán -> bị chặn, không thêm vào giỏ
+    const kqQuet = await useGioHangStore.getState().quetHoacNhapMaVach('8937777000111', false);
+    expect(kqQuet.thanhCong).toBe(false);
+    expect(kqQuet.daChanNgungBan).toBe(true);
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('đã ngừng bán');
+    const don1 = useGioHangStore.getState().danhSachDon[0];
+    expect(don1.dong.some((d) => d.hangHoaId === 'hh-ngung-1')).toBe(false);
+
+    // Tìm kiếm thủ công vẫn thấy sản phẩm để cảnh báo, nhưng bấm chọn không cho vào giỏ
+    const dsTim = danhMucPosRepo.timKiemKhongDau('ngung kinh doanh');
+    expect(dsTim.length).toBe(1);
+    useGioHangStore.getState().themHangTuKetQuaTraCuu(dsTim[0], 1);
+    expect(useGioHangStore.getState().danhSachDon[0].dong.some((d) => d.hangHoaId === 'hh-ngung-1')).toBe(false);
+
+    // b) Online fallback trả về sản phẩm thuộc danh mục ngừng bán -> chặn và không ghi đè thành DANG_BAN
+    vi.spyOn(posApi, 'quetMaVach').mockResolvedValueOnce({
+      hangHoaId: 'hh-nhom-ngung',
+      donViId: 'dv-nhom-ngung',
+      maHang: 'SPNHOM01',
+      tenHang: 'Bánh quy bơ Pháp',
+      maVach: '8937777000222',
+      nhomHangId: 'nh-ngung',
+      tenNhom: 'Bánh nhập khẩu',
+      loaiHang: 'THUONG',
+      donViCoSo: 'Hộp',
+      tenDonVi: 'Hộp',
+      heSoQuyDoi: 1,
+      giaBan: 85000,
+      laCoSo: true,
+      tongTon: 10,
+      trangThai: 'NGUNG_BAN',
+      trangThaiSanPham: 'DANG_BAN',
+      trangThaiNhom: 'NGUNG_BAN',
+      choPhepBan: false,
+      lyDoNgungBan: 'Danh mục "Bánh nhập khẩu" của sản phẩm "Bánh quy bơ Pháp" đã ngừng bán',
+      nguonTraCuu: 'NOI_BO',
+    });
+
+    const kqOnline = await useGioHangStore.getState().quetHoacNhapMaVach('8937777000222', false);
+    expect(kqOnline.thanhCong).toBe(false);
+    expect(kqOnline.daChanNgungBan).toBe(true);
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('Danh mục "Bánh nhập khẩu"');
+    expect(useGioHangStore.getState().danhSachDon[0].dong.some((d) => d.hangHoaId === 'hh-nhom-ngung')).toBe(false);
+  });
+
+  it('10. Khuyến mãi POS thời gian thực: tự động khớp KM Toàn cửa hàng & KM Theo Nhóm hàng, chọn mức tốt nhất và cập nhật khi đổi số lượng', async () => {
+    const homNay = new Date();
+    homNay.setHours(0, 0, 0, 0);
+
+    // Thêm 1 KM Toàn cửa hàng (giảm 5%) và 1 KM Theo Nhóm hàng nh-1 (giảm 15%) với ngayKt = 00:00:00 hôm nay
+    await posDb.khuyenMai.bulkPut([
+      {
+        id: 'km-toan-ch',
+        maKm: 'KM_ALL_5',
+        tenKm: 'Giảm 5% Toàn cửa hàng',
+        loai: 'GIAM_PHAN_TRAM',
+        mucGiam: 5,
+        mucGiamToiDa: null,
+        ngayBd: homNay.toISOString(),
+        ngayKt: homNay.toISOString(),
+        apDungTheoLo: false,
+        nhomHangId: null,
+        hangHoaId: null,
+        loHangId: null,
+        trangThai: 'HIEU_LUC',
+        daXoa: false,
+      },
+      {
+        id: 'km-nhom-sua',
+        maKm: 'KM_SUA_15',
+        tenKm: 'Giảm 15% Nhóm Sữa',
+        loai: 'GIAM_PHAN_TRAM',
+        mucGiam: 15,
+        mucGiamToiDa: null,
+        ngayBd: homNay.toISOString(),
+        ngayKt: homNay.toISOString(),
+        apDungTheoLo: false,
+        nhomHangId: 'nh-1',
+        hangHoaId: null,
+        loHangId: null,
+        trangThai: 'HIEU_LUC',
+        daXoa: false,
+      },
+    ]);
+    await danhMucPosRepo.napChiMucRam();
+
+    // Quét sản phẩm hh-sua (thuộc nhóm nh-1, giá 32.000đ, đã có thêm km-sua giảm 10% theo SP)
+    // Hệ thống phải tự chọn KM_SUA_15 (15% > 10% > 5%) -> giảm 4.800đ/hộp
+    useGioHangStore.getState().taoDonLuuTamMoi();
+    const kqQuet = await useGioHangStore.getState().quetHoacNhapMaVach('8934673100112', true);
+    expect(kqQuet.thanhCong).toBe(true);
+
+    const don = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    const kqTinh1 = tinhToanKetQuaDon(don);
+    expect(kqTinh1.tongThanhTienGoc).toBe(32000);
+    expect(kqTinh1.tongGiamKhuyenMaiDong).toBe(4800);
+    expect(kqTinh1.soTienPhaiTra).toBe(27200);
+    expect(kqTinh1.dongHangList[0].khuyenMaiDuocChon?.id).toBe('km-nhom-sua');
+    expect(kqTinh1.dongHangList[0].khuyenMaiDuocChon?.tenKm).toBe('Giảm 15% Nhóm Sữa');
+
+    // Khi tăng số lượng lên 3 hộp -> tự động tính lại KM thời gian thực: 96.000đ - 14.400đ = 81.600đ
+    useGioHangStore.getState().capNhatSoLuongDong(don.dong[0].dongId, 3);
+    const donSau = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    const kqTinh3 = tinhToanKetQuaDon(donSau);
+    expect(kqTinh3.tongThanhTienGoc).toBe(96000);
+    expect(kqTinh3.tongGiamKhuyenMaiDong).toBe(14400);
+    expect(kqTinh3.soTienPhaiTra).toBe(81600);
+  });
+
+  it('13. Tra cứu hàng hóa POS: thêm sản phẩm vào giỏ giữ nguyên giỏ hàng đang mở và chặn hàng hết tồn/ngừng bán', async () => {
+    const { useTraCuuHangStore, coTheThemVaoGioTuTraCuu } = await import(
+      '../src/viewmodels/useTraCuuHangStore'
+    );
+
+    // Tạo giỏ hàng đã có sẵn 1 sản phẩm trước khi mở màn hình tra cứu
+    useGioHangStore.getState().taoDonLuuTamMoi();
+    await useGioHangStore.getState().quetHoacNhapMaVach('8934673100112', true);
+    const donTruoc = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    expect(donTruoc.dong.length).toBe(1);
+
+    // Thêm sản phẩm mới từ màn hình Tra cứu -> phải giữ nguyên sản phẩm cũ trong giỏ
+    const spConHang = {
+      id: 'hh-tc-con',
+      maHang: 'TC01',
+      tenHang: 'Nước khoáng Lavie 500ml',
+      nhomHangId: 'nh-1',
+      tenNhom: 'Đồ uống',
+      loaiHang: 'THUONG',
+      donViCoSo: 'Chai',
+      maVachChinh: '8935001711111',
+      trangThai: 'DANG_BAN',
+      trangThaiNhom: 'DANG_BAN',
+      tonToiThieu: 5,
+      tonKhaDung: 24,
+      quyDoiTonHienThi: '24 Chai',
+      trangThaiTon: 'CON_HANG' as const,
+      hanSuDungGanNhat: '2027-01-01T00:00:00.000Z',
+      donViList: [
+        {
+          id: 'dv-tc-1',
+          maDv: 'CHAI',
+          tenDv: 'Chai',
+          heSoQuyDoi: 1,
+          maVach: '8935001711111',
+          giaBan: 6000,
+          laCoSo: true,
+        },
+      ],
+    };
+
+    expect(coTheThemVaoGioTuTraCuu(spConHang)).toBe(true);
+    const kqThem = useTraCuuHangStore.getState().themVaoGioTuTraCuu(spConHang);
+    expect(kqThem.thanhCong).toBe(true);
+    expect(useTraCuuHangStore.getState().thongBaoThemNhanh).toContain('Nước khoáng Lavie');
+
+    const donSau = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    expect(donSau.dong.length).toBe(2);
+    expect(donSau.dong.some((d) => d.hangHoaId === 'hh-tc-con')).toBe(true);
+
+    // Chặn thêm nếu hết tồn hoặc ngừng bán
+    const spHetHang = { ...spConHang, id: 'hh-tc-het', tonKhaDung: 0, trangThaiTon: 'HET_HANG' as const };
+    const spNgungBan = { ...spConHang, id: 'hh-tc-ngung', trangThai: 'NGUNG_BAN' };
+    expect(coTheThemVaoGioTuTraCuu(spHetHang)).toBe(false);
+    expect(coTheThemVaoGioTuTraCuu(spNgungBan)).toBe(false);
+    expect(useTraCuuHangStore.getState().themVaoGioTuTraCuu(spHetHang).thanhCong).toBe(false);
+    expect(useTraCuuHangStore.getState().themVaoGioTuTraCuu(spNgungBan).thanhCong).toBe(false);
+  });
+
+  it('14. Khuyến mãi nâng cấp trên POS: Giảm theo đơn bằng % có điều kiện tối thiểu & Hạ giá theo %', async () => {
+    const homNay = new Date();
+    const ngayKt = new Date(Date.now() + 86400_000);
+
+    await posDb.khuyenMai.clear();
+    await posDb.khuyenMai.bulkPut([
+      {
+        id: 'km-don-pt-10',
+        maKm: 'KM_DON_10',
+        tenKm: 'Giảm 10% đơn từ 100k',
+        loai: 'GIAM_THEO_HOA_DON',
+        donViGiam: 'PHAN_TRAM',
+        mucGiam: 10,
+        mucGiamToiDa: 50000,
+        loaiDieuKien: 'DON_TOI_THIEU',
+        giaTriDonToiThieu: 100000,
+        ngayBd: homNay.toISOString(),
+        ngayKt: ngayKt.toISOString(),
+        apDungTheoLo: false,
+        nhomHangId: null,
+        hangHoaId: null,
+        loHangId: null,
+        trangThai: 'HIEU_LUC',
+        daXoa: false,
+      },
+      {
+        id: 'km-hg-pt-20',
+        maKm: 'KM_HG_20',
+        tenKm: 'Hạ giá 20% sữa tươi',
+        loai: 'HA_GIA',
+        donViGiam: 'PHAN_TRAM',
+        mucGiam: 20,
+        mucGiamToiDa: null,
+        loaiDieuKien: 'TAT_CA',
+        giaTriDonToiThieu: 0,
+        ngayBd: homNay.toISOString(),
+        ngayKt: ngayKt.toISOString(),
+        apDungTheoLo: false,
+        nhomHangId: null,
+        hangHoaId: 'hh-sua',
+        loHangId: null,
+        trangThai: 'HIEU_LUC',
+        daXoa: false,
+      },
+    ]);
+    await danhMucPosRepo.napChiMucRam();
+
+    // 1 hộp sữa 32.000đ -> Hạ giá 20% = -6.400đ, nhưng đơn 32.000đ < 100.000đ nên KM đơn chưa áp dụng
+    useGioHangStore.getState().taoDonLuuTamMoi();
+    await useGioHangStore.getState().quetHoacNhapMaVach('8934673100112', true);
+    const don1 = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    const kq1 = tinhToanKetQuaDon(don1);
+    expect(kq1.tongGiamKhuyenMaiDong).toBe(6400);
+    expect(kq1.tongGiamHoaDon).toBe(0);
+    const goiY = danhMucPosRepo.layGoiYKhuyenMaiHoaDonChuaDat(kq1.tongThanhTienGoc);
+    expect(goiY).not.toBeNull();
+    expect(goiY!.conThieu).toBe(68000);
+
+    // Tăng lên 4 hộp = 128.000đ >= 100.000đ -> Hạ giá 20% = -25.600đ, còn 102.400đ -> KM đơn 10% = -10.240đ
+    useGioHangStore.getState().capNhatSoLuongDong(don1.dong[0].dongId, 4);
+    const don4 = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    const kq4 = tinhToanKetQuaDon(don4);
+    expect(kq4.tongThanhTienGoc).toBe(128000);
+    expect(kq4.tongGiamKhuyenMaiDong).toBe(25600);
+    expect(kq4.tongGiamHoaDon).toBe(10240);
+    expect(kq4.khuyenMaiHoaDonDuocChon?.tenKm).toBe('Giảm 10% đơn từ 100k');
+  });
 });

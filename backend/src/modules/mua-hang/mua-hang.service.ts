@@ -24,15 +24,19 @@ import {
   TaoPhieuTraHangDto,
   GhiGiamCongNoDto,
   ChotDoiSoatPhieuNhanDto,
+  NhapGiaPhieuNhanDto,
 } from './dto/mua-hang.dto';
 import {
   TrangThaiDonHang,
+  TrangThaiPhieuNhan,
   KetQuaNhanHang,
   LoaiBienDongTon,
   LoaiCongNoNCC,
   TrangThaiPhieu,
   TrangThaiLo,
   LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
   LyDoTraHang,
 } from '@prisma/client';
 
@@ -44,13 +48,14 @@ export class MuaHangService {
   ) {}
 
   // ============================================================================
-  // 1. NHÀ CUNG CẤP & DANH SÁCH HÀNG CUNG CẤP (FR-MH-01)
+  // 1. NHÀ CUNG CẤP & DANH SÁCH HÀNG CUNG CẤP (FR-MH-01 — CHỈ LIÊN KẾT 2 CHIỀU)
   // ============================================================================
   async layDanhSachNcc(chiNhanhId: string, chiLayDaXoa = false) {
     const nccs = await this.prisma.nhaCungCap.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
         da_xoa_luc: chiLayDaXoa ? { not: null } : null,
+        da_xoa_vinh_vien_luc: null,
       },
       include: {
         cong_no_nccs: true,
@@ -82,15 +87,15 @@ export class MuaHangService {
         ...rest,
         cong_no_hien_tai: Number(ghiNo - ghiGiam),
         ncc_hang_hoas: (ncc.ncc_hang_hoas || []).map((x) => ({
-          ...x,
-          don_gia_ncc: Number(x.don_gia_ncc),
+          nha_cung_cap_id: x.nha_cung_cap_id,
+          hang_hoa_id: x.hang_hoa_id,
+          cap_nhat_luc: x.cap_nhat_luc,
         })),
         hangHoaCungCap: (ncc.ncc_hang_hoas || []).map((x) => ({
           hangHoaId: x.hang_hoa_id,
           maHang: x.hang_hoa?.ma_hang || '',
           tenHang: x.hang_hoa?.ten_hang || '',
           donViCoSo: x.hang_hoa?.don_vi_co_so || '',
-          donGiaNcc: Number(x.don_gia_ncc),
         })),
       };
     });
@@ -110,7 +115,11 @@ export class MuaHangService {
 
   async taoNcc(chiNhanhId: string, creatorName: string, dto: TaoNhaCungCapDto) {
     const tonTai = await this.prisma.nhaCungCap.findFirst({
-      where: { chi_nhanh_id: chiNhanhId, ma_ncc: dto.maNcc },
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        ma_ncc: dto.maNcc,
+        da_xoa_vinh_vien_luc: null,
+      },
     });
 
     if (tonTai) {
@@ -154,7 +163,8 @@ export class MuaHangService {
   }
 
   /**
-   * Gán danh sách hàng hóa kèm giá bán của nhà cung cấp (FR-MH-01: PUT /nha-cung-cap/:id/hang-hoa)
+   * Gán danh sách hàng hóa cung ứng của nhà cung cấp (FR-MH-01: PUT /nha-cung-cap/:id/hang-hoa)
+   * Chỉ lưu quan hệ 2 chiều NCC <-> Hàng hóa, không lưu giá nhập cố định.
    */
   async ganHangHoaChoNcc(nccId: string, dto: GanHangHoaNccDto) {
     const ncc = await this.prisma.nhaCungCap.findUnique({ where: { id: nccId } });
@@ -165,57 +175,36 @@ export class MuaHangService {
       });
     }
 
-    const cuList = await this.prisma.nccHangHoa.findMany({
-      where: { nha_cung_cap_id: nccId },
-    });
-    const giaCuMap = new Map<string, bigint>(
-      cuList.map((x) => [x.hang_hoa_id, x.don_gia_ncc]),
-    );
-
-    const danhSachChuan: { hangHoaId: string; donGiaNcc: bigint }[] = [];
-    if (dto.danhSach && dto.danhSach.length > 0) {
-      for (const item of dto.danhSach) {
-        danhSachChuan.push({
-          hangHoaId: item.hangHoaId,
-          donGiaNcc: BigInt(Math.round(item.donGiaNcc ?? 0)),
-        });
-      }
-    } else if (dto.hangHoaIds) {
-      for (const hhId of dto.hangHoaIds) {
-        danhSachChuan.push({
-          hangHoaId: hhId,
-          donGiaNcc: giaCuMap.get(hhId) ?? BigInt(0),
-        });
-      }
-    }
+    const rawIds =
+      dto.danhSach && dto.danhSach.length > 0
+        ? dto.danhSach.map((i) => i.hangHoaId)
+        : dto.hangHoaIds || [];
+    const uniqueHangHoaIds = Array.from(new Set(rawIds.filter(Boolean)));
 
     await this.prisma.$transaction(async (tx) => {
       await tx.nccHangHoa.deleteMany({ where: { nha_cung_cap_id: nccId } });
-      for (const item of danhSachChuan) {
-        await tx.nccHangHoa.create({
-          data: {
+      if (uniqueHangHoaIds.length > 0) {
+        await tx.nccHangHoa.createMany({
+          data: uniqueHangHoaIds.map((hangHoaId) => ({
             nha_cung_cap_id: nccId,
-            hang_hoa_id: item.hangHoaId,
-            don_gia_ncc: item.donGiaNcc,
-          },
+            hang_hoa_id: hangHoaId,
+          })),
+          skipDuplicates: true,
         });
       }
     });
 
     return {
       nccId,
-      soHangHoaCungCap: danhSachChuan.length,
-      hangHoaIds: danhSachChuan.map((x) => x.hangHoaId),
-      danhSach: danhSachChuan.map((x) => ({
-        hangHoaId: x.hangHoaId,
-        donGiaNcc: Number(x.donGiaNcc),
-      })),
-      thongDiep: 'Cập nhật danh sách hàng cung cấp và giá NCC thành công',
+      soHangHoaCungCap: uniqueHangHoaIds.length,
+      hangHoaIds: uniqueHangHoaIds,
+      danhSach: uniqueHangHoaIds.map((hangHoaId) => ({ hangHoaId })),
+      thongDiep: 'Cập nhật danh sách hàng cung ứng của nhà cung cấp thành công',
     };
   }
 
   /**
-   * Tra cứu chiều 1: Lấy danh sách mặt hàng và giá bán của 1 Nhà cung cấp
+   * Tra cứu chiều 1: Lấy danh sách mặt hàng của 1 Nhà cung cấp
    */
   async layHangHoaTheoNcc(nccId: string) {
     const ncc = await this.prisma.nhaCungCap.findUnique({
@@ -253,12 +242,11 @@ export class MuaHangService {
         maHang: x.hang_hoa?.ma_hang || '',
         tenHang: x.hang_hoa?.ten_hang || '',
         donViCoSo: x.hang_hoa?.don_vi_co_so || '',
-        donGiaNcc: Number(x.don_gia_ncc),
       }));
   }
 
   /**
-   * Tra cứu chiều 2: Lấy danh sách Nhà cung cấp (kèm giá bán) có cung cấp 1 Mặt hàng
+   * Tra cứu chiều 2: Lấy danh sách Nhà cung cấp có cung ứng 1 Mặt hàng
    */
   async layNccTheoHangHoa(hangHoaId: string) {
     const hangHoa = await this.prisma.hangHoa.findUnique({
@@ -299,7 +287,6 @@ export class MuaHangService {
         tenNcc: x.nha_cung_cap?.ten_ncc || '',
         soDienThoai: x.nha_cung_cap?.so_dien_thoai || null,
         dieuKhoanTt: x.nha_cung_cap?.dieu_khoan_tt || null,
-        donGiaNcc: Number(x.don_gia_ncc),
       }));
   }
 
@@ -320,7 +307,7 @@ export class MuaHangService {
         },
         don_vi_quy_dois: {
           where: { la_co_so: true },
-          select: { gia_ban: true },
+          select: { gia_nhap: true },
         },
       },
     });
@@ -400,9 +387,11 @@ export class MuaHangService {
           tieuThuTrungBinhNgay: Number(tieuThuTrungBinhNgay.toFixed(3)),
           thoiGianGiaoNgay: Number(thoiGianGiaoNgay.toFixed(2)),
           slDeXuat,
-          donGiaUocTinh: h.don_vi_quy_dois[0]
-            ? Number(h.don_vi_quy_dois[0].gia_ban)
-            : 0,
+          donGiaUocTinh: Number(
+            lichSuNhans.find((ct) => Number(ct.gia_nhap) > 0)?.gia_nhap ??
+              h.don_vi_quy_dois[0]?.gia_nhap ??
+              0,
+          ),
         });
       }
     }
@@ -663,13 +652,6 @@ export class MuaHangService {
       });
     }
 
-    const nccHangList = await this.prisma.nccHangHoa.findMany({
-      where: { nha_cung_cap_id: dto.nccId },
-    });
-    const giaNccMap = new Map<string, number>(
-      nccHangList.map((x) => [x.hang_hoa_id, Number(x.don_gia_ncc)]),
-    );
-
     const maDon = `DDH-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(
       1000 + Math.random() * 9000,
     )}`;
@@ -685,20 +667,12 @@ export class MuaHangService {
         : [];
     const donViMap = new Map(donViList.map((d) => [d.id, d]));
 
-    let tongTien = BigInt(0);
+    // Không lưu giá nhập ở bước tạo PO; giá nhập thực tế sẽ do Quản lý nhập sau khi xác nhận hàng thiếu/lỗi
     const dongChuan = dto.chiTietList.map((ct) => {
       const dv = ct.donViId ? donViMap.get(ct.donViId) : undefined;
       const heSo = dv && dv.hang_hoa_id === ct.hangHoaId ? Number(dv.he_so_quy_doi) : 1;
       const slDatCoSo = Number((ct.slDat * heSo).toFixed(3));
-      const giaNhapDv = dv ? Number(dv.gia_nhap) : 0;
-      const donGiaCoSo =
-        ct.donGiaDuKien !== undefined && ct.donGiaDuKien > 0
-          ? Math.round(ct.donGiaDuKien / heSo)
-          : giaNhapDv > 0
-          ? Math.round(giaNhapDv / heSo)
-          : giaNccMap.get(ct.hangHoaId) ?? ct.donGiaDuKien ?? 0;
-      tongTien += BigInt(Math.round(slDatCoSo * donGiaCoSo));
-      return { ...ct, slDat: slDatCoSo, donGiaDuKien: donGiaCoSo };
+      return { ...ct, slDat: slDatCoSo, donGiaDuKien: 0 };
     });
 
     return this.prisma.$transaction(async (tx) => {
@@ -708,7 +682,7 @@ export class MuaHangService {
           ma_don: maDon,
           ncc_id: dto.nccId,
           nguoi_lap_id: nguoiLapId,
-          tong_tien: tongTien,
+          tong_tien: BigInt(0),
           trang_thai: TrangThaiDonHang.NHAP,
           ghi_chu: dto.ghiChu,
           tao_boi: creatorName,
@@ -722,7 +696,7 @@ export class MuaHangService {
             hang_hoa_id: ct.hangHoaId,
             sl_dat: ct.slDat,
             sl_de_xuat: ct.slDeXuat ?? 0,
-            don_gia_du_kien: BigInt(Math.round(ct.donGiaDuKien)),
+            don_gia_du_kien: BigInt(0),
             da_xem_xet: ct.daXemXet ?? true,
             tao_boi: creatorName,
           },
@@ -757,31 +731,29 @@ export class MuaHangService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      let tongTien = don.tong_tien;
-
       if (dto.chiTietList && dto.chiTietList.length > 0) {
-        const nccHangList = await tx.nccHangHoa.findMany({
-          where: { nha_cung_cap_id: don.ncc_id },
-        });
-        const giaNccMap = new Map<string, number>(
-          nccHangList.map((x) => [x.hang_hoa_id, Number(x.don_gia_ncc)]),
-        );
+        const donViIds = dto.chiTietList
+          .map((c) => c.donViId)
+          .filter((dvId): dvId is string => Boolean(dvId));
+        const donViList =
+          donViIds.length > 0
+            ? await tx.donViQuyDoi.findMany({ where: { id: { in: donViIds } } })
+            : [];
+        const donViMap = new Map(donViList.map((d) => [d.id, d]));
+
         await tx.chiTietDonDat.deleteMany({ where: { don_id: id } });
-        tongTien = BigInt(0);
 
         for (const ct of dto.chiTietList) {
-          const donGia =
-            ct.donGiaDuKien !== undefined && ct.donGiaDuKien > 0
-              ? ct.donGiaDuKien
-              : giaNccMap.get(ct.hangHoaId) ?? ct.donGiaDuKien ?? 0;
-          tongTien += BigInt(Math.round(ct.slDat * donGia));
+          const dv = ct.donViId ? donViMap.get(ct.donViId) : undefined;
+          const heSo = dv && dv.hang_hoa_id === ct.hangHoaId ? Number(dv.he_so_quy_doi) : 1;
+          const slDatCoSo = Number((ct.slDat * heSo).toFixed(3));
           await tx.chiTietDonDat.create({
             data: {
               don_id: id,
               hang_hoa_id: ct.hangHoaId,
-              sl_dat: ct.slDat,
+              sl_dat: slDatCoSo,
               sl_de_xuat: ct.slDeXuat ?? 0,
-              don_gia_du_kien: BigInt(Math.round(donGia)),
+              don_gia_du_kien: BigInt(0),
               da_xem_xet: ct.daXemXet ?? dto.daXemXetTatCa ?? true,
               tao_boi: creatorName,
             },
@@ -797,7 +769,7 @@ export class MuaHangService {
       const updated = await tx.donDatHang.update({
         where: { id },
         data: {
-          tong_tien: tongTien,
+          tong_tien: BigInt(0),
           ghi_chu: dto.ghiChu ?? don.ghi_chu,
         },
         include: { chi_tiet_don_dats: true },
@@ -989,20 +961,41 @@ export class MuaHangService {
     chiNhanhId: string,
     donDatHangId?: string,
     nccId?: string,
+    trangThai?: TrangThaiPhieuNhan,
   ) {
     const phieus = await this.prisma.phieuNhanHang.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
         ...(donDatHangId ? { don_dat_hang_id: donDatHangId } : {}),
         ...(nccId ? { ncc_id: nccId } : {}),
+        ...(trangThai ? { trang_thai: trangThai } : {}),
       },
       include: {
         ncc: { select: { id: true, ma_ncc: true, ten_ncc: true } },
         don_dat_hang: { select: { id: true, ma_don: true, trang_thai: true } },
         nguoi_nhan: { select: { id: true, ho_ten: true } },
+        nguoi_nhap_gia: { select: { id: true, ho_ten: true } },
         chi_tiet_phieu_nhans: {
           include: {
-            hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true, don_vi_co_so: true } },
+            hang_hoa: {
+              select: {
+                id: true,
+                ma_hang: true,
+                ten_hang: true,
+                don_vi_co_so: true,
+                don_vi_quy_dois: {
+                  where: { da_xoa_vinh_vien_luc: null },
+                  select: {
+                    id: true,
+                    ma_dv: true,
+                    ten_dv: true,
+                    he_so_quy_doi: true,
+                    la_co_so: true,
+                  },
+                  orderBy: [{ la_co_so: 'desc' }, { he_so_quy_doi: 'asc' }],
+                },
+              },
+            },
             lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
           },
         },
@@ -1022,8 +1015,11 @@ export class MuaHangService {
       ngayNhan: p.ngay_nhan,
       nguoiNhan: p.nguoi_nhan?.ho_ten || p.tao_boi || '—',
       ketQua: p.ket_qua,
+      trangThai: p.trang_thai,
       daDoiSoat: Boolean(p.da_doi_soat),
       doiSoatLuc: p.doi_soat_luc || null,
+      nguoiNhapGia: p.nguoi_nhap_gia?.ho_ten || null,
+      nhapGiaLuc: p.nhap_gia_luc || null,
       tongTienNhap: p.chi_tiet_phieu_nhans
         .filter((c) => !c.la_sai_hang)
         .reduce((sum, c) => sum + Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap)), 0),
@@ -1033,6 +1029,13 @@ export class MuaHangService {
         maHang: c.hang_hoa?.ma_hang || '',
         tenHang: c.hang_hoa?.ten_hang || '',
         donViCoSo: c.hang_hoa?.don_vi_co_so || '',
+        donViQuyDoi: (c.hang_hoa?.don_vi_quy_dois || []).map((dv) => ({
+          id: dv.id,
+          maDV: dv.ma_dv,
+          tenDV: dv.ten_dv,
+          heSoQuyDoi: Number(dv.he_so_quy_doi),
+          laCoSo: dv.la_co_so,
+        })),
         loHangId: c.lo_hang_id,
         maLo: c.lo_hang?.ma_lo || null,
         slDat: Number(c.sl_dat),
@@ -1186,27 +1189,7 @@ export class MuaHangService {
       }
     }
 
-    // Lấy bảng giá NCC mặc định từ ncc_hang_hoa để tự điền giaNhap nếu bỏ trống / = 0
-    const nccHangHoas = await this.prisma.nccHangHoa.findMany({
-      where: { nha_cung_cap_id: dto.nccId },
-    });
-    const giaNccMap = new Map<string, number>();
-    for (const item of nccHangHoas) {
-      giaNccMap.set(item.hang_hoa_id, Number(item.don_gia_ncc || 0));
-    }
-
-    // Đọc ngưỡng biến động giá nhập từ cau_hinh (UR-MH-06)
-    const chBienDongGia = await this.prisma.cauHinh.findUnique({
-      where: {
-        chi_nhanh_id_ten_tham_so: {
-          chi_nhanh_id: chiNhanhId,
-          ten_tham_so: 'mua.nguong_bien_dong_gia_phan_tram',
-        },
-      },
-    });
-    const nguongBienDongGia = chBienDongGia ? Number(chBienDongGia.gia_tri) : 10;
-
-    // Quy đổi về đơn vị cơ sở nếu có truyền donViId
+    // Quy đổi số lượng về đơn vị cơ sở nếu có truyền donViId (không nhập giá ở bước kiểm đếm nhận hàng)
     const donViNhanIds = danhSachDong
       .map((c) => c.donViId)
       .filter((id): id is string => Boolean(id));
@@ -1226,11 +1209,6 @@ export class MuaHangService {
           }
           if (ct.slDat !== undefined) {
             ct.slDat = Number((ct.slDat * heSo).toFixed(3));
-          }
-          if (ct.giaNhap !== undefined && ct.giaNhap > 0) {
-            ct.giaNhap = Math.round(ct.giaNhap / heSo);
-          } else if (Number(dv.gia_nhap) > 0) {
-            ct.giaNhap = Math.round(Number(dv.gia_nhap) / heSo);
           }
         }
       }
@@ -1303,7 +1281,7 @@ export class MuaHangService {
       let coLoiPhieu = false;
       let coSaiHangPhieu = false;
 
-      // 1. Tạo phiếu nhận hàng tạm với ket_qua = DU, sẽ cập nhật sau khi duyệt hết các dòng
+      // 1. Tạo phiếu nhận hàng ở trạng thái CHO_DOI_SOAT (chưa chốt công nợ, gia_nhap & gia_von tạm = 0)
       const phieu = await tx.phieuNhanHang.create({
         data: {
           chi_nhanh_id: chiNhanhId,
@@ -1312,22 +1290,13 @@ export class MuaHangService {
           ncc_id: dto.nccId,
           nguoi_nhan_id: nguoiNhanId,
           ket_qua: KetQuaNhanHang.DU,
+          trang_thai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
           tao_boi: creatorName,
         },
       });
 
-      let tongTienNhap = BigInt(0);
-
-      // 2. Xử lý từng dòng hàng theo đúng thứ tự SRS 6.3
+      // 2. Xử lý từng dòng hàng: chỉ kiểm đếm số lượng đạt / thiếu / lỗi và nhập lô tạm (gia_von = 0)
       for (const ct of danhSachDong) {
-        const giaNhapThucTe =
-          ct.giaNhap !== undefined && ct.giaNhap > 0
-            ? ct.giaNhap
-            : donGiaDonMap.get(ct.hangHoaId) ||
-              giaNccMap.get(ct.hangHoaId) ||
-              ct.giaNhap ||
-              0;
-
         const laSaiHang =
           donDatHang !== null && !slDatMap.has(ct.hangHoaId);
 
@@ -1346,7 +1315,7 @@ export class MuaHangService {
               loai_loi: ct.loaiLoi ?? 'LOI',
               la_sai_hang: true,
               han_su_dung: ct.hanSuDung ? new Date(ct.hanSuDung) : null,
-              gia_nhap: BigInt(Math.round(giaNhapThucTe)),
+              gia_nhap: BigInt(0),
               tao_boi: creatorName,
             },
           });
@@ -1361,9 +1330,6 @@ export class MuaHangService {
         const slDaNhanTruoc = slDaNhanTruocMap.get(ct.hangHoaId) ?? 0;
         const slCanNhanConLai = Math.max(0, slDatGoc - slDaNhanTruoc);
 
-        // Tính slNhapKho và slThieu chuẩn xác theo SRS 6.3 bước 1:
-        // - Nếu người gọi truyền sẵn slThieu (tách riêng đạt chuẩn / thiếu / lỗi) -> giữ slNhapKho = slThucNhan.
-        // - Theo chuẩn SRS (không truyền slThieu): slThucNhan là tổng đếm được, slNhapKho = max(0, slThucNhan - slLoi), slThieu = max(0, slCanNhanConLai - slNhapKho).
         let slNhapKho = ct.slThucNhan;
         if (ct.slThieu === undefined && slLoi > 0) {
           slNhapKho = Math.max(0, Number((ct.slThucNhan - slLoi).toFixed(3)));
@@ -1382,42 +1348,9 @@ export class MuaHangService {
           else coLoiPhieu = true;
         }
 
-        // Bước 6 SRS 6.3: Kiểm tra giá nhập biến động so với lần nhập gần nhất (UR-MH-06)
-        const lanNhapTruoc = await tx.chiTietPhieuNhan.findFirst({
-          where: {
-            hang_hoa_id: ct.hangHoaId,
-            la_sai_hang: false,
-            phieu_id: { not: phieu.id },
-          },
-          orderBy: { tao_luc: 'desc' },
-          include: { hang_hoa: { select: { ten_hang: true } } },
-        });
-
-        if (lanNhapTruoc && Number(lanNhapTruoc.gia_nhap) > 0) {
-          const giaCu = Number(lanNhapTruoc.gia_nhap);
-          const phanTramBienDong =
-            (Math.abs(giaNhapThucTe - giaCu) / giaCu) * 100;
-          if (phanTramBienDong > nguongBienDongGia) {
-            await tx.canhBao.create({
-              data: {
-                chi_nhanh_id: chiNhanhId,
-                loai: LoaiCanhBao.GIA_NHAP,
-                muc_do: 2,
-                noi_dung: `Giá nhập mặt hàng '${lanNhapTruoc.hang_hoa.ten_hang}' biến động ${phanTramBienDong.toFixed(
-                  1,
-                )}% (từ ${giaCu.toLocaleString('vi-VN')} đ lên ${giaNhapThucTe.toLocaleString(
-                  'vi-VN',
-                )} đ), vượt ngưỡng ${nguongBienDongGia}%.`,
-                hang_hoa_id: ct.hangHoaId,
-              },
-            });
-          }
-        }
-
         let loHangId: string | null = null;
-        const giaVon = BigInt(Math.round(giaNhapThucTe));
 
-        // Bước 3 & 4 SRS 6.3: Gọi KhoService.nhapKhoLo để tạo lô mới (gắn muc_canh_bao_1/2 theo D11) & ghi bien_dong_ton
+        // Nhập tồn kho ngay cho hàng đạt với gia_von tạm = 0 (để siêu thị bán ngay); sẽ cập nhật gia_von khi Quản lý chốt giá NCC
         if (slNhapKho > 0) {
           const maLo =
             (ct.maLo || ct.soLo || '').trim() ||
@@ -1430,14 +1363,12 @@ export class MuaHangService {
             hanSuDung: ct.hanSuDung ? new Date(ct.hanSuDung) : null,
             mucCanhBao1: ct.mucCanhBao1 ?? 7,
             mucCanhBao2: ct.mucCanhBao2 ?? 30,
-            giaVon,
+            giaVon: BigInt(0),
             chungTuLoai: 'PHIEU_NHAN_HANG',
             chungTuId: phieu.id,
             creatorName,
           });
           loHangId = loHang.id;
-
-          tongTienNhap += BigInt(Math.round(slNhapKho * giaNhapThucTe));
 
           slDaNhanTruocMap.set(
             ct.hangHoaId,
@@ -1457,7 +1388,7 @@ export class MuaHangService {
             loai_loi: slLoi > 0 ? ct.loaiLoi || 'LOI' : null,
             la_sai_hang: false,
             han_su_dung: ct.hanSuDung ? new Date(ct.hanSuDung) : null,
-            gia_nhap: giaVon,
+            gia_nhap: BigInt(0),
             tao_boi: creatorName,
           },
         });
@@ -1480,21 +1411,10 @@ export class MuaHangService {
         data: { ket_qua: ketQuaPhieu },
       });
 
-      // Bước 5 SRS 6.3: Sau khi cập nhật tồn mới ghi cong_no_ncc GHI_NO
-      if (tongTienNhap > BigInt(0)) {
-        await tx.congNoNCC.create({
-          data: {
-            chi_nhanh_id: chiNhanhId,
-            ncc_id: dto.nccId,
-            phieu_nhan_id: phieu.id,
-            loai: LoaiCongNoNCC.GHI_NO,
-            so_tien: tongTienNhap,
-            tao_boi: creatorName,
-          },
-        });
-      }
+      // Lưu ý nghiệp vụ mới: CHƯA ghi cong_no_ncc ở bước kiểm đếm nhận hàng;
+      // Công nợ chỉ được chốt sau khi xác nhận thiếu/lỗi và Quản lý nhập giá NCC báo.
 
-      // Bước 7 SRS 6.3 & D13: Cập nhật trạng thái đơn đặt hàng ưu tiên THIEU -> HONG -> LOI -> DU
+      // Cập nhật trạng thái đơn đặt hàng ưu tiên THIEU -> HONG -> LOI -> DU
       let trangThaiDonMoi: TrangThaiDonHang | undefined;
       if (dto.donDatHangId && donDatHang) {
         let conThieuDon = false;
@@ -1528,10 +1448,12 @@ export class MuaHangService {
       const responseData = {
         ...phieu,
         ket_qua: ketQuaPhieu,
+        trang_thai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
+        trangThai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
         da_doi_soat: false,
         daDoiSoat: false,
         trangThaiDonHang: trangThaiDonMoi,
-        tongTienNhap: Number(tongTienNhap),
+        tongTienNhap: 0,
       };
 
       // Lưu kết quả chống trùng Idempotency-Key (Mục 8.1)
@@ -1621,8 +1543,10 @@ export class MuaHangService {
       donDatHangId: phieu.don_dat_hang_id,
       nccId: phieu.ncc_id,
       ketQua: phieu.ket_qua,
+      trangThai: phieu.trang_thai,
       daDoiSoat: phieu.da_doi_soat,
       doiSoatLuc: phieu.doi_soat_luc,
+      nhapGiaLuc: phieu.nhap_gia_luc,
       coSaiHang: dongDoiSoat.some((d) => d.laSaiHang),
       tongTienNhap: dongDoiSoat.reduce((s, d) => s + d.thanhTien, 0),
       dongDoiSoat,
@@ -1630,12 +1554,12 @@ export class MuaHangService {
   }
 
   /**
-   * Chốt đối soát phiếu nhận (POST /phieu-nhan-hang/:id/chot-doi-soat).
-   * Cho phép sửa sai số lượng / giá / lô trước khi chốt. Toàn bộ chạy trong 1 transaction:
+   * Xác nhận hàng thiếu & hàng lỗi (POST /phieu-nhan-hang/:id/chot-doi-soat).
+   * Cho phép sửa sai số lượng / lô / HSD trước khi xác nhận. Toàn bộ chạy trong 1 transaction:
    * - Điều chỉnh tồn lô (khóa dòng FOR UPDATE) + ghi bien_dong_ton DIEU_CHINH (append-only)
-   * - Ghi bút toán chênh lệch công nợ (GHI_NO / GHI_GIAM) gắn phieu_nhan_id (append-only)
+   * - KHÔNG chốt công nợ ở bước này (chuyển sang CHO_NHAP_GIA_NCC để Quản lý nhập giá NCC báo)
    * - Tính lại ket_qua phiếu và trạng thái đơn đặt hàng
-   * - Đặt da_doi_soat = true (không cho chốt lần 2)
+   * - Đặt da_doi_soat = true, trang_thai = CHO_NHAP_GIA_NCC
    */
   async chotDoiSoatPhieuNhan(
     chiNhanhId: string,
@@ -1659,10 +1583,10 @@ export class MuaHangService {
           thongDiep: 'Phiếu nhận hàng không tồn tại',
         });
       }
-      if (phieu.da_doi_soat) {
+      if (phieu.da_doi_soat || phieu.trang_thai !== TrangThaiPhieuNhan.CHO_DOI_SOAT) {
         throw new ConflictException({
           maLoi: 'DA_DOI_SOAT',
-          thongDiep: 'Phiếu nhận hàng đã được chốt đối soát, không thể chỉnh sửa',
+          thongDiep: 'Phiếu nhận hàng đã xác nhận xong hàng thiếu & hàng lỗi, không thể chốt lại',
         });
       }
 
@@ -1687,10 +1611,6 @@ export class MuaHangService {
           });
         }
         const slNhapKhoMoi = Number((sua.slThucNhan - slLoiMoi).toFixed(3));
-        const giaMoi =
-          sua.giaNhap !== undefined && sua.giaNhap > 0
-            ? Math.round(sua.giaNhap)
-            : Number(ct.gia_nhap);
         const hanSuDungMoi =
           sua.hanSuDung !== undefined
             ? sua.hanSuDung
@@ -1699,13 +1619,11 @@ export class MuaHangService {
             : ct.han_su_dung;
 
         if (ct.la_sai_hang) {
-          // Hàng sai không vào tồn, không công nợ: chỉ cập nhật số liệu ghi nhận
           await tx.chiTietPhieuNhan.update({
             where: { id: ct.id },
             data: {
               sl_thuc_nhan: sua.slThucNhan,
               sl_loi: slLoiMoi,
-              gia_nhap: BigInt(giaMoi),
               han_su_dung: hanSuDungMoi,
               phien_ban: { increment: 1 },
             },
@@ -1732,7 +1650,6 @@ export class MuaHangService {
             where: { id: loHangId },
             data: {
               so_luong_ton: tonSau,
-              gia_von: BigInt(giaMoi),
               ...(sua.maLo && sua.maLo.trim() ? { ma_lo: sua.maLo.trim() } : {}),
               ...(sua.hanSuDung !== undefined ? { han_su_dung: hanSuDungMoi } : {}),
               phien_ban: { increment: 1 },
@@ -1764,7 +1681,7 @@ export class MuaHangService {
             hanSuDung: hanSuDungMoi,
             mucCanhBao1: 7,
             mucCanhBao2: 30,
-            giaVon: BigInt(giaMoi),
+            giaVon: BigInt(0),
             chungTuLoai: 'DOI_SOAT_PHIEU_NHAN',
             chungTuId: phieu.id,
             creatorName,
@@ -1784,7 +1701,6 @@ export class MuaHangService {
             sl_loi: slLoiMoi,
             sl_thieu: slThieuMoi,
             loai_loi: slLoiMoi > 0 ? sua.loaiLoi || ct.loai_loi || 'LOI' : null,
-            gia_nhap: BigInt(giaMoi),
             han_su_dung: hanSuDungMoi,
             phien_ban: { increment: 1 },
           },
@@ -1795,35 +1711,6 @@ export class MuaHangService {
       const chiTietMoi = await tx.chiTietPhieuNhan.findMany({
         where: { phieu_id: phieu.id },
       });
-
-      // Công nợ đúng = Σ (SL đạt chuẩn nhập kho × đơn giá) của các dòng không sai hàng
-      const tongCongNoMoi = chiTietMoi.reduce(
-        (s, c) =>
-          c.la_sai_hang
-            ? s
-            : s + BigInt(Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap))),
-        BigInt(0),
-      );
-      const butToanCu = await tx.congNoNCC.findMany({
-        where: { phieu_nhan_id: phieu.id, phieu_tra_id: null },
-      });
-      const congNoCu = butToanCu.reduce(
-        (s, b) => (b.loai === LoaiCongNoNCC.GHI_NO ? s + b.so_tien : s - b.so_tien),
-        BigInt(0),
-      );
-      const chenhLechCongNo = tongCongNoMoi - congNoCu;
-      if (chenhLechCongNo !== BigInt(0)) {
-        await tx.congNoNCC.create({
-          data: {
-            chi_nhanh_id: chiNhanh,
-            ncc_id: phieu.ncc_id,
-            phieu_nhan_id: phieu.id,
-            loai: chenhLechCongNo > BigInt(0) ? LoaiCongNoNCC.GHI_NO : LoaiCongNoNCC.GHI_GIAM,
-            so_tien: chenhLechCongNo > BigInt(0) ? chenhLechCongNo : -chenhLechCongNo,
-            tao_boi: creatorName,
-          },
-        });
-      }
 
       // Tính lại kết quả phiếu
       const coThieu = chiTietMoi.some((c) => !c.la_sai_hang && Number(c.sl_thieu) > 0);
@@ -1843,7 +1730,12 @@ export class MuaHangService {
       const doiSoatLuc = new Date();
       await tx.phieuNhanHang.update({
         where: { id: phieu.id },
-        data: { ket_qua: ketQua, da_doi_soat: true, doi_soat_luc: doiSoatLuc },
+        data: {
+          ket_qua: ketQua,
+          da_doi_soat: true,
+          doi_soat_luc: doiSoatLuc,
+          trang_thai: TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC,
+        },
       });
 
       // Tính lại trạng thái đơn đặt hàng theo tổng SL đạt chuẩn đã nhận qua mọi phiếu
@@ -1891,11 +1783,289 @@ export class MuaHangService {
         phieuNhanId: phieu.id,
         maPhieu: phieu.ma_phieu,
         ketQua,
+        trangThai: TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC,
         daDoiSoat: true,
         doiSoatLuc,
         trangThaiDonHang,
-        tongCongNo: Number(tongCongNoMoi),
+        tongCongNo: 0,
+        chenhLechCongNo: 0,
+        thongDiep:
+          'Đã xác nhận xong hàng thiếu & hàng lỗi. Phiếu chuyển sang trạng thái Chờ nhập giá NCC.',
+      };
+    });
+  }
+
+  /**
+   * Quản lý nhập / cập nhật giá nhà cung cấp báo sau khi đã xác nhận hàng thiếu & hàng lỗi
+   * (POST /phieu-nhan-hang/:id/nhap-gia — @Quyen('nhap_hang.nhap_gia'))
+   * - Chặn 409 CHUA_XAC_NHAN_DOI_SOAT nếu phiếu chưa xác nhận thiếu/lỗi (CHO_DOI_SOAT)
+   * - Chặn 409 DA_CHOT_GIA_NCC nếu phiếu đã HOAN_TAT mà không bật choPhepCapNhatLai = true
+   * - Hỗ trợ nhập Đơn giá theo ĐVT quy đổi hoặc Thành tiền dòng (tự chia ngược về đơn giá cơ sở)
+   * - Cập nhật chi_tiet_phieu_nhan.gia_nhap & lo_hang.gia_von
+   * - Ghi bút toán cong_no_ncc (append-only) CHỈ trên số lượng hàng đạt chuẩn (loại trừ thiếu/lỗi/sai hàng)
+   * - Chuyển phiếu sang HOAN_TAT và đồng bộ don_dat_hang.tong_tien
+   */
+  async nhapGiaPhieuNhan(
+    chiNhanhId: string,
+    phieuId: string,
+    nguoiNhapGiaId: string,
+    nguoiNhapGiaTen: string,
+    dto: NhapGiaPhieuNhanDto,
+  ) {
+    if (!dto.chiTietList || dto.chiTietList.length === 0) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Danh sách dòng nhập giá không được để trống',
+      });
+    }
+
+    // Đọc ngưỡng cảnh báo biến động giá nhập
+    const chBienDongGia = await this.prisma.cauHinh.findUnique({
+      where: {
+        chi_nhanh_id_ten_tham_so: {
+          chi_nhanh_id: chiNhanhId,
+          ten_tham_so: 'mua.nguong_bien_dong_gia_phan_tram',
+        },
+      },
+    });
+    const nguongBienDongGia = chBienDongGia ? Number(chBienDongGia.gia_tri) : 10;
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM phieu_nhan_hang WHERE id = ${phieuId}::uuid FOR UPDATE`;
+
+      const phieu = await tx.phieuNhanHang.findUnique({
+        where: { id: phieuId },
+        include: {
+          chi_tiet_phieu_nhans: {
+            include: {
+              hang_hoa: {
+                select: {
+                  id: true,
+                  ten_hang: true,
+                  don_vi_quy_dois: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!phieu) {
+        throw new NotFoundException({
+          maLoi: 'KHONG_TIM_THAY',
+          thongDiep: 'Phiếu nhận hàng không tồn tại',
+        });
+      }
+
+      if (
+        !phieu.da_doi_soat ||
+        phieu.trang_thai === TrangThaiPhieuNhan.CHO_DOI_SOAT
+      ) {
+        throw new ConflictException({
+          maLoi: 'CHUA_XAC_NHAN_DOI_SOAT',
+          thongDiep:
+            'Phiếu nhận hàng chưa xác nhận xong hàng thiếu & hàng lỗi nên chưa thể nhập giá NCC',
+        });
+      }
+
+      if (
+        phieu.trang_thai === TrangThaiPhieuNhan.HOAN_TAT &&
+        !dto.choPhepCapNhatLai
+      ) {
+        throw new ConflictException({
+          maLoi: 'DA_CHOT_GIA_NCC',
+          thongDiep:
+            'Phiếu nhận hàng đã chốt giá NCC. Nếu muốn điều chỉnh, vui lòng mở chế độ Sửa giá NCC.',
+        });
+      }
+
+      const chiNhanh = phieu.chi_nhanh_id || chiNhanhId;
+      const nhapMap = new Map(dto.chiTietList.map((d) => [d.chiTietId, d]));
+
+      // Kiểm tra bắt buộc đủ giá cho mọi dòng có số lượng hàng đạt > 0
+      const dongDatChuan = phieu.chi_tiet_phieu_nhans.filter(
+        (ct) => !ct.la_sai_hang && Number(ct.sl_thuc_nhan) > 0,
+      );
+
+      let tongTienMoi = BigInt(0);
+
+      for (const ct of dongDatChuan) {
+        const input = nhapMap.get(ct.id);
+        if (
+          !input ||
+          (input.donGia === undefined && input.thanhTien === undefined)
+        ) {
+          throw new BadRequestException({
+            maLoi: 'THIEU_GIA_NHAP',
+            thongDiep: `Thiếu giá nhập NCC cho mặt hàng '${ct.hang_hoa.ten_hang}'`,
+          });
+        }
+
+        const slDatChuanCoSo = Number(ct.sl_thuc_nhan);
+        let heSo = 1;
+        if (input.donViId) {
+          const dv = ct.hang_hoa.don_vi_quy_dois.find((d) => d.id === input.donViId);
+          if (dv && Number(dv.he_so_quy_doi) > 0) {
+            heSo = Number(dv.he_so_quy_doi);
+          }
+        }
+
+        let giaCoSo = 0;
+        let thanhTienDong = 0;
+
+        if (input.thanhTien !== undefined && input.donGia === undefined) {
+          if (input.thanhTien < 0) {
+            throw new BadRequestException({
+              maLoi: 'DU_LIEU_KHONG_HOP_LE',
+              thongDiep: `Thành tiền của '${ct.hang_hoa.ten_hang}' không được âm`,
+            });
+          }
+          thanhTienDong = Math.round(input.thanhTien);
+          giaCoSo =
+            slDatChuanCoSo > 0 ? Math.round(thanhTienDong / slDatChuanCoSo) : 0;
+        } else {
+          const donGiaInput = input.donGia ?? 0;
+          if (donGiaInput < 0) {
+            throw new BadRequestException({
+              maLoi: 'DU_LIEU_KHONG_HOP_LE',
+              thongDiep: `Đơn giá nhập của '${ct.hang_hoa.ten_hang}' không được âm`,
+            });
+          }
+          giaCoSo = Math.round(donGiaInput / heSo);
+          thanhTienDong =
+            input.thanhTien !== undefined
+              ? Math.round(input.thanhTien)
+              : Math.round(slDatChuanCoSo * giaCoSo);
+        }
+
+        // Cảnh báo biến động giá nhập so với lần nhập có giá gần nhất trước đó (UR-MH-06)
+        if (giaCoSo > 0) {
+          const lanNhapTruoc = await tx.chiTietPhieuNhan.findFirst({
+            where: {
+              hang_hoa_id: ct.hang_hoa_id,
+              la_sai_hang: false,
+              gia_nhap: { gt: BigInt(0) },
+              phieu_id: { not: phieu.id },
+            },
+            orderBy: { tao_luc: 'desc' },
+          });
+          if (lanNhapTruoc && Number(lanNhapTruoc.gia_nhap) > 0) {
+            const giaCu = Number(lanNhapTruoc.gia_nhap);
+            const phanTramBienDong = (Math.abs(giaCoSo - giaCu) / giaCu) * 100;
+            if (phanTramBienDong > nguongBienDongGia) {
+              await tx.canhBao.create({
+                data: {
+                  chi_nhanh_id: chiNhanh,
+                  loai: LoaiCanhBao.GIA_NHAP,
+                  nhom_thong_bao: NhomThongBao.MUA_HANG,
+                  muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+                  tieu_de: 'Biến động giá nhập hàng',
+                  muc_do: 2,
+                  noi_dung: `Giá nhập mặt hàng '${ct.hang_hoa.ten_hang}' biến động ${phanTramBienDong.toFixed(
+                    1,
+                  )}% (từ ${giaCu.toLocaleString('vi-VN')} đ lên ${giaCoSo.toLocaleString(
+                    'vi-VN',
+                  )} đ), vượt ngưỡng ${nguongBienDongGia}%.`,
+                  hang_hoa_id: ct.hang_hoa_id,
+                },
+              });
+            }
+          }
+        }
+
+        // Cập nhật giá nhập dòng phiếu & giá vốn lô FEFO tương ứng
+        await tx.chiTietPhieuNhan.update({
+          where: { id: ct.id },
+          data: {
+            gia_nhap: BigInt(giaCoSo),
+            phien_ban: { increment: 1 },
+          },
+        });
+
+        if (ct.lo_hang_id) {
+          await tx.loHang.update({
+            where: { id: ct.lo_hang_id },
+            data: {
+              gia_von: BigInt(giaCoSo),
+              phien_ban: { increment: 1 },
+            },
+          });
+        }
+
+        tongTienMoi += BigInt(thanhTienDong);
+      }
+
+      // Tính chênh lệch công nợ so với các bút toán đã ghi cho phiếu này (append-only)
+      const butToanCu = await tx.congNoNCC.findMany({
+        where: { phieu_nhan_id: phieu.id, phieu_tra_id: null },
+      });
+      const congNoCu = butToanCu.reduce(
+        (s, b) => (b.loai === LoaiCongNoNCC.GHI_NO ? s + b.so_tien : s - b.so_tien),
+        BigInt(0),
+      );
+      const chenhLechCongNo = tongTienMoi - congNoCu;
+
+      if (chenhLechCongNo !== BigInt(0)) {
+        await tx.congNoNCC.create({
+          data: {
+            chi_nhanh_id: chiNhanh,
+            ncc_id: phieu.ncc_id,
+            phieu_nhan_id: phieu.id,
+            loai:
+              chenhLechCongNo > BigInt(0)
+                ? LoaiCongNoNCC.GHI_NO
+                : LoaiCongNoNCC.GHI_GIAM,
+            so_tien:
+              chenhLechCongNo > BigInt(0) ? chenhLechCongNo : -chenhLechCongNo,
+            tao_boi: nguoiNhapGiaTen,
+          },
+        });
+      }
+
+      const nhapGiaLuc = new Date();
+      await tx.phieuNhanHang.update({
+        where: { id: phieu.id },
+        data: {
+          trang_thai: TrangThaiPhieuNhan.HOAN_TAT,
+          nguoi_nhap_gia_id: nguoiNhapGiaId,
+          nhap_gia_luc: nhapGiaLuc,
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      // Đồng bộ tổng giá trị thực tế của Đơn đặt hàng (nếu có) từ các phiếu nhận đã chốt giá
+      if (phieu.don_dat_hang_id) {
+        const cacPhieuCungDon = await tx.phieuNhanHang.findMany({
+          where: { don_dat_hang_id: phieu.don_dat_hang_id },
+          include: { chi_tiet_phieu_nhans: true },
+        });
+        let tongGiaTriDon = BigInt(0);
+        for (const p of cacPhieuCungDon) {
+          for (const c of p.chi_tiet_phieu_nhans) {
+            if (!c.la_sai_hang && Number(c.sl_thuc_nhan) > 0 && Number(c.gia_nhap) > 0) {
+              tongGiaTriDon += BigInt(
+                Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap)),
+              );
+            }
+          }
+        }
+        await tx.donDatHang.update({
+          where: { id: phieu.don_dat_hang_id },
+          data: { tong_tien: tongGiaTriDon },
+        });
+      }
+
+      return {
+        phieuNhanId: phieu.id,
+        maPhieu: phieu.ma_phieu,
+        trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+        tongTienHangDat: Number(tongTienMoi),
         chenhLechCongNo: Number(chenhLechCongNo),
+        nhapGiaLuc: nhapGiaLuc.toISOString(),
+        nguoiNhapGia: nguoiNhapGiaTen,
+        thongDiep: dto.choPhepCapNhatLai
+          ? 'Đã cập nhật lại giá nhập NCC, giá vốn lô hàng và điều chỉnh công nợ thành công'
+          : 'Đã lưu giá nhập NCC, cập nhật giá vốn lô hàng và chốt công nợ NCC thành công',
       };
     });
   }

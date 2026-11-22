@@ -19,8 +19,12 @@ export interface SanPhamPos {
   loaiHang: LoaiHangPos;
   donViCoSo: string;
   nhomHangId: string;
+  tenNhom?: string;
   trangThai: string;
+  trangThaiSanPham?: string;
+  trangThaiNhom?: string;
   daXoa: boolean;
+  daXoaMem?: boolean;
   giaCombo: number | null;
   capNhatLuc: string;
 }
@@ -42,11 +46,15 @@ export interface KhuyenMaiPos {
   maKm: string;
   tenKm: string;
   loai: 'GIAM_PHAN_TRAM' | 'GIAM_SO_TIEN' | 'HA_GIA' | 'COMBO' | 'GIAM_THEO_HOA_DON';
+  donViGiam?: 'PHAN_TRAM' | 'SO_TIEN';
   mucGiam: number;
   mucGiamToiDa: number | null;
+  loaiDieuKien?: 'TAT_CA' | 'DON_TOI_THIEU';
+  giaTriDonToiThieu?: number;
   ngayBd: string;
   ngayKt: string;
   apDungTheoLo: boolean;
+  nhomHangId?: string | null;
   hangHoaId: string | null;
   loHangId: string | null;
   trangThai: string;
@@ -300,6 +308,42 @@ export interface PhieuKiemKePos {
 
 export type NhomHangKiemThu = 'THUC_PHAM' | 'GIA_DUNG' | 'RAU_CU';
 
+export type TrangThaiDichVuAi =
+  | 'CHUA_KHOI_CHAY'
+  | 'DANG_KHOI_DONG'
+  | 'DANG_WARMUP'
+  | 'SAN_SANG'
+  | 'KHONG_KHA_DUNG';
+
+export interface ThongTinTrangThaiAi {
+  trangThai: TrangThaiDichVuAi;
+  url: string;
+  duongDanThucThi: string | null;
+  daTuKhoiChay: boolean;
+  modelLoaded: boolean;
+  faissVectors: number;
+  patchcoreBanks: number;
+  thoiGianWarmupMs: number | null;
+  thongBao: string;
+  capNhatLuc: string;
+}
+
+export type CheDoPhanHoiAi =
+  | 'reward_correct'
+  | 'penalize_false_positive'
+  | 'penalize_missed_defect';
+
+export interface ChiTietPhatHienAi {
+  productKey: string | null;
+  name: string;
+  simScore: number;
+  isDefective: boolean;
+  yoloDefects: string[];
+  anomalyScore: number;
+  threshold: number;
+  heatmapImage?: string;
+}
+
 export interface ChiTietTieuChi {
   maTieuChi: string;
   tenTieuChi: string;
@@ -315,6 +359,7 @@ export interface KetQuaKiemThuPos {
   diemTongHop: number; // 0.00 -> 1.00
   nguongDat: number; // 0.85, 0.80, 0.75
   ketLuan: 'DAT' | 'LOI';
+  khongPhatHienVatThe?: boolean;
   lyDoLoi?: string[];
   nhanDien?: {
     tenSanPhanGoiY?: string;
@@ -323,6 +368,8 @@ export interface KetQuaKiemThuPos {
     doTinCayNhanDien: number;
   };
   tieuChi: ChiTietTieuChi[];
+  anhKhoanhVung?: string; // Annotated DataURL trả về từ AI server
+  chiTietPhatHien?: ChiTietPhatHienAi[];
   nguonKetQua: 'AI_SERVICE' | 'GIA_LAP_MOCK';
   thoiGianXuLyMs: number;
   khungHinhChup?: string; // DataURL base64

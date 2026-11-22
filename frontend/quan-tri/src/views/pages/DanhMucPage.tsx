@@ -135,11 +135,12 @@ export const DanhMucPage: React.FC = () => {
 
   const dsNhomLoc = useMemo(() => {
     const q = tuKhoa.trim().toLowerCase();
-    if (!q) return nhomHang.data || [];
-    return (nhomHang.data || []).filter(
-      (n) => n.maNhom.toLowerCase().includes(q) || n.tenNhom.toLowerCase().includes(q),
-    );
-  }, [nhomHang.data, tuKhoa]);
+    return (nhomHang.data || []).filter((n) => {
+      if (locTrangThai && (n.trangThai || 'DANG_BAN') !== locTrangThai) return false;
+      if (!q) return true;
+      return n.maNhom.toLowerCase().includes(q) || n.tenNhom.toLowerCase().includes(q);
+    });
+  }, [nhomHang.data, tuKhoa, locTrangThai]);
 
   const xuLyLuuHang = async () => {
     const vals = await formHang.validateFields();
@@ -393,11 +394,18 @@ export const DanhMucPage: React.FC = () => {
                       {
                         title: xemThungRac ? 'Đã xóa lúc' : 'Trạng thái',
                         dataIndex: xemThungRac ? 'daXoaLuc' : 'trangThai',
-                        width: 145,
-                        render: (v: string) => {
+                        width: 155,
+                        render: (v: string, r) => {
                           if (xemThungRac) return v ? dinhDangNgayGioVn(v) : '—';
                           const t = layNhanTrangThai(v);
-                          return <Tag color={t.mau}>{t.nhan}</Tag>;
+                          return (
+                            <Space direction="vertical" size={2}>
+                              <Tag color={t.mau}>{t.nhan}</Tag>
+                              {r.trangThaiNhom === 'NGUNG_BAN' && (
+                                <Tag color="error">Nhóm ngừng bán</Tag>
+                              )}
+                            </Space>
+                          );
                         },
                       },
                       {
@@ -416,7 +424,10 @@ export const DanhMucPage: React.FC = () => {
                               </Button>
                               <Popconfirm
                                 title="Xóa vĩnh viễn hàng hóa này?"
-                                description="Hành động này không thể hoàn tác."
+                                description="Mục này sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu lịch sử hóa đơn/báo cáo cũ vẫn được giữ nguyên."
+                                okText="Xóa vĩnh viễn"
+                                cancelText="Hủy"
+                                okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienHangHoa.mutate(r.id)}
                               >
                                 <Button size="small" danger icon={<DeleteOutlined />}>
@@ -544,11 +555,21 @@ export const DanhMucPage: React.FC = () => {
                         render: (_, r) => `Mức 1: ${r.mucCanhBao1} | Mức 2: ${r.mucCanhBao2}`,
                       },
                       {
+                        title: xemThungRac ? 'Đã xóa lúc' : 'Trạng thái',
+                        dataIndex: xemThungRac ? 'daXoaLuc' : 'trangThai',
+                        width: 135,
+                        render: (v: string) => {
+                          if (xemThungRac) return v ? dinhDangNgayGioVn(v) : '—';
+                          const t = layNhanTrangThai(v || 'DANG_BAN');
+                          return <Tag color={t.mau}>{t.nhan}</Tag>;
+                        },
+                      },
+                      {
                         title: 'Thao tác',
-                        width: 220,
+                        width: 245,
                         render: (_, r) =>
                           xemThungRac ? (
-                            <Space size={4}>
+                            <Space size={4} wrap>
                               <Button
                                 size="small"
                                 type="primary"
@@ -559,6 +580,10 @@ export const DanhMucPage: React.FC = () => {
                               </Button>
                               <Popconfirm
                                 title="Xóa vĩnh viễn nhóm hàng này?"
+                                description="Nhóm hàng sẽ bị xóa khỏi danh mục quản lý và không thể khôi phục. Dữ liệu lịch sử hóa đơn/báo cáo cũ vẫn được giữ nguyên."
+                                okText="Xóa vĩnh viễn"
+                                cancelText="Hủy"
+                                okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienNhomHang.mutate(r.id)}
                               >
                                 <Button size="small" danger icon={<DeleteOutlined />}>
@@ -567,7 +592,7 @@ export const DanhMucPage: React.FC = () => {
                               </Popconfirm>
                             </Space>
                           ) : (
-                            <Space size={4}>
+                            <Space size={4} wrap>
                               <Button
                                 size="small"
                                 icon={<EditOutlined />}
@@ -579,6 +604,35 @@ export const DanhMucPage: React.FC = () => {
                               >
                                 Sửa
                               </Button>
+                              <Popconfirm
+                                title={
+                                  (r.trangThai || 'DANG_BAN') === 'DANG_BAN'
+                                    ? `Ngừng bán danh mục "${r.tenNhom}"?`
+                                    : `Mở bán lại danh mục "${r.tenNhom}"?`
+                                }
+                                description={
+                                  (r.trangThai || 'DANG_BAN') === 'DANG_BAN'
+                                    ? `Toàn bộ ${r.soHangHoa} sản phẩm thuộc danh mục này sẽ tự động bị chặn bán trên máy POS.`
+                                    : 'Các sản phẩm đang bán trong danh mục này sẽ được phép bán trở lại trên POS.'
+                                }
+                                onConfirm={() =>
+                                  capNhatNhomHang.mutate({
+                                    id: r.id,
+                                    trangThai:
+                                      (r.trangThai || 'DANG_BAN') === 'DANG_BAN'
+                                        ? 'NGUNG_BAN'
+                                        : 'DANG_BAN',
+                                  })
+                                }
+                              >
+                                <Button
+                                  size="small"
+                                  danger={(r.trangThai || 'DANG_BAN') === 'DANG_BAN'}
+                                  icon={<StopOutlined />}
+                                >
+                                  {(r.trangThai || 'DANG_BAN') === 'DANG_BAN' ? 'Ngừng' : 'Mở bán'}
+                                </Button>
+                              </Popconfirm>
                               <Popconfirm
                                 title="Chuyển nhóm hàng vào Thùng rác?"
                                 onConfirm={() => xoaMemNhomHang.mutate(r.id)}

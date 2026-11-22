@@ -7,8 +7,10 @@ import { kiemThuNhanDienAi, sinhKetQuaMockKiemThu } from '../src/models/services
 import type { BanChupDanhMucPos } from '../src/models/types';
 import { useGioHangStore } from '../src/viewmodels/useGioHangStore';
 import {
+  CAU_HINH_TU_DONG_CHUP,
   chupAnhTuVideo,
   dichLoiCamera,
+  tinhDoLechKhungHinh,
   useKiemThuStore,
 } from '../src/viewmodels/useKiemThuStore';
 
@@ -133,12 +135,21 @@ describe('Milestone 3 (R3): Màn hình Kiểm thử POS với Camera trực ti�
       danhSachThietBi: [],
       thietBiHienTaiId: null,
       loiCamera: null,
+      trangThaiDichVuAi: 'CHUA_KHOI_CHAY',
+      thongTinAi: null,
       nhomDangChon: 'THUC_PHAM',
       dangXuLy: false,
       ketQuaHienTai: null,
+      dangHienAnhKetQua: false,
+      tuDongChupKhiDungYen: true,
+      trangThaiTuDongChup: 'CHO_SAN_PHAM',
+      tienDoGiuYen: 0,
       cheDoEpKetQua: null,
       thongBaoThaoTac: null,
       trangThaiAi: 'GIA_LAP',
+      dangGuiPhanHoi: false,
+      maLopLoiBoSot: 1,
+      thongBaoPhanHoi: null,
     });
 
     vi.restoreAllMocks();
@@ -383,5 +394,107 @@ describe('Milestone 3 (R3): Màn hình Kiểm thử POS với Camera trực ti�
     expect(don?.dong[0].tenHang).toBe('Sữa tươi tiệt trùng Vinamilk 1L');
     expect(don?.dong[0].soLuong).toBe(1);
     expect(don?.dong[0].donGia).toBe(34000);
+  });
+
+  it('10. Tự động chụp sau 0,5s đứng yên: tinhDoLechKhungHinh & điều khiển trạng thái auto-capture trên 1 camera duy nhất', () => {
+    expect(CAU_HINH_TU_DONG_CHUP.THOI_GIAN_GIU_YEN_MS).toBe(500);
+
+    const khung1 = new Uint8ClampedArray([100, 100, 100, 100]);
+    const khungGiong = new Uint8ClampedArray([101, 100, 99, 100]);
+    const khungKhac = new Uint8ClampedArray([130, 140, 120, 150]);
+
+    expect(tinhDoLechKhungHinh(khung1, khungGiong)).toBeLessThan(
+      CAU_HINH_TU_DONG_CHUP.NGUONG_CHUYEN_DONG,
+    );
+    expect(tinhDoLechKhungHinh(khung1, khungKhac)).toBeGreaterThan(
+      CAU_HINH_TU_DONG_CHUP.NGUONG_CHUYEN_DONG,
+    );
+
+    const store = useKiemThuStore.getState();
+    expect(store.tuDongChupKhiDungYen).toBe(true);
+    store.capNhatTrangThaiTuDongChup('GIU_YEN', 0.6);
+    expect(useKiemThuStore.getState().trangThaiTuDongChup).toBe('GIU_YEN');
+    expect(useKiemThuStore.getState().tienDoGiuYen).toBe(0.6);
+
+    store.datTuDongChupKhiDungYen(false);
+    expect(useKiemThuStore.getState().tuDongChupKhiDungYen).toBe(false);
+    expect(useKiemThuStore.getState().trangThaiTuDongChup).toBe('CHO_SAN_PHAM');
+
+    useKiemThuStore.setState({ dangHienAnhKetQua: true });
+    store.quayLaiLivePreview();
+    expect(useKiemThuStore.getState().dangHienAnhKetQua).toBe(false);
+  });
+
+  it('11. Đồng bộ trạng thái preload/warmup AI & gửi phản hồi Active Learning', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            duLieu: {
+              trangThai: 'DANG_WARMUP',
+              url: 'http://127.0.0.1:8000',
+              duongDanThucThi: 'SupermarketDefectAI/ai_server.exe',
+              daTuKhoiChay: true,
+              modelLoaded: false,
+              faissVectors: 0,
+              patchcoreBanks: 0,
+              thoiGianWarmupMs: null,
+              thongBao: 'Đang hoàn tất nạp sẵn AI...',
+              capNhatLuc: new Date().toISOString(),
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            duLieu: {
+              trangThai: 'SAN_SANG',
+              url: 'http://127.0.0.1:8000',
+              duongDanThucThi: 'SupermarketDefectAI/ai_server.exe',
+              daTuKhoiChay: true,
+              modelLoaded: true,
+              faissVectors: 92,
+              patchcoreBanks: 5,
+              thoiGianWarmupMs: 850,
+              thongBao: 'Dịch vụ AI Camera đã sẵn sàng.',
+              capNhatLuc: new Date().toISOString(),
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            duLieu: {
+              thanhCong: true,
+              thongDiep: 'Đã ghi nhận phản hồi AI thành công.',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const store = useKiemThuStore.getState();
+
+    // Đang warmup -> chưa báo lỗi, giữ trạng thái DANG_WARMUP
+    await store.kiemTraTrangThaiAi();
+    expect(useKiemThuStore.getState().trangThaiDichVuAi).toBe('DANG_WARMUP');
+
+    // Warmup hoàn tất -> chuyển SAN_SANG & TRUC_TUYEN
+    await store.kiemTraTrangThaiAi();
+    expect(useKiemThuStore.getState().trangThaiDichVuAi).toBe('SAN_SANG');
+    expect(useKiemThuStore.getState().trangThaiAi).toBe('TRUC_TUYEN');
+
+    // Gửi phản hồi Active Learning
+    const kqFb = await store.guiPhanHoi('reward_correct');
+    expect(kqFb.thanhCong).toBe(true);
+    expect(useKiemThuStore.getState().thongBaoPhanHoi).toContain(
+      'Đã ghi nhận phản hồi AI',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

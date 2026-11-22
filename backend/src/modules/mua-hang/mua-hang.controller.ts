@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
-import { TrangThaiDonHang } from '@prisma/client';
+import { TrangThaiDonHang, TrangThaiPhieuNhan } from '@prisma/client';
 import { MuaHangService } from './mua-hang.service';
 import {
   TaoNhaCungCapDto,
@@ -28,6 +28,7 @@ import {
   TaoPhieuTraHangDto,
   GhiGiamCongNoDto,
   ChotDoiSoatPhieuNhanDto,
+  NhapGiaPhieuNhanDto,
 } from './dto/mua-hang.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
@@ -120,7 +121,7 @@ export class MuaHangController {
   @Quyen('mua_hang.ghi')
   @GhiNhatKy('GAN_HANG_HOA_NCC', 'NHA_CUNG_CAP')
   @ApiOperation({
-    summary: 'FR-MH-01: Gán danh sách mặt hàng mà nhà cung cấp cung cấp',
+    summary: 'FR-MH-01: Gán danh sách mặt hàng cung ứng của nhà cung cấp (chỉ liên kết 2 chiều, không lưu giá cố định)',
   })
   ganHangHoaChoNcc(
     @Param('id') id: string,
@@ -131,7 +132,7 @@ export class MuaHangController {
 
   @Get('nha-cung-cap/:id/hang-hoa')
   @ApiOperation({
-    summary: 'FR-MH-01: Danh sách mặt hàng NCC cung cấp kèm giá bán của NCC (don_gia_ncc)',
+    summary: 'FR-MH-01: Danh sách mặt hàng NCC cung cấp',
   })
   layHangHoaTheoNcc(@Param('id') id: string) {
     return this.muaHangService.layHangHoaTheoNcc(id);
@@ -139,7 +140,7 @@ export class MuaHangController {
 
   @Get('nha-cung-cap/theo-hang-hoa/:hangHoaId')
   @ApiOperation({
-    summary: 'FR-MH-01: Danh sách NCC có bán mặt hàng kèm giá của từng NCC',
+    summary: 'FR-MH-01: Danh sách NCC cung cấp mặt hàng',
   })
   layNccTheoHangHoa(@Param('hangHoaId') hangHoaId: string) {
     return this.muaHangService.layNccTheoHangHoa(hangHoaId);
@@ -147,7 +148,7 @@ export class MuaHangController {
 
   @Get('hang-hoa/:id/nha-cung-cap')
   @ApiOperation({
-    summary: 'FR-MH-01: Danh sách NCC có bán mặt hàng kèm giá (route alias)',
+    summary: 'FR-MH-01: Danh sách NCC cung cấp mặt hàng (route alias)',
   })
   layNccTheoHangHoaAlias(@Param('id') id: string) {
     return this.muaHangService.layNccTheoHangHoa(id);
@@ -276,19 +277,21 @@ export class MuaHangController {
     return this.muaHangService.yeuCauBoSungDonHang(id, dto);
   }
 
-  // 4. Nhận hàng & Đối soát (FR-MH-04, FR-MH-05, D11, D13)
+  // 4. Nhận hàng, Đối soát & Nhập giá NCC (FR-MH-04, FR-MH-05, D11, D13)
   @Get('phieu-nhan-hang')
   @Quyen('nhan_hang.ghi')
-  @ApiOperation({ summary: 'FR-MH-04: Danh sách phiếu nhận hàng' })
+  @ApiOperation({ summary: 'FR-MH-04: Danh sách phiếu nhận hàng (hỗ trợ lọc theo trạng thái quy trình)' })
   layDanhSachPhieuNhanHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('donDatHangId') donDatHangId?: string,
     @Query('nccId') nccId?: string,
+    @Query('trangThai') trangThai?: TrangThaiPhieuNhan,
   ) {
     return this.muaHangService.layDanhSachPhieuNhanHang(
       nguoiDung.chiNhanhId,
       donDatHangId,
       nccId,
+      trangThai,
     );
   }
 
@@ -332,7 +335,7 @@ export class MuaHangController {
   @GhiNhatKy('CHOT_DOI_SOAT_PHIEU_NHAN', 'PHIEU_NHAN_HANG')
   @ApiOperation({
     summary:
-      'FR-MH-05: Sửa sai số lượng/giá/lô và chốt đối soát (điều chỉnh tồn lô + bút toán chênh lệch công nợ trong 1 transaction)',
+      'FR-MH-05: Xác nhận hàng thiếu & hàng lỗi (chốt đối soát số lượng, chuyển sang CHO_NHAP_GIA_NCC, chưa chốt công nợ)',
   })
   chotDoiSoatPhieuNhan(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -342,6 +345,27 @@ export class MuaHangController {
     return this.muaHangService.chotDoiSoatPhieuNhan(
       nguoiDung.chiNhanhId,
       id,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Post('phieu-nhan-hang/:id/nhap-gia')
+  @Quyen('nhap_hang.nhap_gia')
+  @GhiNhatKy('NHAP_GIA_PHIEU_NHAN', 'PHIEU_NHAN_HANG')
+  @ApiOperation({
+    summary:
+      'Quản lý nhập hoặc cập nhật giá NCC báo sau khi đã xác nhận hàng thiếu/lỗi — cập nhật giá vốn lô FEFO & chốt công nợ NCC trên hàng đạt chuẩn',
+  })
+  nhapGiaPhieuNhan(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: NhapGiaPhieuNhanDto,
+  ) {
+    return this.muaHangService.nhapGiaPhieuNhan(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.id,
       nguoiDung.hoTen,
       dto,
     );

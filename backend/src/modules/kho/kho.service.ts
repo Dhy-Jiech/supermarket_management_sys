@@ -22,11 +22,20 @@ import {
   TrangThaiLo,
   LoaiBienDongTon,
   LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
   LoaiKhuyenMai,
   LoaiHang,
   TrangThaiPhieu,
   LyDoChiTietHuyHang,
 } from '@prisma/client';
+import {
+  chuanHoaNhomThongBao,
+  chuanHoaMucDoNghiemTrong,
+  NHOM_SANG_CATEGORY,
+  MUC_DO_SANG_SEVERITY,
+  suyRaPhanLoaiCanhBao,
+} from '../../common/utils/thong-bao.util';
 
 const THU_TU_MUC_LO: Record<TrangThaiLo, number> = {
   [TrangThaiLo.CON_HAN]: 0,
@@ -542,6 +551,9 @@ export class KhoService {
           data: {
             chi_nhanh_id: chiNhanhId,
             loai: LoaiCanhBao.TON_AM,
+            nhom_thong_bao: NhomThongBao.TON_KHO,
+            muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+            tieu_de: 'Lô hàng tồn âm',
             muc_do: 1,
             noi_dung: `Lô ${lo.ma_lo} bị tồn âm (${tonMoi}) sau khi đồng bộ hóa đơn offline ${input.chungTuId}. Cần lập phiếu điều chỉnh.`,
             hang_hoa_id: hangHoaId,
@@ -594,6 +606,9 @@ export class KhoService {
         data: {
           chi_nhanh_id: chiNhanhId,
           loai: LoaiCanhBao.TON_AM,
+          nhom_thong_bao: NhomThongBao.TON_KHO,
+          muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+          tieu_de: 'Tồn âm chưa có lô hàng',
           muc_do: 1,
           noi_dung: `Lô KHONG_LO bị tồn âm (-${soLuongCanXuat}) khi đồng bộ hóa đơn offline ${input.chungTuId}.`,
           hang_hoa_id: hangHoaId,
@@ -635,6 +650,9 @@ export class KhoService {
           data: {
             chi_nhanh_id: chiNhanhId,
             loai: LoaiCanhBao.TON_THAP,
+            nhom_thong_bao: NhomThongBao.TON_KHO,
+            muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+            tieu_de: 'Cảnh báo tồn kho thấp',
             muc_do: 2,
             noi_dung: `Mặt hàng ${hang.ten_hang} chạm ngưỡng tồn thấp (còn ${tonSauKhiTru} / tối thiểu ${tonToiThieu}). Đề xuất đặt mua: ${slDeXuat}.`,
             hang_hoa_id: hangHoaId,
@@ -706,10 +724,16 @@ export class KhoService {
     chiNhanhId: string,
     loai?: LoaiCanhBao,
     daXem?: boolean,
+    nhomThongBao?: string,
+    mucDoNghiemTrong?: string,
   ) {
     const where: any = { chi_nhanh_id: chiNhanhId };
     if (loai) where.loai = loai;
     if (daXem !== undefined) where.da_xem = daXem;
+    const nhomChuan = chuanHoaNhomThongBao(nhomThongBao);
+    if (nhomChuan) where.nhom_thong_bao = nhomChuan;
+    const mucDoChuan = chuanHoaMucDoNghiemTrong(mucDoNghiemTrong);
+    if (mucDoChuan) where.muc_do_nghiem_trong = mucDoChuan;
 
     const danhSach = await this.prisma.canhBao.findMany({
       where,
@@ -732,12 +756,89 @@ export class KhoService {
       ],
     });
 
-    return danhSach.map((cb) => ({
-      ...cb,
-      ton_hien_tai: cb.ton_hien_tai !== null ? Number(cb.ton_hien_tai) : null,
-      ton_toi_thieu: cb.ton_toi_thieu !== null ? Number(cb.ton_toi_thieu) : null,
-      sl_de_xuat_mua: cb.sl_de_xuat_mua !== null ? Number(cb.sl_de_xuat_mua) : null,
-    }));
+    return danhSach.map((cb) => {
+      const phanLoai = suyRaPhanLoaiCanhBao(cb.loai, cb.muc_do);
+      const nhom = cb.nhom_thong_bao || phanLoai.nhomThongBao;
+      const mucDoNghiemTrongItem =
+        cb.muc_do_nghiem_trong || phanLoai.mucDoNghiemTrong;
+      const tieuDe = cb.tieu_de || '';
+
+      return {
+        ...cb,
+        nhom_thong_bao: nhom,
+        muc_do_nghiem_trong: mucDoNghiemTrongItem,
+        tieu_de: tieuDe,
+        nhomThongBao: nhom,
+        mucDoNghiemTrong: mucDoNghiemTrongItem,
+        tieuDe,
+        category: NHOM_SANG_CATEGORY[nhom],
+        severity: MUC_DO_SANG_SEVERITY[mucDoNghiemTrongItem],
+        ton_hien_tai: cb.ton_hien_tai !== null ? Number(cb.ton_hien_tai) : null,
+        ton_toi_thieu: cb.ton_toi_thieu !== null ? Number(cb.ton_toi_thieu) : null,
+        sl_de_xuat_mua: cb.sl_de_xuat_mua !== null ? Number(cb.sl_de_xuat_mua) : null,
+      };
+    });
+  }
+
+  async layThongKeCanhBaoChuaDoc(chiNhanhId: string) {
+    const nhomCounts = await this.prisma.canhBao.groupBy({
+      by: ['nhom_thong_bao'],
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        da_xem: false,
+      },
+      _count: { _all: true },
+    });
+
+    const theoNhom: Record<NhomThongBao, number> = {
+      [NhomThongBao.TON_KHO]: 0,
+      [NhomThongBao.DON_HANG]: 0,
+      [NhomThongBao.MUA_HANG]: 0,
+      [NhomThongBao.KHUYEN_MAI]: 0,
+      [NhomThongBao.HE_THONG]: 0,
+    };
+
+    let tongChuaDoc = 0;
+    for (const item of nhomCounts) {
+      const count = item._count._all;
+      tongChuaDoc += count;
+      if (item.nhom_thong_bao in theoNhom) {
+        theoNhom[item.nhom_thong_bao] = count;
+      }
+    }
+
+    return {
+      tongChuaDoc,
+      theoNhom,
+      byCategory: {
+        inventory: theoNhom[NhomThongBao.TON_KHO],
+        order: theoNhom[NhomThongBao.DON_HANG],
+        purchase: theoNhom[NhomThongBao.MUA_HANG],
+        promotion: theoNhom[NhomThongBao.KHUYEN_MAI],
+        system: theoNhom[NhomThongBao.HE_THONG],
+      },
+    };
+  }
+
+  async danhDauDaXemTatCa(chiNhanhId: string, nhomThongBao?: string) {
+    const where: any = {
+      chi_nhanh_id: chiNhanhId,
+      da_xem: false,
+    };
+    const nhomChuan = chuanHoaNhomThongBao(nhomThongBao);
+    if (nhomChuan) {
+      where.nhom_thong_bao = nhomChuan;
+    }
+
+    const res = await this.prisma.canhBao.updateMany({
+      where,
+      data: { da_xem: true },
+    });
+
+    return {
+      daCapNhat: res.count,
+      nhomThongBao: nhomChuan ?? null,
+    };
   }
 
   async danhDauDaXemCanhBao(id: string) {
@@ -1136,6 +1237,9 @@ export class KhoService {
             data: {
               chi_nhanh_id: chiNhanhId,
               loai: LoaiCanhBao.HET_HAN,
+              nhom_thong_bao: NhomThongBao.TON_KHO,
+              muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+              tieu_de: 'Lô hàng đã hết hạn sử dụng',
               muc_do: 3,
               noi_dung: `Lô ${lo.ma_lo} (${lo.hang_hoa.ten_hang}) đã HẾT HẠN ngày ${hsd.toLocaleDateString('vi-VN')}. Tồn còn: ${Number(lo.so_luong_ton)}`,
               hang_hoa_id: lo.hang_hoa_id,
@@ -1162,6 +1266,9 @@ export class KhoService {
             data: {
               chi_nhanh_id: chiNhanhId,
               loai: LoaiCanhBao.CAN_DATE,
+              nhom_thong_bao: NhomThongBao.TON_KHO,
+              muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+              tieu_de: 'Lô hàng cận date mức 1',
               muc_do: 1,
               noi_dung: `Lô ${lo.ma_lo} (${lo.hang_hoa.ten_hang}) CẬN DATE MỨC 1: còn ${soNgayConLai} ngày (HSD: ${hsd.toLocaleDateString('vi-VN')}).`,
               hang_hoa_id: lo.hang_hoa_id,
@@ -1200,6 +1307,9 @@ export class KhoService {
             data: {
               chi_nhanh_id: chiNhanhId,
               loai: LoaiCanhBao.CAN_DATE,
+              nhom_thong_bao: NhomThongBao.TON_KHO,
+              muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+              tieu_de: 'Lô hàng cận date mức 2',
               muc_do: 2,
               noi_dung: `Lô ${lo.ma_lo} (${lo.hang_hoa.ten_hang}) CẬN DATE MỨC 2: còn ${soNgayConLai} ngày (HSD: ${hsd.toLocaleDateString('vi-VN')}).`,
               hang_hoa_id: lo.hang_hoa_id,

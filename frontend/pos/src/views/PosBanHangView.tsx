@@ -5,10 +5,13 @@ import type { PhuongThucThanhToan } from '../models/types';
 import { useAuthCaStore } from '../viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../viewmodels/useGioHangStore';
+import { useKiemThuStore } from '../viewmodels/useKiemThuStore';
 import { useMayQuetHid, usePhimTatPos } from '../viewmodels/usePhimTatPos';
 import { BangDieuKhienPos } from './components/BangDieuKhienPos';
 import { DanhSachHangPos } from './components/DanhSachHangPos';
+import { KhuyenMaiPosView } from './components/KhuyenMaiPosView';
 import { ThanhTrenPos } from './components/ThanhTrenPos';
+import { TraCuuHangPosView } from './components/TraCuuHangPosView';
 import { KetCaModal, MoCaModal } from './modals/DangNhapVaCaModals';
 import { KiemKePosModal } from './modals/KiemKePosModal';
 import { KiemThuPosModal } from './modals/KiemThuPosModal';
@@ -48,9 +51,12 @@ export const PosBanHangView: React.FC = () => {
     xoaThongBao,
   } = useGioHangStore();
 
+  const trangThaiDichVuAi = useKiemThuStore((s) => s.trangThaiDichVuAi);
+  const trangThaiAi = useKiemThuStore((s) => s.trangThaiAi);
   const oTimRef = useRef<HTMLInputElement>(null);
   const sdtInputRef = useRef<HTMLInputElement>(null);
 
+  const [tabHienTai, setTabHienTai] = useState<'BAN_HANG' | 'TRA_CUU' | 'KHUYEN_MAI'>('BAN_HANG');
   const [moGiamGiaTay, setMoGiamGiaTay] = useState(false);
   const [moKetCa, setMoKetCa] = useState(false);
   const [moHangDoi, setMoHangDoi] = useState(false);
@@ -62,6 +68,8 @@ export const PosBanHangView: React.FC = () => {
 
   useEffect(() => {
     void khoiPhucDonLuuTam();
+    // Pre-fetch trạng thái dịch vụ AI đã được backend preload/warmup ở chế độ nền (non-blocking)
+    void useKiemThuStore.getState().kiemTraTrangThaiAi();
     const dungDongBo = khoiDongDongBo();
     return dungDongBo;
   }, [khoiPhucDonLuuTam, khoiDongDongBo]);
@@ -79,6 +87,27 @@ export const PosBanHangView: React.FC = () => {
     moKiemKe ||
     moKiemThu ||
     phuongThucThanhToanMo !== null;
+
+  // Phím tắt Ctrl+K (Tra cứu kho) và Ctrl+M (Khuyến mãi) giữ nguyên giỏ hàng
+  useEffect(() => {
+    const xuLyPhimTatChuyenTab = (e: KeyboardEvent) => {
+      if (dangMoModal) return;
+      if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'k') {
+          e.preventDefault();
+          setTabHienTai((prev) => (prev === 'TRA_CUU' ? 'BAN_HANG' : 'TRA_CUU'));
+        } else if (key === 'm') {
+          e.preventDefault();
+          setTabHienTai((prev) => (prev === 'KHUYEN_MAI' ? 'BAN_HANG' : 'KHUYEN_MAI'));
+        }
+      }
+    };
+    window.addEventListener('keydown', xuLyPhimTatChuyenTab);
+    return () => window.removeEventListener('keydown', xuLyPhimTatChuyenTab);
+  }, [dangMoModal]);
+
+  const dangOTabBanHang = tabHienTai === 'BAN_HANG';
 
   usePhimTatPos(
     {
@@ -105,13 +134,16 @@ export const PosBanHangView: React.FC = () => {
       onF7: () => {
         void inLaiBillGanNhat(tenNhanVien, mayId, laOffline);
       },
+      onF8: () => {
+        setMoKiemThu(true);
+      },
     },
-    !dangMoModal,
+    !dangMoModal && dangOTabBanHang,
   );
 
   useMayQuetHid((maVach) => {
     quetHoacNhapMaVach(maVach);
-  }, !dangMoModal);
+  }, !dangMoModal && dangOTabBanHang);
 
   if (!nguoiDung) return null;
 
@@ -122,14 +154,22 @@ export const PosBanHangView: React.FC = () => {
         mayId={mayId}
         caHienTai={caHienTai}
         laOffline={laOffline}
+        trangThaiDichVuAi={trangThaiDichVuAi}
+        trangThaiAi={trangThaiAi}
         tongSanPhamCache={tongSanPhamCache}
         danhSachChoDongBo={danhSachChoDongBo}
+        tabHienTai={tabHienTai}
+        onChuyenTab={setTabHienTai}
         onMoHangDoi={() => setMoHangDoi(true)}
         onMoNhanHang={() => setMoNhanHang(true)}
         onMoKiemKe={() => setMoKiemKe(true)}
         onMoKiemThu={() => setMoKiemThu(true)}
         onMoCaHoacKetCa={() => setMoKetCa(true)}
-        onDongBoDanhMuc={() => void dongBoDanhMuc()}
+        onDongBoDanhMuc={() => {
+          void dongBoDanhMuc(true).then(() => {
+            useGioHangStore.getState().lamMoiKhuyenMaiGioHang();
+          });
+        }}
         onDangXuat={dangXuat}
       />
 
@@ -167,31 +207,64 @@ export const PosBanHangView: React.FC = () => {
         </div>
       )}
 
-      <main className="pos-workspace">
-        <DanhSachHangPos
-          oTimRef={oTimRef}
-          dongList={donHienTai?.dong ?? []}
-          ketQuaTinh={ketQuaTinh}
-          dongDangChonId={dongDangChonId}
-          timKiemHang={(tuKhoa) => danhMucPosRepo.timKiemKhongDau(tuKhoa)}
-          layDonViCuaHang={(hangHoaId) => danhMucPosRepo.layDonViCuaHang(hangHoaId)}
-          onQuetHoacNhapMa={(ma) => quetHoacNhapMaVach(ma)}
-          onChonTuTimKiem={(kq) => themHangTuKetQuaTraCuu(kq)}
-          onChonDong={chonDong}
-          onCapNhatSoLuong={(dongId, sl) => capNhatSoLuongDong(dongId, sl)}
-          onDocCan={(dongId) => void docCanChoDong(dongId)}
-          onDoiDonVi={(dongId, dvId) => doiDonViDong(dongId, dvId)}
-          onXoaDong={(dongId) => void xoaDong(dongId, tenNhanVien, mayId, laOffline)}
+      {tabHienTai === 'TRA_CUU' ? (
+        <TraCuuHangPosView
+          laOffline={laOffline}
+          soMatHangTrongGio={donHienTai?.dong.length ?? 0}
+          onQuayLaiBanHang={() => setTabHienTai('BAN_HANG')}
         />
+      ) : tabHienTai === 'KHUYEN_MAI' ? (
+        <KhuyenMaiPosView
+          laOffline={laOffline}
+          soMatHangTrongGio={donHienTai?.dong.length ?? 0}
+          tongTamTinhGioHang={ketQuaTinh.tongThanhTienGoc}
+          onQuayLaiBanHang={() => setTabHienTai('BAN_HANG')}
+        />
+      ) : (
+        <main className="pos-workspace">
+          <DanhSachHangPos
+            oTimRef={oTimRef}
+            dongList={donHienTai?.dong ?? []}
+            ketQuaTinh={ketQuaTinh}
+            dongDangChonId={dongDangChonId}
+            timKiemHang={(tuKhoa) => danhMucPosRepo.timKiemKhongDau(tuKhoa)}
+            layDonViCuaHang={(hangHoaId) => danhMucPosRepo.layDonViCuaHang(hangHoaId)}
+            onQuetHoacNhapMa={(ma) => quetHoacNhapMaVach(ma)}
+            onChonTuTimKiem={(kq) => themHangTuKetQuaTraCuu(kq)}
+            onChonDong={chonDong}
+            onCapNhatSoLuong={(dongId, sl) => capNhatSoLuongDong(dongId, sl)}
+            onDocCan={(dongId) => void docCanChoDong(dongId)}
+            onDoiDonVi={(dongId, dvId) => doiDonViDong(dongId, dvId)}
+            onXoaDong={(dongId) => void xoaDong(dongId, tenNhanVien, mayId, laOffline)}
+          />
 
-        <BangDieuKhienPos
-          sdtInputRef={sdtInputRef}
-          onMoGiamGiaTay={() => coHang && setMoGiamGiaTay(true)}
-          onMoThanhToan={(pt) => coHang && setPhuongThucThanhToanMo(pt)}
-        />
-      </main>
+          <BangDieuKhienPos
+            sdtInputRef={sdtInputRef}
+            onMoGiamGiaTay={() => coHang && setMoGiamGiaTay(true)}
+            onMoThanhToan={(pt) => coHang && setPhuongThucThanhToanMo(pt)}
+          />
+        </main>
+      )}
 
       <footer className="pos-hotkey-bar" aria-label="Phím tắt POS">
+        <button
+          type="button"
+          className="pos-hotkey-chip"
+          onClick={() =>
+            setTabHienTai((prev) => (prev === 'TRA_CUU' ? 'BAN_HANG' : 'TRA_CUU'))
+          }
+        >
+          <kbd>Ctrl+K</kbd> {tabHienTai === 'TRA_CUU' ? 'Về Bán hàng' : 'Tra cứu kho'}
+        </button>
+        <button
+          type="button"
+          className="pos-hotkey-chip"
+          onClick={() =>
+            setTabHienTai((prev) => (prev === 'KHUYEN_MAI' ? 'BAN_HANG' : 'KHUYEN_MAI'))
+          }
+        >
+          <kbd>Ctrl+M</kbd> {tabHienTai === 'KHUYEN_MAI' ? 'Về Bán hàng' : 'Khuyến mãi'}
+        </button>
         <button type="button" className="pos-hotkey-chip" onClick={() => oTimRef.current?.focus()}>
           <kbd>F1</kbd> Tìm / Quét mã
         </button>
@@ -235,6 +308,13 @@ export const PosBanHangView: React.FC = () => {
           onClick={() => void inLaiBillGanNhat(tenNhanVien, mayId, laOffline)}
         >
           <kbd>F7</kbd> In lại bill
+        </button>
+        <button
+          type="button"
+          className="pos-hotkey-chip"
+          onClick={() => setMoKiemThu(true)}
+        >
+          <kbd>F8</kbd> Camera AI
         </button>
       </footer>
 

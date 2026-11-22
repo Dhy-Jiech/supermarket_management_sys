@@ -15,7 +15,12 @@ import {
 } from '../../ports/dich-vu-thanh-toan.port';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { TaoQrDto, XacNhanTayQrDto } from './dto/thanh-toan.dto';
-import { TrangThaiQR, LoaiCanhBao } from '@prisma/client';
+import {
+  TrangThaiQR,
+  LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
+} from '@prisma/client';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -310,6 +315,9 @@ export class ThanhToanService {
           data: {
             chi_nhanh_id: chiNhanhMacDinh,
             loai: LoaiCanhBao.GIAO_DICH_KHONG_KHOP,
+            nhom_thong_bao: NhomThongBao.DON_HANG,
+            muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+            tieu_de: 'Giao dịch SePay không khớp hóa đơn',
             muc_do: 1,
             noi_dung: `[SePay] Giao dịch ${giaoDich.maGiaoDich} (${giaoDich.soTien.toString()} đ - "${giaoDich.noiDung}") không khớp: ${lyDoKhongKhop}`,
           },

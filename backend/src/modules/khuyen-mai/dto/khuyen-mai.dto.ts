@@ -10,7 +10,11 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LoaiKhuyenMai } from '@prisma/client';
+import {
+  DonViGiamGia,
+  LoaiDieuKienKhuyenMai,
+  LoaiKhuyenMai,
+} from '@prisma/client';
 
 export class TaoKhuyenMaiDto {
   @IsString()
@@ -24,6 +28,10 @@ export class TaoKhuyenMaiDto {
   @IsEnum(LoaiKhuyenMai, { message: 'Loại khuyến mãi không hợp lệ' })
   loai: LoaiKhuyenMai;
 
+  @IsOptional()
+  @IsEnum(DonViGiamGia, { message: 'Đơn vị giảm giá phải là PHAN_TRAM hoặc SO_TIEN' })
+  donViGiam?: DonViGiamGia;
+
   @IsNumber()
   @Min(0, { message: 'Mức giảm không được âm' })
   mucGiam: number;
@@ -31,6 +39,21 @@ export class TaoKhuyenMaiDto {
   @IsOptional()
   @IsNumber()
   mucGiamToiDa?: number;
+
+  @IsOptional()
+  @IsEnum(LoaiDieuKienKhuyenMai, {
+    message: 'Loại điều kiện phải là TAT_CA hoặc DON_TOI_THIEU',
+  })
+  loaiDieuKien?: LoaiDieuKienKhuyenMai;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Giá trị đơn tối thiểu không được âm' })
+  giaTriDonToiThieu?: number;
+
+  @IsOptional()
+  @IsString()
+  nhomHangId?: string;
 
   @IsOptional()
   @IsString()
@@ -59,12 +82,45 @@ export class CapNhatKhuyenMaiDto {
   tenKm?: string;
 
   @IsOptional()
+  @IsEnum(LoaiKhuyenMai)
+  loai?: LoaiKhuyenMai;
+
+  @IsOptional()
+  @IsEnum(DonViGiamGia)
+  donViGiam?: DonViGiamGia;
+
+  @IsOptional()
   @IsNumber()
   mucGiam?: number;
 
   @IsOptional()
   @IsNumber()
   mucGiamToiDa?: number;
+
+  @IsOptional()
+  @IsEnum(LoaiDieuKienKhuyenMai)
+  loaiDieuKien?: LoaiDieuKienKhuyenMai;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  giaTriDonToiThieu?: number;
+
+  @IsOptional()
+  @IsString()
+  nhomHangId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  hangHoaId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  loHangId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  apDungTheoLo?: boolean;
 
   @IsOptional()
   @IsString()

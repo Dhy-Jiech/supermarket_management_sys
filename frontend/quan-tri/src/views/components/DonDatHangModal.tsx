@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Checkbox,
   Input,
@@ -13,7 +14,6 @@ import {
   message,
 } from 'antd';
 import type { DonDatHangQt, HangHoaQt, NhaCungCapQt } from '../../models/types';
-import { dinhDangTienVnd } from '../../models/utils/dinhDang';
 
 export interface DongDatHangForm {
   key: string;
@@ -25,7 +25,6 @@ export interface DongDatHangForm {
   donViCoSo: string;
   slDeXuat: number;
   slDat: number;
-  donGiaDuKien: number;
   daXemXet: boolean;
 }
 
@@ -46,7 +45,6 @@ interface DonDatHangModalProps {
       hangHoaId: string;
       donViId?: string;
       slDat: number;
-      donGiaDuKien: number;
       slDeXuat?: number;
       daXemXet?: boolean;
     }[];
@@ -83,7 +81,6 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
           donViCoSo: c.donViCoSo,
           slDeXuat: c.slDeXuat,
           slDat: c.slDat,
-          donGiaDuKien: c.donGiaDuKien,
           daXemXet: c.daXemXet,
         })),
       );
@@ -99,18 +96,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
     [danhSachNcc, nccId],
   );
 
-  // Map giá NCC theo hangHoaId khi đã chọn NCC
-  const giaTheoNccMap = useMemo(() => {
-    const map = new Map<string, number>();
-    if (nccDangChon?.hangHoaCungCap) {
-      for (const h of nccDangChon.hangHoaCungCap) {
-        map.set(h.hangHoaId, h.donGiaNcc);
-      }
-    }
-    return map;
-  }, [nccDangChon]);
-
-  // Chiều 1: Chọn NCC trước -> lọc danh sách mặt hàng thuộc NCC đó (kèm giá NCC)
+  // Chiều 1: Chọn NCC trước -> lọc danh sách mặt hàng thuộc NCC đó (liên kết 2 chiều, không lưu giá)
   const danhSachHangHoaLoc = useMemo(() => {
     if (!nccDangChon) {
       return danhSachHangHoa.map((h) => ({
@@ -118,7 +104,6 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
         maHang: h.maHang,
         tenHang: h.tenHang,
         donViCoSo: h.donViCoSo,
-        donGiaNcc: null as number | null,
       }));
     }
     const lienKet = nccDangChon.hangHoaCungCap || [];
@@ -127,40 +112,20 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
       maHang: h.maHang,
       tenHang: h.tenHang,
       donViCoSo: h.donViCoSo,
-      donGiaNcc: h.donGiaNcc,
     }));
   }, [nccDangChon, danhSachHangHoa]);
 
-  // Chiều 2: Chọn Mặt hàng trước (qua hangThemId hoặc các dòng đã thêm) -> lọc NCC có bán mặt hàng đó kèm giá
-  const hangHoaThamChieuId = hangThemId || (!nccId && dongList.length > 0 ? dongList[0].hangHoaId : undefined);
+  // Chiều 2: Chọn Mặt hàng trước -> lọc NCC có cung ứng mặt hàng đó
+  const hangHoaThamChieuId =
+    hangThemId || (!nccId && dongList.length > 0 ? dongList[0].hangHoaId : undefined);
   const danhSachNccLoc = useMemo(() => {
     if (!hangHoaThamChieuId || donDangSua) {
-      return danhSachNcc.map((n) => ({ ncc: n, donGiaNcc: null as number | null }));
+      return danhSachNcc;
     }
-    const ketQua: { ncc: NhaCungCapQt; donGiaNcc: number | null }[] = [];
-    for (const n of danhSachNcc) {
-      const match = (n.hangHoaCungCap || []).find((h) => h.hangHoaId === hangHoaThamChieuId);
-      if (match) {
-        ketQua.push({ ncc: n, donGiaNcc: match.donGiaNcc });
-      }
-    }
-    return ketQua;
-  }, [danhSachNcc, hangHoaThamChieuId, donDangSua]);
-
-  const xuLyChonNcc = (newNccId: string | undefined) => {
-    setNccId(newNccId);
-    if (!newNccId) return;
-    const ncc = danhSachNcc.find((n) => n.id === newNccId);
-    if (!ncc?.hangHoaCungCap) return;
-    const map = new Map(ncc.hangHoaCungCap.map((h) => [h.hangHoaId, h.donGiaNcc]));
-    // Tự động điền đơn giá NCC cho các dòng đã có trong bảng
-    setDongList((prev) =>
-      prev.map((d) => {
-        const gia = map.get(d.hangHoaId);
-        return gia != null ? { ...d, donGiaDuKien: gia } : d;
-      }),
+    return danhSachNcc.filter((n) =>
+      (n.hangHoaCungCap || []).some((h) => h.hangHoaId === hangHoaThamChieuId),
     );
-  };
+  }, [danhSachNcc, hangHoaThamChieuId, donDangSua]);
 
   const themHang = () => {
     if (!hangThemId) return;
@@ -170,23 +135,19 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
       message.info(`Mặt hàng "${hh.tenHang}" đã có trong đơn`);
       return;
     }
-    const giaNcc = giaTheoNccMap.get(hh.id);
-    const giaCoSo =
-      giaNcc ??
-      hh.donViQuyDoi.find((d) => d.laCoSo)?.giaBan ??
-      hh.donViQuyDoi[0]?.giaBan ??
-      10000;
+    const dvCoSo = hh.donViQuyDoi.find((d) => d.laCoSo) || hh.donViQuyDoi[0];
     setDongList((prev) => [
       ...prev,
       {
         key: `${hh.id}-${Date.now()}`,
         hangHoaId: hh.id,
+        donViId: dvCoSo?.id,
+        heSoQuyDoi: dvCoSo?.heSoQuyDoi ?? 1,
         maHang: hh.maHang,
         tenHang: hh.tenHang,
         donViCoSo: hh.donViCoSo,
         slDeXuat: 0,
         slDat: 10,
-        donGiaDuKien: giaCoSo,
         daXemXet: true,
       },
     ]);
@@ -197,8 +158,12 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
     setDongList((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
   };
 
-  const tongTien = useMemo(
-    () => dongList.reduce((sum, d) => sum + Math.round(d.slDat * d.donGiaDuKien), 0),
+  const tongSoLuongCoSo = useMemo(
+    () =>
+      dongList.reduce(
+        (sum, d) => sum + Number((d.slDat * (d.heSoQuyDoi ?? 1)).toFixed(3)),
+        0,
+      ),
     [dongList],
   );
 
@@ -212,7 +177,9 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
       return;
     }
     if (guiNgay && dongList.some((d) => !d.daXemXet)) {
-      message.warning('Vui lòng xác nhận "Đã xem xét" tất cả dòng hàng trước khi gửi NCC (UR-MH-02)');
+      message.warning(
+        'Vui lòng xác nhận "Đã xem xét" tất cả dòng hàng trước khi gửi NCC (UR-MH-02)',
+      );
       return;
     }
     await onLuuNhanh({
@@ -224,7 +191,6 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
         hangHoaId: d.hangHoaId,
         donViId: d.donViId,
         slDat: d.slDat,
-        donGiaDuKien: d.donGiaDuKien,
         slDeXuat: d.slDeXuat,
         daXemXet: d.daXemXet,
       })),
@@ -234,10 +200,14 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
 
   return (
     <Modal
-      title={donDangSua ? `Sửa đơn đặt hàng: ${donDangSua.maDon}` : 'Mua hàng — Tạo đơn đặt hàng NCC (FR-MH-03)'}
+      title={
+        donDangSua
+          ? `Sửa đơn đặt hàng: ${donDangSua.maDon}`
+          : 'Mua hàng — Tạo đơn đặt hàng NCC (FR-MH-03)'
+      }
       open={open}
       onCancel={onCancel}
-      width={920}
+      width={860}
       destroyOnClose
       footer={
         <Space>
@@ -246,15 +216,21 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             Lưu bản nháp
           </Button>
           <Button loading={dangLuu} onClick={() => void guiForm('PDF')}>
-            Lưu & Gửi PDF
+            Lưu &amp; Gửi PDF
           </Button>
           <Button type="primary" loading={dangLuu} onClick={() => void guiForm('ZALO')}>
-            Lưu & Gửi Zalo
+            Lưu &amp; Gửi Zalo
           </Button>
         </Space>
       }
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <Alert
+          type="info"
+          showIcon
+          message="Đơn đặt hàng chỉ xác định danh sách mặt hàng & số lượng đặt. Giá nhập thực tế sẽ do Quản lý nhập sau khi kiểm nhận & xác nhận xong hàng thiếu/hàng lỗi."
+        />
+
         <Space wrap style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>Nhà cung cấp: </Typography.Text>
@@ -263,29 +239,26 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
               allowClear={!donDangSua}
               placeholder={
                 hangHoaThamChieuId
-                  ? 'Chọn NCC có bán mặt hàng đã chọn...'
+                  ? 'Chọn NCC cung ứng mặt hàng đã chọn...'
                   : 'Chọn NCC (hoặc chọn mặt hàng bên dưới trước)...'
               }
-              style={{ width: 380 }}
+              style={{ width: 360 }}
               value={nccId}
               disabled={Boolean(donDangSua)}
-              onChange={(v) => xuLyChonNcc(v)}
+              onChange={(v) => setNccId(v)}
               filterOption={(input, opt) =>
                 String(opt?.label || '').toLowerCase().includes(input.toLowerCase())
               }
-              notFoundContent="Không có NCC nào cung cấp mặt hàng này"
-              options={danhSachNccLoc.map(({ ncc: n, donGiaNcc }) => ({
+              notFoundContent="Không có NCC nào cung ứng mặt hàng này"
+              options={danhSachNccLoc.map((n) => ({
                 value: n.id,
-                label:
-                  donGiaNcc != null
-                    ? `${n.maNcc} — ${n.tenNcc} (Giá NCC: ${dinhDangTienVnd(donGiaNcc)})`
-                    : `${n.maNcc} — ${n.tenNcc}`,
+                label: `${n.maNcc} — ${n.tenNcc}`,
               }))}
             />
           </div>
           <Input
             placeholder="Ghi chú đơn đặt hàng..."
-            style={{ width: 300 }}
+            style={{ width: 290 }}
             value={ghiChu}
             onChange={(e) => setGhiChu(e.target.value)}
           />
@@ -313,10 +286,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             }
             options={danhSachHangHoaLoc.map((h) => ({
               value: h.hangHoaId,
-              label:
-                h.donGiaNcc != null
-                  ? `${h.maHang} — ${h.tenHang} (${h.donViCoSo}) · Giá NCC: ${dinhDangTienVnd(h.donGiaNcc)}`
-                  : `${h.maHang} — ${h.tenHang} (${h.donViCoSo})`,
+              label: `${h.maHang} — ${h.tenHang} (${h.donViCoSo})`,
             }))}
           />
           <Button icon={<PlusOutlined />} onClick={themHang} disabled={!hangThemId}>
@@ -336,18 +306,18 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                 <div>
                   <Typography.Text strong>{r.tenHang}</Typography.Text>
                   <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {r.maHang} · {r.donViCoSo}
+                    {r.maHang} · ĐV cơ sở: {r.donViCoSo}
                   </div>
                 </div>
               ),
             },
             {
-              title: 'Đơn vị tính',
-              width: 130,
+              title: 'ĐVT đặt',
+              width: 170,
               render: (_, r) => {
                 const hh = danhSachHangHoa.find((h) => h.id === r.hangHoaId);
                 const dvs = hh?.donViQuyDoi || [];
-                if (dvs.length <= 1) return <span>{r.donViCoSo}</span>;
+                if (dvs.length === 0) return <span>{r.donViCoSo}</span>;
                 const dvHienTai =
                   dvs.find((d) => d.id === r.donViId) || dvs.find((d) => d.laCoSo) || dvs[0];
                 return (
@@ -358,22 +328,14 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                     onChange={(newDvId) => {
                       const dvMoi = dvs.find((d) => d.id === newDvId);
                       if (!dvMoi) return;
-                      const giaNccCoSo = giaTheoNccMap.get(r.hangHoaId);
-                      const giaMoi =
-                        dvMoi.giaNhap && dvMoi.giaNhap > 0
-                          ? dvMoi.giaNhap
-                          : giaNccCoSo != null
-                          ? Math.round(giaNccCoSo * dvMoi.heSoQuyDoi)
-                          : dvMoi.giaBan;
                       capNhatDong(r.key, {
                         donViId: dvMoi.id,
                         heSoQuyDoi: dvMoi.heSoQuyDoi,
-                        donGiaDuKien: giaMoi,
                       });
                     }}
                     options={dvs.map((d) => ({
                       value: d.id,
-                      label: `${d.tenDV} (x${d.heSoQuyDoi})`,
+                      label: d.laCoSo ? d.tenDV : `${d.tenDV} (×${d.heSoQuyDoi})`,
                     }))}
                   />
                 );
@@ -382,12 +344,13 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             {
               title: 'SL đề xuất',
               dataIndex: 'slDeXuat',
-              width: 80,
+              width: 95,
               align: 'right',
+              render: (v: number) => <span className="so-tien">{v}</span>,
             },
             {
               title: 'SL đặt',
-              width: 115,
+              width: 135,
               render: (_, r) => {
                 const heSo = r.heSoQuyDoi ?? 1;
                 return (
@@ -397,7 +360,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                       step={1}
                       style={{ width: '100%' }}
                       value={r.slDat}
-                      onChange={(v) => capNhatDong(r.key, { slDat: Number(v ?? 1) })}
+                      onChange={(v) => capNhatDong(r.key, { slDat: Number(v ?? 0) })}
                     />
                     {heSo !== 1 && (
                       <div style={{ fontSize: 11, color: '#0284c7' }}>
@@ -407,27 +370,6 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                   </div>
                 );
               },
-            },
-            {
-              title: 'Đơn giá dự kiến (đ)',
-              width: 140,
-              render: (_, r) => (
-                <InputNumber
-                  min={0}
-                  step={1000}
-                  style={{ width: '100%' }}
-                  value={r.donGiaDuKien}
-                  onChange={(v) => capNhatDong(r.key, { donGiaDuKien: Number(v ?? 0) })}
-                />
-              ),
-            },
-            {
-              title: 'Thành tiền',
-              width: 120,
-              align: 'right',
-              render: (_, r) => (
-                <span className="so-tien">{dinhDangTienVnd(Math.round(r.slDat * r.donGiaDuKien))}</span>
-              ),
             },
             {
               title: 'Đã xem xét',
@@ -442,7 +384,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             },
             {
               title: '',
-              width: 45,
+              width: 50,
               render: (_, r) => (
                 <Button
                   size="small"
@@ -455,9 +397,12 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
           ]}
         />
 
-        <div style={{ textAlign: 'right' }}>
-          <Typography.Text strong style={{ fontSize: 15 }}>
-            Tổng giá trị dự kiến: <span className="so-tien">{dinhDangTienVnd(tongTien)}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Typography.Text type="secondary">
+            Số dòng đặt: <strong>{dongList.length}</strong> mặt hàng
+          </Typography.Text>
+          <Typography.Text strong className="so-tien">
+            Tổng SL đặt (quy đổi cơ sở): {tongSoLuongCoSo.toLocaleString('vi-VN')}
           </Typography.Text>
         </div>
       </Space>

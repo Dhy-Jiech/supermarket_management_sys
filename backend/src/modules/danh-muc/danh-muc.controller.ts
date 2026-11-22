@@ -25,6 +25,7 @@ import {
   XacNhanNhapExcelDto,
 } from './dto/danh-muc.dto';
 import { LoaiHang } from '@prisma/client';
+import type { TrangThaiTonPos } from '@sieuthi/shared';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
 import { Quyen } from '../../common/decorators/quyen.decorator';
@@ -243,6 +244,43 @@ export class DanhMucController {
       nguoiDung.chiNhanhId,
       nguoiDung.hoTen,
       dto,
+    );
+  }
+
+  // 5. Tra cứu hàng hóa & tồn kho chỉ đọc cho POS (Cho phép cả Nhân viên & Quản lý, không trả giá nhập/giá vốn)
+  @Get('pos/nhom-hang')
+  layDanhMucChoPosTraCuu(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.danhMucService.layDanhMucChoPosTraCuu(nguoiDung.chiNhanhId);
+  }
+
+  @Get('pos/tra-cuu-hang-hoa')
+  traCuuHangHoaPos(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('search') search?: string,
+    @Query('tuKhoa') tuKhoa?: string,
+    @Query('danhMucId') danhMucId?: string,
+    @Query('nhomHangId') nhomHangId?: string,
+    @Query('trangThaiTon') trangThaiTon?: TrangThaiTonPos,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.danhMucService.traCuuHangHoaPos(nguoiDung.chiNhanhId, {
+      search: search ?? tuKhoa,
+      danhMucId: danhMucId ?? nhomHangId,
+      trangThaiTon,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 20,
+    });
+  }
+
+  @Get('pos/tra-cuu-hang-hoa/:id')
+  layChiTietTraCuuHangHoaPos(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.danhMucService.layChiTietTraCuuHangHoaPos(
+      nguoiDung.chiNhanhId,
+      id,
     );
   }
 }

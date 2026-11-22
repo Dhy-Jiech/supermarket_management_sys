@@ -61,19 +61,29 @@ export function tinhToanKetQuaDon(don: DonLuuTam | undefined): TinhTienHoaDonKet
     };
   }
 
+  const tongGocTam = don.dong.reduce((acc, d) => acc + Math.round(d.soLuong * d.donGia), 0);
+
   return tinhTienHoaDon({
-    dongHangList: don.dong.map((d) => ({
-      dongId: d.dongId,
-      hangHoaId: d.hangHoaId,
-      tenHang: d.tenHang,
-      donViId: d.donViId,
-      soLuong: d.soLuong,
-      giaBan: d.donGia,
-      khuyenMaiList: d.khuyenMaiList,
-      giamTay: d.giamTay,
-      choPhepDuoiGiaVon: d.choPhepDuoiGiaVon,
-    })),
+    dongHangList: don.dong.map((d) => {
+      const kmTuRepo = danhMucPosRepo.layKhuyenMaiCuaHang(d.hangHoaId);
+      const kmMap = new Map<string, (typeof kmTuRepo)[number]>();
+      for (const km of [...(d.khuyenMaiList || []), ...kmTuRepo]) {
+        kmMap.set(km.id, km);
+      }
+      return {
+        dongId: d.dongId,
+        hangHoaId: d.hangHoaId,
+        tenHang: d.tenHang,
+        donViId: d.donViId,
+        soLuong: d.soLuong,
+        giaBan: d.donGia,
+        khuyenMaiList: Array.from(kmMap.values()),
+        giamTay: d.giamTay,
+        choPhepDuoiGiaVon: d.choPhepDuoiGiaVon,
+      };
+    }),
     giamTayHoaDon: don.giamTayHoaDon ?? undefined,
+    khuyenMaiHoaDon: danhMucPosRepo.layKhuyenMaiHoaDon(tongGocTam),
     voucher: don.giuDiem
       ? {
           mucVoucherId: don.giuDiem.mucVoucherId,
@@ -105,8 +115,9 @@ interface GioHangState {
     laOffline?: boolean,
   ) => {
     thanhCong: boolean;
+    daChanNgungBan?: boolean;
     thongDiep?: string;
-  } & Promise<{ thanhCong: boolean; thongDiep?: string }>;
+  } & Promise<{ thanhCong: boolean; daChanNgungBan?: boolean; thongDiep?: string }>;
   capNhatSoLuongDong: (dongId: string, soLuongMoi: number) => void;
   docCanChoDong: (dongId: string) => Promise<void>;
   doiDonViDong: (dongId: string, donViId: string) => void;
@@ -158,6 +169,7 @@ interface GioHangState {
   }) => Promise<{ thanhCong: boolean; duLieuIn?: DuLieuInHoaDon; thongDiep?: string }>;
 
   inLaiBillGanNhat: (nguoiThucHien: string, mayId: string, laOffline: boolean) => Promise<void>;
+  lamMoiKhuyenMaiGioHang: () => void;
   xoaThongBao: () => void;
 }
 
@@ -310,6 +322,12 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
   },
 
   themHangTuKetQuaTraCuu: (kq, soLuongThem = 1) => {
+    const lyDoNgung = danhMucPosRepo.kiemTraNgungBan(kq.sanPham);
+    if (lyDoNgung) {
+      set({ loiNghiepVu: lyDoNgung });
+      return;
+    }
+
     const { danhSachDon, donDangChonId } = get();
     const idxDon = danhSachDon.findIndex((d) => d.id === donDangChonId);
     if (idxDon === -1) return;
@@ -375,6 +393,17 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     // 1. Tra cứu siêu tốc trong RAM cache của Dexie (NFR-01 < 0.3s)
     const kq = danhMucPosRepo.traCuuTheoMaVach(ma);
     if (kq) {
+      const lyDoNgung = danhMucPosRepo.kiemTraNgungBan(kq.sanPham);
+      if (lyDoNgung) {
+        set({ loiNghiepVu: lyDoNgung });
+        const res = {
+          thanhCong: false as const,
+          daChanNgungBan: true as const,
+          thongDiep: lyDoNgung,
+        };
+        return Object.assign(Promise.resolve(res), res);
+      }
+
       get().themHangTuKetQuaTraCuu(kq, 1);
       set({ loiNghiepVu: null });
       const res = { thanhCong: true as const };
@@ -397,6 +426,11 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         if (data && (data.hangHoaId || data.maHang)) {
           const spId = data.hangHoaId || taoUuidV7();
           const dvId = data.donViId || taoUuidV7();
+          const biNgungBan =
+            data.choPhepBan === false ||
+            data.trangThai === 'NGUNG_BAN' ||
+            data.trangThaiSanPham === 'NGUNG_BAN' ||
+            data.trangThaiNhom === 'NGUNG_BAN';
 
           const spMoi: SanPhamPos = {
             id: spId,
@@ -407,8 +441,12 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
             loaiHang: (data.loaiHang as LoaiHangPos) || 'THUONG',
             donViCoSo: data.donViCoSo || data.tenDonVi || 'Cái',
             nhomHangId: data.nhomHangId || '',
-            trangThai: 'DANG_BAN',
-            daXoa: false,
+            tenNhom: data.tenNhom || '',
+            trangThai: biNgungBan ? 'NGUNG_BAN' : 'DANG_BAN',
+            trangThaiSanPham: data.trangThaiSanPham || data.trangThai || 'DANG_BAN',
+            trangThaiNhom: data.trangThaiNhom || 'DANG_BAN',
+            daXoa: biNgungBan,
+            daXoaMem: false,
             giaCombo: null,
             capNhatLuc: new Date().toISOString(),
           };
@@ -430,10 +468,23 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
           await posDb.donVi.put(dvMoi);
           await danhMucPosRepo.napChiMucRam();
 
+          if (biNgungBan) {
+            const msg =
+              data.lyDoNgungBan ||
+              danhMucPosRepo.kiemTraNgungBan(spMoi) ||
+              `Sản phẩm "${data.tenHang}" hoặc danh mục của sản phẩm đã ngừng bán`;
+            set({ loiNghiepVu: msg });
+            return {
+              thanhCong: false as const,
+              daChanNgungBan: true as const,
+              thongDiep: msg,
+            };
+          }
+
           const kqOnline: KetQuaTraMaVach = {
             sanPham: spMoi,
             donVi: dvMoi,
-            khuyenMaiList: [],
+            khuyenMaiList: danhMucPosRepo.layKhuyenMaiCuaHang(spId, spMoi.nhomHangId),
           };
           get().themHangTuKetQuaTraCuu(kqOnline, 1);
           set({ loiNghiepVu: null });
@@ -1052,6 +1103,19 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
       thongBaoTrangThai: `Đã in lại bản sao hóa đơn ${billInLai.maHd}`,
       loiNghiepVu: null,
     });
+  },
+
+  lamMoiKhuyenMaiGioHang: () => {
+    const { danhSachDon, donDangChonId } = get();
+    const capNhat = danhSachDon.map((don) => ({
+      ...don,
+      dong: don.dong.map((d) => ({
+        ...d,
+        khuyenMaiList: danhMucPosRepo.layKhuyenMaiCuaHang(d.hangHoaId),
+      })),
+    }));
+    set({ danhSachDon: capNhat });
+    lenLichLuuDexie(capNhat, donDangChonId);
   },
 
   xoaThongBao: () => set({ thongBaoTrangThai: null, loiNghiepVu: null }),
