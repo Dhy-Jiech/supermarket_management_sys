@@ -278,6 +278,9 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
 
       expect(qr1.id).toBe(qrLap.id);
       expect(qr1.noiDungCK).toMatch(/^ST[A-Z0-9]+$/);
+      expect(qr1.maQR).toContain('https://vietqr.app/img?');
+      expect(qr1.maQR).toContain('amount=60000');
+      expect(qr1.maQR).toContain(`des=${qr1.noiDungCK}`);
       qrTuDongId = qr1.id;
       qrNoiDungCk = qr1.noiDungCK;
     });

@@ -150,6 +150,9 @@ export interface ChiTietPhieuNhanHangQt {
   maLo: string | null;
   slDat: number;
   slThucNhan: number;
+  slDaTra?: number;
+  tonLoHienTai?: number | null;
+  slConCoTheTra?: number;
   slThieu: number;
   slLoi: number;
   loaiLoi: string | null;
@@ -345,6 +348,7 @@ export interface HoaDonQt {
   id: string;
   maHd: string;
   thoiGian: string;
+  tenThuNgan?: string;
   tongTien: number;
   tienGiam: number;
   tienGiamVoucher: number;

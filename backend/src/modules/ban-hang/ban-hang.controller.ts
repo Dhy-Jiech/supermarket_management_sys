@@ -106,7 +106,8 @@ export class BanHangController {
 
   @Get('hoa-don')
   @ApiOperation({
-    summary: 'FR-BH-07: Danh sách hóa đơn (Quản lý: tất cả; Nhân viên: hóa đơn do mình bán trong ca đang mở)',
+    summary:
+      'FR-BH-07: Danh sách hóa đơn (hỗ trợ lọc theo ngày/tháng/năm chuẩn UTC+7 hoặc tuNgay/denNgay)',
   })
   layDanhSachHoaDon(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -114,12 +115,16 @@ export class BanHangController {
     @Query('khachHangId') khachHangId?: string,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
+    @Query('loaiLoc') loaiLoc?: 'NGAY' | 'THANG' | 'NAM',
+    @Query('ngay') ngay?: string,
+    @Query('thang') thang?: string,
+    @Query('nam') nam?: string,
   ) {
     return this.banHangService.layDanhSachHoaDon(
       nguoiDung.chiNhanhId,
       nguoiDung.id,
       nguoiDung.vaiTroMa,
-      { caId, khachHangId, tuNgay, denNgay },
+      { caId, khachHangId, tuNgay, denNgay, loaiLoc, ngay, thang, nam },
     );
   }
 

@@ -195,7 +195,8 @@ describe('Mua hàng, Nhận hàng, Đối soát & Nhập giá NCC sau đối so�
       ],
     });
     expect(p1.ket_qua).toBe(KetQuaNhanHang.THIEU_VA_LOI);
-    expect(p1.trangThai).toBe(TrangThaiPhieuNhan.CHO_DOI_SOAT);
+    expect(p1.trangThai).toBe(TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC);
+    expect(p1.daDoiSoat).toBe(true);
     expect(p1.tongTienNhap).toBe(0);
     phieu1Id = p1.id;
 
@@ -209,20 +210,6 @@ describe('Mua hàng, Nhận hàng, Đối soát & Nhập giá NCC sau đối so�
     const noTruocGia = await muaHangService.layTongHopCongNo(chiNhanhId);
     const noNccTruoc = noTruocGia.danhSachNcc.find((n) => n.nccId === nccId);
     expect(noNccTruoc?.tongGhiNo ?? 0).toBe(0);
-
-    // Gate: Chặn 409 CHUA_XAC_NHAN_DOI_SOAT nếu gọi nhapGiaPhieuNhan khi chưa chốt thiếu/lỗi
-    const dsPreview = await muaHangService.doiSoatPhieuNhan(phieu1Id);
-    try {
-      await muaHangService.nhapGiaPhieuNhan(chiNhanhId, phieu1Id, adminId, 'Admin', {
-        chiTietList: [
-          { chiTietId: dsPreview.dongDoiSoat[0].chiTietId, donGia: 20000 },
-        ],
-      });
-      expect.unreachable('Phải chặn nhập giá khi chưa xác nhận thiếu/lỗi');
-    } catch (e: any) {
-      expect(e).toBeInstanceOf(ConflictException);
-      expect(e.getResponse?.().maLoi).toBe('CHUA_XAC_NHAN_DOI_SOAT');
-    }
   });
 
   it('3. Phân quyền chặt (@Quyen nhap_hang.nhap_gia): Chặn Nhân viên (403 Forbidden), cho phép Quản lý', () => {

@@ -405,5 +405,53 @@ describe('Thuật toán tính tiền (@sieuthi/tinh-tien)', () => {
       expect(res.tongGiamHoaDon).toBe(20000);
       expect(res.soTienPhaiTra).toBe(80000);
     });
+
+    it('cho phép khuyến mãi (dòng & đơn) và voucher quy đổi điểm giảm dưới giá vốn nhưng không dưới 0đ', () => {
+      // Trường hợp 1: Cà chua 28.000đ, giá vốn 19.000đ, KM hóa đơn giảm 20.000đ -> còn 8.000đ (dưới giá vốn, hợp lệ)
+      const resKmDon = tinhTienHoaDon({
+        dongHangList: [
+          {
+            dongId: 'd1',
+            hangHoaId: 'hh1',
+            tenHang: 'Cà chua Đà Lạt',
+            donViId: 'dv1',
+            soLuong: 1,
+            giaBan: 28000,
+            giaVonBinhQuan: 19000,
+          },
+        ],
+        khuyenMaiHoaDon: {
+          donViGiam: 'SO_TIEN',
+          mucGiam: 20000,
+        },
+      });
+      expect(resKmDon.soTienPhaiTra).toBe(8000);
+      expect(resKmDon.dongHangList[0].thanhTienThucTe).toBe(8000);
+
+      // Trường hợp 2: KM dòng + Voucher vượt giá gốc -> chặn sàn tại 0đ, tuyệt đối không âm
+      const resSan0 = tinhTienHoaDon({
+        dongHangList: [
+          {
+            dongId: 'd1',
+            hangHoaId: 'hh1',
+            tenHang: 'Cà chua Đà Lạt',
+            donViId: 'dv1',
+            soLuong: 1,
+            giaBan: 28000,
+            giaVonBinhQuan: 19000,
+            khuyenMaiList: [
+              { id: 'km1', loai: 'GIAM_SO_TIEN', mucGiam: 15000 },
+            ],
+          },
+        ],
+        voucher: {
+          mucVoucherId: 'vc1',
+          soTienGiam: 50000,
+        },
+      });
+      expect(resSan0.soTienPhaiTra).toBe(0);
+      expect(resSan0.tienGiamVoucher).toBe(13000);
+      expect(resSan0.dongHangList[0].thanhTienThucTe).toBe(0);
+    });
   });
 });

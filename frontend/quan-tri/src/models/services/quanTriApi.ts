@@ -856,18 +856,81 @@ export const quanTriApi = {
     const res = await httpClient.post(`/ca-lam-viec/${id}/xac-nhan-chenh-lech`, { ghiChu });
     return res.data;
   },
-  async layDanhSachHoaDon(): Promise<HoaDonQt[]> {
-    const res = await httpClient.get<RawObj[]>('/hoa-don');
+  async xoaCaLamViec(id: string) {
+    const res = await httpClient.delete<{ id: string; maCa: string; thongDiep: string }>(
+      `/ca-lam-viec/${id}`,
+    );
+    return res.data;
+  },
+  async layDanhSachHoaDon(boLoc?: {
+    loaiLoc?: 'NGAY' | 'THANG' | 'NAM';
+    ngay?: string;
+    thang?: string;
+    nam?: string;
+  }): Promise<HoaDonQt[]> {
+    const params: Record<string, string> = {};
+    if (boLoc?.loaiLoc) params.loaiLoc = boLoc.loaiLoc;
+    if (boLoc?.ngay) params.ngay = boLoc.ngay;
+    if (boLoc?.thang) params.thang = boLoc.thang;
+    if (boLoc?.nam) params.nam = boLoc.nam;
+    const res = await httpClient.get<RawObj[]>('/hoa-don', { params });
     return (res.data || []).map((r) => ({
       id: str(r.id),
       maHd: str(r.maHd),
       thoiGian: str(r.thoiGian),
+      tenThuNgan: r.tenThuNgan != null ? str(r.tenThuNgan) : undefined,
       tongTien: num(r.tongTien),
       tienGiam: num(r.tienGiam),
       tienGiamVoucher: num(r.tienGiamVoucher),
       soTienPhaiTra: num(r.soTienPhaiTra),
       trangThai: str(r.trangThai),
     }));
+  },
+  async layChiTietHoaDon(id: string) {
+    const res = await httpClient.get<{
+      id: string;
+      maHd: string;
+      caId: string;
+      mayId: string;
+      tenThuNgan: string;
+      khachHang: {
+        id: string;
+        maKh: string;
+        hoTen: string | null;
+        soDienThoai: string;
+      } | null;
+      thoiGian: string;
+      trangThai: string;
+      tongThanhTienGoc: number;
+      tienGiam: number;
+      tienGiamVoucher: number;
+      soTienPhaiTra: number;
+      diemDung: number;
+      diemTich: number;
+      soLanIn: number;
+      chiTiet: {
+        id: string;
+        hangHoaId: string;
+        maHang: string;
+        maVach: string | null;
+        tenHang: string;
+        donViId: string;
+        tenDonVi: string;
+        soLuong: number;
+        donGia: number;
+        giamGiaDong: number;
+        tenKhuyenMai: string | null;
+        thanhTien: number;
+      }[];
+      thanhToan: {
+        id: string;
+        phuongThuc: string;
+        soTien: number;
+        tienKhachDua?: number;
+        tienThoiLai?: number;
+      }[];
+    }>(`/hoa-don/${id}`);
+    return res.data;
   },
 
   // Khách hàng & Voucher

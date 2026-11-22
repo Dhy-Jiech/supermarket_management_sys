@@ -319,10 +319,6 @@ describe('Milestone 1 Verification: Sửa lỗi toàn bộ API & Khớp nối Fr
     it('Xóa phiếu điều chỉnh ném ConflictException CHUNG_TU_BAT_BIEN', () => {
       expect(() => kiemKeController.xoaPhieuDieuChinh('pdc-123')).toThrow(ConflictException);
     });
-
-    it('Xóa ca làm việc ném ConflictException CHUNG_TU_BAT_BIEN', () => {
-      expect(() => caLamViecController.xoaCaLamViec('ca-123')).toThrow(ConflictException);
-    });
   });
 
   // =========================================================================

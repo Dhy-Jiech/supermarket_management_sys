@@ -394,6 +394,7 @@ model CaLamViec {
   quy_dau_ca          BigInt      @default(0)
   tien_mat_dem_duoc   BigInt?
   trang_thai          TrangThaiCa @default(DANG_MO)
+  da_xoa_luc          DateTime?   @db.Timestamptz
   tao_luc             DateTime    @default(now()) @db.Timestamptz
   cap_nhat_luc        DateTime    @updatedAt @db.Timestamptz
   tao_boi             String?     @db.VarChar(100)

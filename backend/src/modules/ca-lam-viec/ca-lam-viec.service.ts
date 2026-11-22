@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   ConflictException,
   NotFoundException,
   UnprocessableEntityException,
@@ -658,7 +659,10 @@ export class CaLamViecService {
    * FR-CA-07: Danh sách ca làm việc & Báo cáo đối soát chi tiết cho Quản lý
    */
   async layDanhSachCa(chiNhanhId: string, tuNgay?: string, denNgay?: string) {
-    const dieuKien: Record<string, unknown> = { chi_nhanh_id: chiNhanhId };
+    const dieuKien: Record<string, unknown> = {
+      chi_nhanh_id: chiNhanhId,
+      da_xoa_luc: null,
+    };
     if (tuNgay || denNgay) {
       const locThoiGian: Record<string, Date> = {};
       if (tuNgay) locThoiGian.gte = new Date(tuNgay);
@@ -758,6 +762,63 @@ export class CaLamViecService {
       danhSachQrXacNhanTay,
       dongDoiSoat: ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d)),
       bienBanKetCa: ca.bien_ban_ket_ca ? this.chuanHoaBienBan(ca.bien_ban_ket_ca) : null,
+    };
+  }
+
+  /**
+   * Xóa mềm ca làm việc đã đóng (chặn 400 nếu ca đang mở)
+   */
+  async xoaMemCaLamViec(
+    chiNhanhId: string,
+    nguoiThucHienId: string,
+    caId: string,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc cần xóa',
+      });
+    }
+
+    if (ca.trang_thai === TrangThaiCa.DANG_MO) {
+      throw new BadRequestException({
+        maLoi: 'CA_DANG_MO',
+        thongDiep: 'Không thể xóa ca đang mở, vui lòng đóng ca trước',
+      });
+    }
+
+    const thoiDiemXoa = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.caLamViec.update({
+        where: { id: ca.id },
+        data: {
+          da_xoa_luc: thoiDiemXoa,
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiThucHienId,
+          hanh_dong: 'XOA_MEM_CA_LAM_VIEC',
+          doi_tuong: 'ca_lam_viec',
+          doi_tuong_id: ca.id,
+          gia_tri_truoc: { maCa: ca.ma_ca, trangThai: ca.trang_thai },
+          gia_tri_sau: { daXoaLuc: thoiDiemXoa.toISOString() },
+          ly_do: 'Quản lý xóa mềm ca làm việc đã đóng',
+        },
+      });
+    });
+
+    return {
+      id: ca.id,
+      maCa: ca.ma_ca,
+      daXoaLuc: thoiDiemXoa.toISOString(),
+      thongDiep: `Đã xóa ca làm việc ${ca.ma_ca} thành công`,
     };
   }
 

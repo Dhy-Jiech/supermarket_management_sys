@@ -4,6 +4,7 @@ import {
   CloseOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   PlusOutlined,
   RollbackOutlined,
   SearchOutlined,
@@ -13,6 +14,7 @@ import {
   Button,
   Card,
   DatePicker,
+  Descriptions,
   Form,
   Input,
   InputNumber,
@@ -21,12 +23,16 @@ import {
   Segmented,
   Select,
   Space,
+  Spin,
   Switch,
   Tabs,
   Table,
   Tag,
+  Tooltip,
   Typography,
+  message,
 } from 'antd';
+import { quanTriApi } from '../../models/services/quanTriApi';
 import type {
   CaLamViecQt,
   HoaDonQt,
@@ -801,9 +807,27 @@ export const KiemKePage: React.FC = () => {
 };
 
 export const CaHoaDonPage: React.FC = () => {
-  const { caLamViec, hoaDon, xacNhanChenhLech } = useCaVaHoaDonQueries();
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
+  const [loaiLocHd, setLoaiLocHd] = useState<'NGAY' | 'THANG' | 'NAM'>('NGAY');
+  const [giaTriLocHd, setGiaTriLocHd] = useState<string | undefined>(undefined);
+  const [pickerKey, setPickerKey] = useState(0);
+  const [trangHoaDon, setTrangHoaDon] = useState(1);
+
+  const [chiTietHd, setChiTietHd] = useState<Awaited<
+    ReturnType<typeof quanTriApi.layChiTietHoaDon>
+  > | null>(null);
+  const [dangTaiChiTietHd, setDangTaiChiTietHd] = useState(false);
+
+  const boLocHoaDon = useMemo(() => {
+    if (!giaTriLocHd) return undefined;
+    if (loaiLocHd === 'NGAY') return { loaiLoc: 'NGAY' as const, ngay: giaTriLocHd };
+    if (loaiLocHd === 'THANG') return { loaiLoc: 'THANG' as const, thang: giaTriLocHd };
+    return { loaiLoc: 'NAM' as const, nam: giaTriLocHd };
+  }, [loaiLocHd, giaTriLocHd]);
+
+  const { caLamViec, hoaDon, xacNhanChenhLech, xoaCaLamViec } =
+    useCaVaHoaDonQueries(boLocHoaDon);
 
   const q = tuKhoa.trim().toLowerCase();
   const dsCa = useMemo(() => {
@@ -822,15 +846,30 @@ export const CaHoaDonPage: React.FC = () => {
     return (hoaDon.data || []).filter((r) => {
       if (locTrangThai && r.trangThai !== locTrangThai) return false;
       if (!q) return true;
-      return r.maHd.toLowerCase().includes(q);
+      return (
+        r.maHd.toLowerCase().includes(q) ||
+        (r.tenThuNgan || '').toLowerCase().includes(q)
+      );
     });
   }, [hoaDon.data, locTrangThai, q]);
+
+  const moChiTietHoaDon = async (id: string) => {
+    setDangTaiChiTietHd(true);
+    try {
+      const data = await quanTriApi.layChiTietHoaDon(id);
+      setChiTietHd(data);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể tải chi tiết hóa đơn');
+    } finally {
+      setDangTaiChiTietHd(false);
+    }
+  };
 
   return (
     <div>
       <div className="qt-page-header">
         <Typography.Title level={4} className="qt-page-title">
-          Ca làm việc & Hóa đơn bán hàng
+          Ca làm việc &amp; Hóa đơn bán hàng
         </Typography.Title>
         <Space wrap>
           <Input
@@ -839,14 +878,20 @@ export const CaHoaDonPage: React.FC = () => {
             placeholder="Tìm mã ca, máy POS, thu ngân, mã HĐ..."
             style={{ width: 250 }}
             value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
+            onChange={(e) => {
+              setTuKhoa(e.target.value);
+              setTrangHoaDon(1);
+            }}
           />
           <Select
             allowClear
             placeholder="Lọc trạng thái"
             style={{ width: 170 }}
             value={locTrangThai}
-            onChange={setLocTrangThai}
+            onChange={(v) => {
+              setLocTrangThai(v);
+              setTrangHoaDon(1);
+            }}
             options={[
               { value: 'DANG_MO', label: layNhanTrangThai('DANG_MO').nhan },
               { value: 'CHO_XAC_NHAN', label: layNhanTrangThai('CHO_XAC_NHAN').nhan },
@@ -870,19 +915,21 @@ export const CaHoaDonPage: React.FC = () => {
                   dataSource={dsCa}
                   pagination={{ pageSize: 10 }}
                   columns={[
-                    { title: 'Mã ca', dataIndex: 'maCa', width: 130 },
-                    { title: 'Máy POS', dataIndex: 'mayId', width: 90 },
+                    { title: 'Mã ca', dataIndex: 'maCa', width: 135 },
+                    { title: 'Máy POS', dataIndex: 'mayId', width: 95 },
                     { title: 'Thu ngân', dataIndex: 'tenNhanVien' },
-                    { title: 'Mở ca', dataIndex: 'thoiGianMo', render: (v) => dinhDangNgayGioVn(v) },
+                    { title: 'Mở ca', dataIndex: 'thoiGianMo', width: 155, render: (v) => dinhDangNgayGioVn(v) },
                     {
                       title: 'Quỹ đầu ca',
                       dataIndex: 'quyDauCa',
                       align: 'right',
+                      width: 130,
                       render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
                     },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
+                      width: 135,
                       render: (v) => {
                         const t = layNhanTrangThai(v);
                         return <Tag color={t.mau}>{t.nhan}</Tag>;
@@ -890,20 +937,46 @@ export const CaHoaDonPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 150,
-                      render: (_, r) =>
-                        r.trangThai === 'CHO_XAC_NHAN' ? (
-                          <Popconfirm
-                            title="Xác nhận kết ca có chênh lệch này?"
-                            onConfirm={() => xacNhanChenhLech.mutate({ id: r.id })}
-                          >
-                            <Button size="small" type="primary">
-                              Xác nhận ca
-                            </Button>
-                          </Popconfirm>
-                        ) : (
-                          '—'
-                        ),
+                      width: 195,
+                      render: (_, r) => (
+                        <Space size={6}>
+                          {r.trangThai === 'CHO_XAC_NHAN' && (
+                            <Popconfirm
+                              title="Xác nhận kết ca có chênh lệch này?"
+                              onConfirm={() => xacNhanChenhLech.mutate({ id: r.id })}
+                            >
+                              <Button size="small" type="primary">
+                                Xác nhận ca
+                              </Button>
+                            </Popconfirm>
+                          )}
+                          {r.trangThai === 'DANG_MO' ? (
+                            <Tooltip title="Không thể xóa ca đang mở, vui lòng đóng ca trước">
+                              <Button size="small" danger icon={<DeleteOutlined />} disabled>
+                                Xóa
+                              </Button>
+                            </Tooltip>
+                          ) : (
+                            <Popconfirm
+                              title={`Xóa ca làm việc ${r.maCa}?`}
+                              description="Ca sẽ được ẩn khỏi danh sách. Lịch sử hóa đơn và báo cáo cũ vẫn được giữ nguyên."
+                              okText="Xóa"
+                              okButtonProps={{ danger: true }}
+                              cancelText="Hủy"
+                              onConfirm={() => xoaCaLamViec.mutate(r.id)}
+                            >
+                              <Button
+                                size="small"
+                                danger
+                                icon={<DeleteOutlined />}
+                                loading={xoaCaLamViec.isPending}
+                              >
+                                Xóa
+                              </Button>
+                            </Popconfirm>
+                          )}
+                        </Space>
+                      ),
                     },
                   ]}
                 />
@@ -913,42 +986,281 @@ export const CaHoaDonPage: React.FC = () => {
               key: 'hoa-don',
               label: `Hóa đơn (${dsHoaDon.length})`,
               children: (
-                <Table<HoaDonQt>
-                  size="small"
-                  loading={hoaDon.isLoading}
-                  rowKey="id"
-                  dataSource={dsHoaDon}
-                  pagination={{ pageSize: 10 }}
-                  columns={[
-                    { title: 'Mã HĐ', dataIndex: 'maHd', width: 160 },
-                    { title: 'Thời gian', dataIndex: 'thoiGian', render: (v) => dinhDangNgayGioVn(v) },
-                    {
-                      title: 'Tổng tiền',
-                      dataIndex: 'tongTien',
-                      align: 'right',
-                      render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                    },
-                    {
-                      title: 'Khách phải trả',
-                      dataIndex: 'soTienPhaiTra',
-                      align: 'right',
-                      render: (v) => <strong className="so-tien">{dinhDangTienVnd(v)}</strong>,
-                    },
-                    {
-                      title: 'Trạng thái',
-                      dataIndex: 'trangThai',
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <Space wrap>
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        Lọc thời gian (UTC+7):
+                      </Typography.Text>
+                      <Select<'NGAY' | 'THANG' | 'NAM'>
+                        style={{ width: 135 }}
+                        value={loaiLocHd}
+                        onChange={(v) => {
+                          setLoaiLocHd(v);
+                          setGiaTriLocHd(undefined);
+                          setPickerKey((k) => k + 1);
+                          setTrangHoaDon(1);
+                        }}
+                        options={[
+                          { value: 'NGAY', label: 'Theo ngày' },
+                          { value: 'THANG', label: 'Theo tháng' },
+                          { value: 'NAM', label: 'Theo năm' },
+                        ]}
+                      />
+                      <DatePicker
+                        key={`${loaiLocHd}-${pickerKey}`}
+                        picker={
+                          loaiLocHd === 'NGAY'
+                            ? 'date'
+                            : loaiLocHd === 'THANG'
+                              ? 'month'
+                              : 'year'
+                        }
+                        format={
+                          loaiLocHd === 'NGAY'
+                            ? 'DD/MM/YYYY'
+                            : loaiLocHd === 'THANG'
+                              ? 'MM/YYYY'
+                              : 'YYYY'
+                        }
+                        placeholder={
+                          loaiLocHd === 'NGAY'
+                            ? 'Chọn ngày...'
+                            : loaiLocHd === 'THANG'
+                              ? 'Chọn tháng/năm...'
+                              : 'Chọn năm...'
+                        }
+                        onChange={(d) => {
+                          if (!d) {
+                            setGiaTriLocHd(undefined);
+                          } else if (loaiLocHd === 'NGAY') {
+                            setGiaTriLocHd(d.format('YYYY-MM-DD'));
+                          } else if (loaiLocHd === 'THANG') {
+                            setGiaTriLocHd(d.format('YYYY-MM'));
+                          } else {
+                            setGiaTriLocHd(d.format('YYYY'));
+                          }
+                          setTrangHoaDon(1);
+                        }}
+                      />
+                      {giaTriLocHd && (
+                        <Button
+                          onClick={() => {
+                            setGiaTriLocHd(undefined);
+                            setPickerKey((k) => k + 1);
+                            setTrangHoaDon(1);
+                          }}
+                        >
+                          Xóa lọc ngày
+                        </Button>
+                      )}
+                    </Space>
+                    {giaTriLocHd && (
+                      <Tag color="cyan">
+                        Đang lọc:{' '}
+                        {loaiLocHd === 'NGAY'
+                          ? `Ngày ${giaTriLocHd.split('-').reverse().join('/')}`
+                          : loaiLocHd === 'THANG'
+                            ? `Tháng ${giaTriLocHd.split('-').reverse().join('/')}`
+                            : `Năm ${giaTriLocHd}`}
+                      </Tag>
+                    )}
+                  </div>
+                  <Table<HoaDonQt>
+                    size="small"
+                    loading={hoaDon.isLoading}
+                    rowKey="id"
+                    dataSource={dsHoaDon}
+                    pagination={{
+                      current: trangHoaDon,
+                      pageSize: 10,
+                      onChange: (p) => setTrangHoaDon(p),
+                    }}
+                    columns={[
+                      { title: 'Mã HĐ', dataIndex: 'maHd', width: 175 },
+                      {
+                        title: 'Thời gian',
+                        dataIndex: 'thoiGian',
+                        width: 155,
+                        render: (v) => dinhDangNgayGioVn(v),
                       },
-                    },
-                  ]}
-                />
+                      {
+                        title: 'Thu ngân',
+                        dataIndex: 'tenThuNgan',
+                        render: (v) => v || '—',
+                      },
+                      {
+                        title: 'Tổng tiền',
+                        dataIndex: 'tongTien',
+                        align: 'right',
+                        width: 130,
+                        render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                      },
+                      {
+                        title: 'Khách phải trả',
+                        dataIndex: 'soTienPhaiTra',
+                        align: 'right',
+                        width: 135,
+                        render: (v) => <strong className="so-tien">{dinhDangTienVnd(v)}</strong>,
+                      },
+                      {
+                        title: 'Trạng thái',
+                        dataIndex: 'trangThai',
+                        width: 130,
+                        render: (v) => {
+                          const t = layNhanTrangThai(v);
+                          return <Tag color={t.mau}>{t.nhan}</Tag>;
+                        },
+                      },
+                      {
+                        title: 'Thao tác',
+                        width: 120,
+                        render: (_, r) => (
+                          <Button
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={() => void moChiTietHoaDon(r.id)}
+                          >
+                            Xem chi tiết
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
               ),
             },
           ]}
         />
       </Card>
+
+      <Modal
+        title={`Chi tiết hóa đơn: ${chiTietHd?.maHd || ''}`}
+        open={Boolean(chiTietHd) || dangTaiChiTietHd}
+        onCancel={() => setChiTietHd(null)}
+        footer={<Button onClick={() => setChiTietHd(null)}>Đóng</Button>}
+        width={880}
+      >
+        <Spin spinning={dangTaiChiTietHd}>
+          {chiTietHd && (
+            <Space direction="vertical" size={14} style={{ width: '100%' }}>
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label="Mã hóa đơn">{chiTietHd.maHd}</Descriptions.Item>
+                <Descriptions.Item label="Thời gian">
+                  {dinhDangNgayGioVn(chiTietHd.thoiGian)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Thu ngân">{chiTietHd.tenThuNgan}</Descriptions.Item>
+                <Descriptions.Item label="Máy POS">{chiTietHd.mayId}</Descriptions.Item>
+                <Descriptions.Item label="Khách hàng">
+                  {chiTietHd.khachHang
+                    ? `${chiTietHd.khachHang.hoTen || chiTietHd.khachHang.maKh} (${chiTietHd.khachHang.soDienThoai})`
+                    : 'Khách lẻ'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Trạng thái">
+                  <Tag color={layNhanTrangThai(chiTietHd.trangThai).mau}>
+                    {layNhanTrangThai(chiTietHd.trangThai).nhan}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Phương thức thanh toán" span={2}>
+                  <Space wrap size={6}>
+                    {chiTietHd.thanhToan.map((tt) => (
+                      <Tag key={tt.id} color="blue" className="so-tien">
+                        {layNhanTrangThai(tt.phuongThuc).nhan}: {dinhDangTienVnd(tt.soTien)}
+                      </Tag>
+                    ))}
+                  </Space>
+                </Descriptions.Item>
+                <Descriptions.Item label="Tạm tính gốc">
+                  <span className="so-tien">{dinhDangTienVnd(chiTietHd.tongThanhTienGoc)}</span>
+                </Descriptions.Item>
+                <Descriptions.Item label="Giảm giá KM / Tay">
+                  <span className="so-tien">-{dinhDangTienVnd(chiTietHd.tienGiam)}</span>
+                </Descriptions.Item>
+                <Descriptions.Item label="Giảm Voucher điểm">
+                  <span className="so-tien">-{dinhDangTienVnd(chiTietHd.tienGiamVoucher)}</span>
+                </Descriptions.Item>
+                <Descriptions.Item label="Khách phải trả">
+                  <strong className="so-tien" style={{ color: '#0d9488', fontSize: 15 }}>
+                    {dinhDangTienVnd(chiTietHd.soTienPhaiTra)}
+                  </strong>
+                </Descriptions.Item>
+              </Descriptions>
+
+              <div>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                  Danh sách sản phẩm trong hóa đơn ({chiTietHd.chiTiet.length} sản phẩm)
+                </Typography.Text>
+                <Table
+                  size="small"
+                  rowKey="id"
+                  pagination={false}
+                  scroll={{ x: 720 }}
+                  dataSource={chiTietHd.chiTiet}
+                  columns={[
+                    {
+                      title: 'Sản phẩm',
+                      render: (_, r) => (
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{r.tenHang}</div>
+                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                            {r.maHang}
+                            {r.maVach ? ` · ${r.maVach}` : ''}
+                            {r.tenKhuyenMai ? ` · KM: ${r.tenKhuyenMai}` : ''}
+                          </Typography.Text>
+                        </div>
+                      ),
+                    },
+                    { title: 'ĐVT', dataIndex: 'tenDonVi', width: 85 },
+                    {
+                      title: 'Số lượng',
+                      dataIndex: 'soLuong',
+                      align: 'right',
+                      width: 85,
+                      render: (v: number) => <span className="so-tien">{v}</span>,
+                    },
+                    {
+                      title: 'Đơn giá',
+                      dataIndex: 'donGia',
+                      align: 'right',
+                      width: 115,
+                      render: (v: number) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                    },
+                    {
+                      title: 'Giảm giá',
+                      dataIndex: 'giamGiaDong',
+                      align: 'right',
+                      width: 105,
+                      render: (v: number) => (
+                        <span className="so-tien" style={{ color: v > 0 ? '#0d9488' : '#94a3b8' }}>
+                          {v > 0 ? `-${dinhDangTienVnd(v)}` : '—'}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: 'Thành tiền',
+                      dataIndex: 'thanhTien',
+                      align: 'right',
+                      width: 125,
+                      render: (v: number) => (
+                        <strong className="so-tien">{dinhDangTienVnd(v)}</strong>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </Space>
+          )}
+        </Spin>
+      </Modal>
     </div>
   );
 };

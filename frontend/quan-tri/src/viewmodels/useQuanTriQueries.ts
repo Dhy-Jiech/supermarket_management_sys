@@ -798,10 +798,25 @@ export function useKiemKeQueries() {
   return { keHoach, phieuKiemKe, phieuDieuChinh, taoKeHoach, duyetDieuChinh };
 }
 
-export function useCaVaHoaDonQueries() {
+export function useCaVaHoaDonQueries(boLocHoaDon?: {
+  loaiLoc?: 'NGAY' | 'THANG' | 'NAM';
+  ngay?: string;
+  thang?: string;
+  nam?: string;
+}) {
   const qc = useQueryClient();
   const caLamViec = useQuery({ queryKey: ['ca-lam-viec', 'list'], queryFn: () => quanTriApi.layDanhSachCa() });
-  const hoaDon = useQuery({ queryKey: ['hoa-don', 'list'], queryFn: () => quanTriApi.layDanhSachHoaDon() });
+  const hoaDon = useQuery({
+    queryKey: [
+      'hoa-don',
+      'list',
+      boLocHoaDon?.loaiLoc || '',
+      boLocHoaDon?.ngay || '',
+      boLocHoaDon?.thang || '',
+      boLocHoaDon?.nam || '',
+    ],
+    queryFn: () => quanTriApi.layDanhSachHoaDon(boLocHoaDon),
+  });
 
   const xacNhanChenhLech = useMutation({
     mutationFn: (p: { id: string; ghiChu?: string }) =>
@@ -813,7 +828,16 @@ export function useCaVaHoaDonQueries() {
     onError: (err: Error) => message.error(err.message),
   });
 
-  return { caLamViec, hoaDon, xacNhanChenhLech };
+  const xoaCaLamViec = useMutation({
+    mutationFn: (id: string) => quanTriApi.xoaCaLamViec(id),
+    onSuccess: (res) => {
+      message.success(res.thongDiep || 'Đã xóa ca làm việc');
+      void qc.invalidateQueries({ queryKey: ['ca-lam-viec'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  return { caLamViec, hoaDon, xacNhanChenhLech, xoaCaLamViec };
 }
 
 export function useKhachHangQueries(tuKhoa?: string, chiLayDaXoa = false) {

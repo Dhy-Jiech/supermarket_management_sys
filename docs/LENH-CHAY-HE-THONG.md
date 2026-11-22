@@ -22,9 +22,21 @@ pnpm --filter backend prisma:deploy
 # Nạp dữ liệu mẫu ban đầu (tài khoản, vai trò, quyền, cấu hình, voucher)
 pnpm --filter backend prisma:seed
 
-# Nạp dữ liệu vận hành mẫu đầy đủ (15 sản phẩm, 6 nhóm, tồn kho FEFO, 4 NCC, 5 khách hàng, 3 KM, 1 PO — chạy lặp không trùng)
+# Nạp dữ liệu vận hành mẫu đầy đủ cho toàn bộ báo cáo 4 tab & chức năng (15 SP, 6 nhóm, lô FEFO + cận/hết hạn, 4 NCC đa liên kết, 6 PO, 5 phiếu nhận, 2 phiếu trả, 4 ca, 19 hóa đơn phủ 14 ngày/7 thứ, đổi trả, 2 đợt kiểm kê & điều chỉnh, 2 phiếu hủy, 8 thông báo, nhật ký — chạy lặp không trùng)
 pnpm --filter backend prisma:seed:demo
 ```
+
+### Reset / Xóa sạch toàn bộ dữ liệu CSDL (Cẩn trọng: xóa vĩnh viễn dữ liệu hiện tại)
+
+```powershell
+# Cách 1: Reset sạch DB + chạy lại toàn bộ migration + nạp dữ liệu nền & dữ liệu demo đầy đủ
+pnpm --filter backend exec prisma migrate reset --force; if ($?) { pnpm --filter backend prisma:seed }; if ($?) { pnpm --filter backend prisma:seed:demo }
+
+# Cách 2: Reset sạch DB + chỉ nạp dữ liệu nền cơ bản (tài khoản admin, vai trò, quyền, cấu hình, voucher — không có sản phẩm/đơn mẫu)
+pnpm --filter backend exec prisma migrate reset --force; if ($?) { pnpm --filter backend prisma:seed }
+```
+
+> **Lưu ý sau khi reset DB:** Đăng xuất & đăng nhập lại trên Cổng Quản trị (`:5174`) và POS (`:5173`). Trên POS, nếu muốn xóa sạch cache offline cũ, mở `F12 → Application → IndexedDB → xóa SieuthiPosDb` rồi tải lại trang (`F5`).
 
 ---
 
@@ -41,6 +53,24 @@ pnpm --filter pos dev
 
 # Terminal 3 — Frontend Cổng Quản trị (http://localhost:5174)
 pnpm --filter quan-tri dev
+```
+
+### Terminal 4 (Tùy chọn) — Lắng nghe chuyển khoản QR SePay về Localhost
+
+Dùng khi chạy local và muốn màn hình POS **tự động xác nhận thanh toán** ngay khi tiền vào tài khoản (cần `SEPAY_WEBHOOK_KEY` trong `backend/.env` khớp với API Key cấu hình trên SePay):
+
+```powershell
+# Cài đặt SePay CLI (chỉ cần chạy 1 lần, sau đó mở lại PowerShell mới)
+powershell -c "irm https://get.sepay.vn/sepay-cli-install.ps1 | iex"
+
+# Đăng nhập tài khoản SePay (chỉ cần chạy 1 lần)
+sepay login
+
+# Mở lắng nghe chuyển khoản THẬT (Production) đẩy về Backend local
+sepay webhook listen --env production --forward http://localhost:3000/api/v1/webhook/sepay
+
+# Hoặc mở lắng nghe môi trường giả lập Sandbox (khi test không mất tiền thật)
+sepay webhook listen --forward http://localhost:3000/api/v1/webhook/sepay
 ```
 
 ### Chạy Backend ở chế độ Production (sau khi đã build)

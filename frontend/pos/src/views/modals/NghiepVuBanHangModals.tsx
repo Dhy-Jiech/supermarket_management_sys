@@ -283,7 +283,8 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
     phienQr?.trangThai === 'XAC_NHAN_TU_DONG' || phienQr?.trangThai === 'XAC_NHAN_TAY';
 
   const coTheHoanTat = () => {
-    if (tongPhaiTra <= 0 || !caHienTai) return false;
+    if (tongPhaiTra < 0 || !caHienTai || !donHienTai?.dong.length) return false;
+    if (tongPhaiTra === 0) return true;
     if (cheDo === 'TIEN_MAT') return tienKhachDuaSo >= tongPhaiTra;
     if (cheDo === 'CHUYEN_KHOAN') return qrDaXacNhan;
     return tienMatPhan + tienQrPhan === tongPhaiTra && (tienQrPhan === 0 || qrDaXacNhan);
@@ -298,19 +299,27 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
       tienKhachDua?: number;
     }> = [];
 
-    if (tienMatPhan > 0) {
+    if (tongPhaiTra === 0) {
       danhSachTt.push({
         phuongThuc: 'TIEN_MAT',
-        soTien: tienMatPhan,
-        tienKhachDua: cheDo === 'TIEN_MAT' ? tienKhachDuaSo : tienMatPhan,
+        soTien: 0,
+        tienKhachDua: 0,
       });
-    }
-    if (tienQrPhan > 0) {
-      danhSachTt.push({
-        phuongThuc: 'CHUYEN_KHOAN',
-        soTien: tienQrPhan,
-        qrId: phienQr?.id,
-      });
+    } else {
+      if (tienMatPhan > 0) {
+        danhSachTt.push({
+          phuongThuc: 'TIEN_MAT',
+          soTien: tienMatPhan,
+          tienKhachDua: cheDo === 'TIEN_MAT' ? tienKhachDuaSo : tienMatPhan,
+        });
+      }
+      if (tienQrPhan > 0) {
+        danhSachTt.push({
+          phuongThuc: 'CHUYEN_KHOAN',
+          soTien: tienQrPhan,
+          qrId: phienQr?.id,
+        });
+      }
     }
 
     const kq = await thanhToanHoaDon({

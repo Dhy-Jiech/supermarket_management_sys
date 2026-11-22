@@ -762,27 +762,39 @@ export class BanHangService {
         throw err;
       }
 
-      // Kiểm tra trần giảm giá tổng thể và không bán dưới giá vốn sau khi phân bổ giảm giá hóa đơn (trừ voucher theo D16)
-      for (let i = 0; i < ketQuaTinhTien.dongHangList.length; i++) {
-        const kqDong = ketQuaTinhTien.dongHangList[i];
-        const inputDong = dongHangInputs[i];
-        const thanhTienSauGiamKhongTinhVoucher =
-          kqDong.thanhTienSauGiamDong - kqDong.tienPhanBoHoaDon;
-        const donGiaHieuDungSauGiamHD =
-          kqDong.soLuong > 0
-            ? thanhTienSauGiamKhongTinhVoucher / kqDong.soLuong
-            : 0;
+      // Kiểm tra không bán dưới giá vốn đối với GIẢM GIÁ TAY toàn hóa đơn.
+      // Khuyến mãi (dòng & hóa đơn) và Voucher quy đổi điểm ĐƯỢC PHÉP dưới giá vốn nhưng không được dưới 0đ.
+      if (ketQuaTinhTien.tongGiamTayHoaDon > 0) {
+        const tongGiamPhanBoHD =
+          ketQuaTinhTien.tongGiamHoaDon + ketQuaTinhTien.tongGiamTayHoaDon;
+        for (let i = 0; i < ketQuaTinhTien.dongHangList.length; i++) {
+          const kqDong = ketQuaTinhTien.dongHangList[i];
+          const inputDong = dongHangInputs[i];
+          const tienGiamTayHdDong =
+            tongGiamPhanBoHD > 0
+              ? lamTronNuaLen(
+                  (kqDong.tienPhanBoHoaDon * ketQuaTinhTien.tongGiamTayHoaDon) /
+                    tongGiamPhanBoHD,
+                )
+              : 0;
+          const thanhTienSauGiamTay = Math.max(
+            0,
+            kqDong.thanhTienGoc - kqDong.tienGiamTay - tienGiamTayHdDong,
+          );
+          const donGiaSauGiamTay =
+            kqDong.soLuong > 0 ? thanhTienSauGiamTay / kqDong.soLuong : 0;
 
-        if (
-          inputDong.giaVonBinhQuan !== undefined &&
-          inputDong.giaVonBinhQuan > 0 &&
-          !inputDong.choPhepDuoiGiaVon &&
-          donGiaHieuDungSauGiamHD < inputDong.giaVonBinhQuan
-        ) {
-          throw new UnprocessableEntityException({
-            maLoi: 'DUOI_GIA_VON',
-            thongDiep: `DUOI_GIA_VON: Dòng sản phẩm ${inputDong.tenHang} sau khi phân bổ giảm giá hóa đơn có đơn giá (${lamTronNuaLen(donGiaHieuDungSauGiamHD)} đ) thấp hơn giá vốn (${lamTronNuaLen(inputDong.giaVonBinhQuan)} đ)`,
-          });
+          if (
+            inputDong.giaVonBinhQuan !== undefined &&
+            inputDong.giaVonBinhQuan > 0 &&
+            !inputDong.choPhepDuoiGiaVon &&
+            donGiaSauGiamTay < inputDong.giaVonBinhQuan
+          ) {
+            throw new UnprocessableEntityException({
+              maLoi: 'DUOI_GIA_VON',
+              thongDiep: `DUOI_GIA_VON: Dòng sản phẩm ${inputDong.tenHang} sau khi phân bổ giảm giá tay hóa đơn có đơn giá (${lamTronNuaLen(donGiaSauGiamTay)} đ) thấp hơn giá vốn (${lamTronNuaLen(inputDong.giaVonBinhQuan)} đ)`,
+            });
+          }
         }
       }
 
@@ -1309,7 +1321,16 @@ export class BanHangService {
     chiNhanhId: string,
     nguoiDungId: string,
     vaiTro: string,
-    boLoc: { caId?: string; khachHangId?: string; tuNgay?: string; denNgay?: string },
+    boLoc: {
+      caId?: string;
+      khachHangId?: string;
+      tuNgay?: string;
+      denNgay?: string;
+      loaiLoc?: 'NGAY' | 'THANG' | 'NAM';
+      ngay?: string;
+      thang?: string;
+      nam?: string;
+    },
   ) {
     const dieuKien: Record<string, unknown> = { chi_nhanh_id: chiNhanhId };
 
@@ -1329,10 +1350,51 @@ export class BanHangService {
     } else {
       if (boLoc.caId) dieuKien.ca_id = boLoc.caId;
       if (boLoc.khachHangId) dieuKien.khach_hang_id = boLoc.khachHangId;
-      if (boLoc.tuNgay || boLoc.denNgay) {
-        const locNgay: Record<string, Date> = {};
-        if (boLoc.tuNgay) locNgay.gte = new Date(boLoc.tuNgay);
-        if (boLoc.denNgay) locNgay.lte = new Date(boLoc.denNgay);
+
+      // Tính mốc thời gian đầu/cuối theo múi giờ Việt Nam (UTC+7 / Asia/Ho_Chi_Minh)
+      const locNgay: Record<string, Date> = {};
+      if (boLoc.loaiLoc === 'NGAY' || (!boLoc.loaiLoc && boLoc.ngay)) {
+        const ngayStr = (boLoc.ngay || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(ngayStr)) {
+          locNgay.gte = new Date(`${ngayStr}T00:00:00.000+07:00`);
+          locNgay.lte = new Date(`${ngayStr}T23:59:59.999+07:00`);
+        }
+      } else if (boLoc.loaiLoc === 'THANG' || (!boLoc.loaiLoc && boLoc.thang)) {
+        const thangRaw = (boLoc.thang || '').trim();
+        let y = Number(boLoc.nam);
+        let m = Number(thangRaw);
+        if (/^\d{4}-\d{2}$/.test(thangRaw)) {
+          const [ys, ms] = thangRaw.split('-');
+          y = Number(ys);
+          m = Number(ms);
+        }
+        if (Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12) {
+          const mm = String(m).padStart(2, '0');
+          const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+          const dd = String(lastDay).padStart(2, '0');
+          locNgay.gte = new Date(`${y}-${mm}-01T00:00:00.000+07:00`);
+          locNgay.lte = new Date(`${y}-${mm}-${dd}T23:59:59.999+07:00`);
+        }
+      } else if (boLoc.loaiLoc === 'NAM' || (!boLoc.loaiLoc && boLoc.nam)) {
+        const y = Number((boLoc.nam || '').trim());
+        if (Number.isInteger(y) && y >= 2000 && y <= 2100) {
+          locNgay.gte = new Date(`${y}-01-01T00:00:00.000+07:00`);
+          locNgay.lte = new Date(`${y}-12-31T23:59:59.999+07:00`);
+        }
+      } else if (boLoc.tuNgay || boLoc.denNgay) {
+        if (boLoc.tuNgay) {
+          locNgay.gte = /^\d{4}-\d{2}-\d{2}$/.test(boLoc.tuNgay)
+            ? new Date(`${boLoc.tuNgay}T00:00:00.000+07:00`)
+            : new Date(boLoc.tuNgay);
+        }
+        if (boLoc.denNgay) {
+          locNgay.lte = /^\d{4}-\d{2}-\d{2}$/.test(boLoc.denNgay)
+            ? new Date(`${boLoc.denNgay}T23:59:59.999+07:00`)
+            : new Date(boLoc.denNgay);
+        }
+      }
+
+      if (locNgay.gte || locNgay.lte) {
         dieuKien.thoi_gian = locNgay;
       }
     }
@@ -1340,10 +1402,11 @@ export class BanHangService {
     const danhSach = await this.prisma.hoaDon.findMany({
       where: dieuKien,
       include: {
+        nguoi_ban: { select: { id: true, ho_ten: true } },
         thanh_toans: true,
       },
       orderBy: { thoi_gian: 'desc' },
-      take: 100,
+      take: 200,
     });
 
     return danhSach.map((hd) => ({
@@ -1352,6 +1415,7 @@ export class BanHangService {
       thoiGian: hd.thoi_gian.toISOString(),
       caId: hd.ca_id,
       nguoiBanId: hd.nguoi_ban_id,
+      tenThuNgan: hd.nguoi_ban?.ho_ten || '—',
       khachHangId: hd.khach_hang_id,
       tongTien: Number(hd.tong_tien),
       tienGiam: Number(hd.tien_giam),
@@ -1450,10 +1514,15 @@ export class BanHangService {
     const hoaDon = await this.prisma.hoaDon.findFirst({
       where: { id, chi_nhanh_id: chiNhanhId },
       include: {
+        nguoi_ban: { select: { id: true, ho_ten: true, ma_tk: true } },
+        khach_hang: { select: { id: true, ma_kh: true, ho_ten: true, so_dien_thoai: true } },
         chi_tiet_hoa_dons: {
           include: {
-            hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+            hang_hoa: {
+              select: { id: true, ma_hang: true, ma_vach: true, ten_hang: true },
+            },
             don_vi: { select: { id: true, ten_dv: true } },
+            khuyen_mai: { select: { id: true, ma_km: true, ten_km: true } },
             phan_bo_los: true,
           },
         },
@@ -1480,6 +1549,15 @@ export class BanHangService {
       maHd: hoaDon.ma_hd,
       caId: hoaDon.ca_id,
       mayId: hoaDon.may_id,
+      tenThuNgan: hoaDon.nguoi_ban?.ho_ten || '—',
+      khachHang: hoaDon.khach_hang
+        ? {
+            id: hoaDon.khach_hang.id,
+            maKh: hoaDon.khach_hang.ma_kh,
+            hoTen: hoaDon.khach_hang.ho_ten,
+            soDienThoai: hoaDon.khach_hang.so_dien_thoai,
+          }
+        : null,
       thoiGian: hoaDon.thoi_gian.toISOString(),
       trangThai: hoaDon.trang_thai,
       boSungSauKetCa: hoaDon.bo_sung_sau_ket_ca,
@@ -1492,16 +1570,27 @@ export class BanHangService {
       diemDung: hoaDon.diem_dung,
       diemTich: hoaDon.diem_tich,
       soLanIn: hoaDon.so_lan_in,
-      chiTiet: hoaDon.chi_tiet_hoa_dons.map((ct) => ({
-        id: ct.id,
-        hangHoaId: ct.hang_hoa_id,
-        tenHang: ct.hang_hoa.ten_hang,
-        donViId: ct.don_vi_id,
-        tenDonVi: ct.don_vi.ten_dv,
-        soLuong: Number(ct.so_luong),
-        donGia: Number(ct.don_gia),
-        thanhTien: Number(ct.thanh_tien),
-      })),
+      chiTiet: hoaDon.chi_tiet_hoa_dons.map((ct) => {
+        const sl = Number(ct.so_luong);
+        const donGia = Number(ct.don_gia);
+        const thanhTien = Number(ct.thanh_tien);
+        const thanhTienGoc = Math.round(sl * donGia);
+        const giamGiaDong = Math.max(0, thanhTienGoc - thanhTien);
+        return {
+          id: ct.id,
+          hangHoaId: ct.hang_hoa_id,
+          maHang: ct.hang_hoa.ma_hang,
+          maVach: ct.hang_hoa.ma_vach,
+          tenHang: ct.hang_hoa.ten_hang,
+          donViId: ct.don_vi_id,
+          tenDonVi: ct.don_vi.ten_dv,
+          soLuong: sl,
+          donGia,
+          giamGiaDong,
+          tenKhuyenMai: ct.khuyen_mai?.ten_km || null,
+          thanhTien,
+        };
+      }),
       thanhToan: hoaDon.thanh_toans.map((tt) => ({
         id: tt.id,
         phuongThuc: tt.phuong_thuc,

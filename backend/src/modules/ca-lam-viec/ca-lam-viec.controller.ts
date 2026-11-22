@@ -172,11 +172,18 @@ export class CaLamViecController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Chặn xóa ca làm việc bất biến (SRS 1.4 & 8.1)' })
-  xoaCaLamViec(@Param('id') _id: string) {
-    throw new ConflictException({
-      maLoi: 'CHUNG_TU_BAT_BIEN',
-      thongDiep: 'Chứng từ kế toán bất biến không được phép xóa',
-    });
+  @Quyen('ca.xac_nhan_chenh_lech')
+  @ApiOperation({
+    summary: 'Xóa mềm ca làm việc đã đóng (Quản lý; chặn xóa ca đang mở)',
+  })
+  xoaCaLamViec(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.caLamViecService.xoaMemCaLamViec(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      id,
+    );
   }
 }

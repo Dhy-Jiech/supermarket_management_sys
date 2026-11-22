@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
   DichVuThanhToan,
@@ -8,16 +8,32 @@ import {
 
 @Injectable()
 export class SepayAdapter implements DichVuThanhToan {
-  private readonly taiKhoan = process.env.SEPAY_TAI_KHOAN || '0909123456';
-  private readonly nganHang = process.env.SEPAY_NGAN_HANG || 'MBBank';
-  private readonly webhookKey =
-    process.env.SEPAY_WEBHOOK_KEY || 'sepay_webhook_secret_dev_key';
+  private readonly logger = new Logger(SepayAdapter.name);
+
+  private get taiKhoan(): string {
+    return (process.env.SEPAY_TAI_KHOAN || '0909123456').trim();
+  }
+
+  private get nganHang(): string {
+    return (process.env.SEPAY_NGAN_HANG || 'MBBank').trim();
+  }
+
+  private get webhookKey(): string {
+    return (
+      process.env.SEPAY_WEBHOOK_KEY || 'sepay_webhook_secret_dev_key'
+    ).trim();
+  }
 
   async taoQRDong(soTien: number, noiDung: string): Promise<KetQuaTaoQrDong> {
-    const encodedDes = encodeURIComponent(noiDung);
-    const duongDanAnhQr = `https://qr.sepay.vn/img?acc=${this.taiKhoan}&bank=${this.nganHang}&amount=${Math.round(
-      soTien,
-    )}&des=${encodedDes}`;
+    const template = (process.env.VIETQR_TEMPLATE ?? 'compact').trim();
+    const params = new URLSearchParams({
+      bank: this.nganHang,
+      acc: this.taiKhoan,
+      amount: String(Math.round(soTien)),
+      des: noiDung,
+      ...(template ? { template } : {}),
+    });
+    const duongDanAnhQr = `https://vietqr.app/img?${params.toString()}`;
 
     return {
       duongDanAnhQr,
@@ -35,17 +51,30 @@ export class SepayAdapter implements DichVuThanhToan {
     authorizationHeader: string | undefined,
     body: any,
   ): GiaoDichChuanHoa {
-    const expectedHeader = `Apikey ${this.webhookKey}`;
     const actualHeader = (authorizationHeader || '').trim();
+    const expectedKey = this.webhookKey;
 
-    const bufExpected = Buffer.from(expectedHeader, 'utf8');
-    const bufActual = Buffer.from(actualHeader, 'utf8');
+    // Hỗ trợ linh hoạt tiền tố "Apikey <key>" (không phân biệt hoa/thường) hoặc "Bearer <key>"
+    const match = /^(?:apikey|bearer)\s+(.+)$/i.exec(actualHeader);
+    const actualKey = match ? match[1].trim() : '';
+
+    const bufExpected = Buffer.from(expectedKey, 'utf8');
+    const bufActual = Buffer.from(actualKey, 'utf8');
 
     // So sánh hằng thời gian chống timing attack (SRS 8.2)
     if (
+      !actualKey ||
       bufExpected.length !== bufActual.length ||
       !crypto.timingSafeEqual(bufExpected, bufActual)
     ) {
+      const scheme = actualHeader ? actualHeader.split(/\s+/)[0] : '(trống)';
+      const chiTietDev =
+        process.env.NODE_ENV !== 'production'
+          ? `, headerNhan="${actualHeader}"`
+          : '';
+      this.logger.warn(
+        `Từ chối Webhook SePay (401): scheme=${scheme}, độ dài key nhận=${bufActual.length}, độ dài SEPAY_WEBHOOK_KEY=${bufExpected.length}${chiTietDev}`,
+      );
       throw new UnauthorizedException({
         maLoi: 'SAI_THONG_TIN',
         thongDiep: 'Khóa xác thực Webhook SePay không hợp lệ',

@@ -379,6 +379,16 @@ export class MuaHangController {
     return this.muaHangService.layDanhSachPhieuTraHang(nguoiDung.chiNhanhId);
   }
 
+  @Get('phieu-tra-hang/:id')
+  @Quyen('nhan_hang.ghi')
+  @ApiOperation({ summary: 'FR-MH-06: Xem chi tiết phiếu trả hàng nhà cung cấp' })
+  layChiTietPhieuTraHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.muaHangService.layChiTietPhieuTraHang(nguoiDung.chiNhanhId, id);
+  }
+
   @Post('phieu-tra-hang')
   @Quyen('nhan_hang.ghi')
   @GhiNhatKy('TAO_PHIEU_TRA_HANG', 'PHIEU_TRA_HANG')

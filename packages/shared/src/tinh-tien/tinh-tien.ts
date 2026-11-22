@@ -300,19 +300,22 @@ export function tinhTienHoaDon(input: TinhTienHoaDonInput): TinhTienHoaDonKetQua
     }
     tongGiamTayDong += tienGiamTay;
 
-    const thanhTienSauGiamDong = thanhTienGoc - tienGiamKM - tienGiamTay;
+    const thanhTienSauGiamDong = Math.max(0, thanhTienGoc - tienGiamKM - tienGiamTay);
     const giaBanHieuDung = dong.soLuong > 0 ? thanhTienSauGiamDong / dong.soLuong : 0;
 
-    // Bước 7: Kiểm tra không bán dưới giá vốn (nếu có giá vốn và không được miễn trừ)
+    // Bước 7: Kiểm tra không bán dưới giá vốn đối với giá bán niêm yết & giảm giá tay.
+    // Khuyến mãi (tienGiamKM) và Voucher quy đổi điểm ĐƯỢC PHÉP giảm dưới giá vốn, nhưng không được dưới 0đ.
+    const thanhTienSauGiamTay = Math.max(0, thanhTienGoc - tienGiamTay);
+    const donGiaSauGiamTay = dong.soLuong > 0 ? thanhTienSauGiamTay / dong.soLuong : 0;
     if (
       dong.giaVonBinhQuan !== undefined &&
       dong.giaVonBinhQuan > 0 &&
       !dong.choPhepDuoiGiaVon
     ) {
-      if (giaBanHieuDung < dong.giaVonBinhQuan) {
+      if (donGiaSauGiamTay < dong.giaVonBinhQuan) {
         throw new Error(
-          `DUOI_GIA_VON: Dòng sản phẩm ${dong.tenHang} có giá bán sau giảm (${lamTronNuaLen(
-            giaBanHieuDung
+          `DUOI_GIA_VON: Dòng sản phẩm ${dong.tenHang} có giá bán sau giảm tay (${lamTronNuaLen(
+            donGiaSauGiamTay
           )}đ) thấp hơn giá vốn (${lamTronNuaLen(dong.giaVonBinhQuan)}đ)`
         );
       }

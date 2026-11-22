@@ -1002,62 +1002,92 @@ export class MuaHangService {
                 },
               },
             },
-            lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
+            lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true, so_luong_ton: true } },
           },
+        },
+        phieu_tra_hangs: {
+          where: { trang_thai: { not: TrangThaiPhieu.DA_HUY } },
+          include: { chi_tiet_phieu_tras: true },
         },
       },
       orderBy: { ngay_nhan: 'desc' },
       take: 100,
     });
 
-    return phieus.map((p) => ({
-      id: p.id,
-      maPhieu: p.ma_phieu,
-      donDatHangId: p.don_dat_hang_id,
-      maDonDat: p.don_dat_hang?.ma_don || null,
-      trangThaiDonDat: p.don_dat_hang?.trang_thai || null,
-      nccId: p.ncc_id,
-      tenNcc: p.ncc?.ten_ncc || '—',
-      ngayNhan: p.ngay_nhan,
-      nguoiNhan: p.nguoi_nhan?.ho_ten || p.tao_boi || '—',
-      ketQua: p.ket_qua,
-      trangThai: p.trang_thai,
-      daDoiSoat: Boolean(p.da_doi_soat),
-      doiSoatLuc: p.doi_soat_luc || null,
-      nguoiNhapGia: p.nguoi_nhap_gia?.ho_ten || null,
-      nhapGiaLuc: p.nhap_gia_luc || null,
-      tongTienNhap: p.chi_tiet_phieu_nhans
-        .filter((c) => !c.la_sai_hang)
-        .reduce((sum, c) => sum + Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap)), 0),
-      chiTietList: p.chi_tiet_phieu_nhans.map((c) => ({
-        id: c.id,
-        hangHoaId: c.hang_hoa_id,
-        maHang: c.hang_hoa?.ma_hang || '',
-        tenHang: c.hang_hoa?.ten_hang || '',
-        donViCoSo: c.hang_hoa?.don_vi_co_so || '',
-        donViQuyDoi: (c.hang_hoa?.don_vi_quy_dois || []).map((dv) => ({
-          id: dv.id,
-          maDV: dv.ma_dv,
-          tenDV: dv.ten_dv,
-          heSoQuyDoi: Number(dv.he_so_quy_doi),
-          laCoSo: dv.la_co_so,
-        })),
-        loHangId: c.lo_hang_id,
-        maLo: c.lo_hang?.ma_lo || null,
-        slDat: Number(c.sl_dat),
-        slTongGiao: Number(c.sl_thuc_nhan) + Number(c.sl_loi),
-        slThucNhan: Number(c.sl_thuc_nhan),
-        slThieu: Number(c.sl_thieu),
-        slLoi: Number(c.sl_loi),
-        loaiLoi: c.loai_loi,
-        laSaiHang: c.la_sai_hang,
-        hanSuDung: c.han_su_dung,
-        giaNhap: Number(c.gia_nhap),
-        thanhTien: c.la_sai_hang
-          ? 0
-          : Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap)),
-      })),
-    }));
+    return phieus.map((p) => {
+      // Tổng hợp số lượng đã trả trước đó theo (lo_hang_id || hang_hoa_id)
+      const slDaTraMap = new Map<string, number>();
+      for (const pth of p.phieu_tra_hangs || []) {
+        for (const ctt of pth.chi_tiet_phieu_tras || []) {
+          const key = ctt.lo_hang_id ? `lo:${ctt.lo_hang_id}` : `hh:${ctt.hang_hoa_id}`;
+          slDaTraMap.set(key, Number(((slDaTraMap.get(key) || 0) + Number(ctt.so_luong)).toFixed(3)));
+        }
+      }
+
+      return {
+        id: p.id,
+        maPhieu: p.ma_phieu,
+        donDatHangId: p.don_dat_hang_id,
+        maDonDat: p.don_dat_hang?.ma_don || null,
+        trangThaiDonDat: p.don_dat_hang?.trang_thai || null,
+        nccId: p.ncc_id,
+        tenNcc: p.ncc?.ten_ncc || '—',
+        ngayNhan: p.ngay_nhan,
+        nguoiNhan: p.nguoi_nhan?.ho_ten || p.tao_boi || '—',
+        ketQua: p.ket_qua,
+        trangThai: p.trang_thai,
+        daDoiSoat: Boolean(p.da_doi_soat),
+        doiSoatLuc: p.doi_soat_luc || null,
+        nguoiNhapGia: p.nguoi_nhap_gia?.ho_ten || null,
+        nhapGiaLuc: p.nhap_gia_luc || null,
+        tongTienNhap: p.chi_tiet_phieu_nhans
+          .filter((c) => !c.la_sai_hang)
+          .reduce((sum, c) => sum + Math.round(Number(c.sl_thuc_nhan) * Number(c.gia_nhap)), 0),
+        chiTietList: p.chi_tiet_phieu_nhans.map((c) => {
+          const slThucNhan = Number(c.sl_thuc_nhan);
+          const key = c.lo_hang_id ? `lo:${c.lo_hang_id}` : `hh:${c.hang_hoa_id}`;
+          const slDaTra = slDaTraMap.get(key) || 0;
+          const tonLoHienTai = c.lo_hang ? Number(c.lo_hang.so_luong_ton) : null;
+          const conTheoPhieu = Math.max(0, Number((slThucNhan - slDaTra).toFixed(3)));
+          const slConCoTheTra =
+            tonLoHienTai !== null
+              ? Math.max(0, Number(Math.min(conTheoPhieu, tonLoHienTai).toFixed(3)))
+              : conTheoPhieu;
+
+          return {
+            id: c.id,
+            hangHoaId: c.hang_hoa_id,
+            maHang: c.hang_hoa?.ma_hang || '',
+            tenHang: c.hang_hoa?.ten_hang || '',
+            donViCoSo: c.hang_hoa?.don_vi_co_so || '',
+            donViQuyDoi: (c.hang_hoa?.don_vi_quy_dois || []).map((dv) => ({
+              id: dv.id,
+              maDV: dv.ma_dv,
+              tenDV: dv.ten_dv,
+              heSoQuyDoi: Number(dv.he_so_quy_doi),
+              laCoSo: dv.la_co_so,
+            })),
+            loHangId: c.lo_hang_id,
+            maLo: c.lo_hang?.ma_lo || null,
+            slDat: Number(c.sl_dat),
+            slTongGiao: slThucNhan + Number(c.sl_loi),
+            slThucNhan,
+            slDaTra,
+            tonLoHienTai,
+            slConCoTheTra,
+            slThieu: Number(c.sl_thieu),
+            slLoi: Number(c.sl_loi),
+            loaiLoi: c.loai_loi,
+            laSaiHang: c.la_sai_hang,
+            hanSuDung: c.han_su_dung,
+            giaNhap: Number(c.gia_nhap),
+            thanhTien: c.la_sai_hang
+              ? 0
+              : Math.round(slThucNhan * Number(c.gia_nhap)),
+          };
+        }),
+      };
+    });
   }
 
   async layDanhSachPhieuTraHang(chiNhanhId: string) {
@@ -1287,7 +1317,8 @@ export class MuaHangService {
       let coLoiPhieu = false;
       let coSaiHangPhieu = false;
 
-      // 1. Tạo phiếu nhận hàng ở trạng thái CHO_DOI_SOAT (chưa chốt công nợ, gia_nhap & gia_von tạm = 0)
+      // 1. Tạo phiếu nhận hàng chuyển thẳng sang CHO_NHAP_GIA_NCC (bỏ bước xác nhận thiếu/lỗi trung gian)
+      const doiSoatLuc = new Date();
       const phieu = await tx.phieuNhanHang.create({
         data: {
           chi_nhanh_id: chiNhanhId,
@@ -1296,7 +1327,9 @@ export class MuaHangService {
           ncc_id: dto.nccId,
           nguoi_nhan_id: nguoiNhanId,
           ket_qua: KetQuaNhanHang.DU,
-          trang_thai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
+          trang_thai: TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC,
+          da_doi_soat: true,
+          doi_soat_luc: doiSoatLuc,
           tao_boi: creatorName,
         },
       });
@@ -1454,10 +1487,10 @@ export class MuaHangService {
       const responseData = {
         ...phieu,
         ket_qua: ketQuaPhieu,
-        trang_thai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
-        trangThai: TrangThaiPhieuNhan.CHO_DOI_SOAT,
-        da_doi_soat: false,
-        daDoiSoat: false,
+        trang_thai: TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC,
+        trangThai: TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC,
+        da_doi_soat: true,
+        daDoiSoat: true,
         trangThaiDonHang: trangThaiDonMoi,
         tongTienNhap: 0,
       };
@@ -1589,11 +1622,28 @@ export class MuaHangService {
           thongDiep: 'Phiếu nhận hàng không tồn tại',
         });
       }
-      if (phieu.da_doi_soat || phieu.trang_thai !== TrangThaiPhieuNhan.CHO_DOI_SOAT) {
+      if (phieu.trang_thai === TrangThaiPhieuNhan.HOAN_TAT) {
         throw new ConflictException({
           maLoi: 'DA_DOI_SOAT',
-          thongDiep: 'Phiếu nhận hàng đã xác nhận xong hàng thiếu & hàng lỗi, không thể chốt lại',
+          thongDiep: 'Phiếu nhận hàng đã hoàn tất, không thể chốt lại',
         });
+      }
+      if (
+        danhSachSua.length === 0 &&
+        phieu.trang_thai === TrangThaiPhieuNhan.CHO_NHAP_GIA_NCC
+      ) {
+        return {
+          phieuNhanId: phieu.id,
+          maPhieu: phieu.ma_phieu,
+          ketQua: phieu.ket_qua,
+          trangThai: phieu.trang_thai,
+          daDoiSoat: true,
+          doiSoatLuc: phieu.doi_soat_luc || new Date(),
+          trangThaiDonHang: undefined,
+          tongCongNo: 0,
+          chenhLechCongNo: 0,
+          thongDiep: 'Phiếu nhận hàng đã sẵn sàng nhập giá NCC.',
+        };
       }
 
       const chiNhanh = phieu.chi_nhanh_id || chiNhanhId;
@@ -1864,17 +1914,6 @@ export class MuaHangService {
       }
 
       if (
-        !phieu.da_doi_soat ||
-        phieu.trang_thai === TrangThaiPhieuNhan.CHO_DOI_SOAT
-      ) {
-        throw new ConflictException({
-          maLoi: 'CHUA_XAC_NHAN_DOI_SOAT',
-          thongDiep:
-            'Phiếu nhận hàng chưa xác nhận xong hàng thiếu & hàng lỗi nên chưa thể nhập giá NCC',
-        });
-      }
-
-      if (
         phieu.trang_thai === TrangThaiPhieuNhan.HOAN_TAT &&
         !dto.choPhepCapNhatLai
       ) {
@@ -2085,6 +2124,64 @@ export class MuaHangService {
    * - Hàng đã vào tồn (có loHangId): gọi KhoService.truKhoLoCuThe để trừ lô & ghi bien_dong_ton TRA_NCC.
    * - Hỗ trợ duyệt ngay (xacNhanNgay = true, mặc định) hoặc lập CHO_DUYET rồi gọi xacNhanPhieuTraHang.
    */
+  async layChiTietPhieuTraHang(chiNhanhId: string, id: string) {
+    const p = await this.prisma.phieuTraHang.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+      include: {
+        phieu_nhan: {
+          select: {
+            id: true,
+            ma_phieu: true,
+            ngay_nhan: true,
+            ncc: { select: { id: true, ma_ncc: true, ten_ncc: true } },
+          },
+        },
+        chi_tiet_phieu_tras: {
+          include: {
+            hang_hoa: {
+              select: { id: true, ma_hang: true, ten_hang: true, don_vi_co_so: true },
+            },
+            lo_hang: { select: { id: true, ma_lo: true, gia_von: true } },
+          },
+        },
+        cong_no_nccs: {
+          where: { loai: LoaiCongNoNCC.GHI_GIAM },
+          select: { so_tien: true },
+        },
+      },
+    });
+    if (!p) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Phiếu trả hàng không tồn tại',
+      });
+    }
+    return {
+      id: p.id,
+      maPhieu: p.ma_phieu,
+      phieuNhanId: p.phieu_nhan_id,
+      maPhieuNhan: p.phieu_nhan?.ma_phieu || '—',
+      ngayNhanGoc: p.phieu_nhan?.ngay_nhan || null,
+      tenNcc: p.phieu_nhan?.ncc?.ten_ncc || '—',
+      ngayTra: p.ngay_tra,
+      lyDo: p.ly_do,
+      trangThai: p.trang_thai,
+      tongTienGiamNo: p.cong_no_nccs.reduce((sum, cn) => sum + Number(cn.so_tien), 0),
+      chiTietList: p.chi_tiet_phieu_tras.map((c) => ({
+        id: c.id,
+        hangHoaId: c.hang_hoa_id,
+        maHang: c.hang_hoa?.ma_hang || '',
+        tenHang: c.hang_hoa?.ten_hang || '',
+        donViCoSo: c.hang_hoa?.don_vi_co_so || '',
+        loHangId: c.lo_hang_id,
+        maLo: c.lo_hang?.ma_lo || null,
+        soLuong: Number(c.so_luong),
+        lyDoTra: c.ly_do_tra,
+        donGia: Number(c.lo_hang?.gia_von || 0),
+      })),
+    };
+  }
+
   async taoPhieuTraHang(
     chiNhanhId: string,
     creatorName: string,
@@ -2092,6 +2189,18 @@ export class MuaHangService {
   ) {
     const phieuNhan = await this.prisma.phieuNhanHang.findUnique({
       where: { id: dto.phieuNhanId },
+      include: {
+        chi_tiet_phieu_nhans: {
+          include: {
+            hang_hoa: { select: { id: true, ten_hang: true } },
+            lo_hang: { select: { id: true, so_luong_ton: true } },
+          },
+        },
+        phieu_tra_hangs: {
+          where: { trang_thai: { not: TrangThaiPhieu.DA_HUY } },
+          include: { chi_tiet_phieu_tras: true },
+        },
+      },
     });
     if (!phieuNhan) {
       throw new NotFoundException({
@@ -2104,7 +2213,84 @@ export class MuaHangService {
     if (danhSachDong.length === 0) {
       throw new BadRequestException({
         maLoi: 'DU_LIEU_KHONG_HOP_LE',
-        thongDiep: 'Chi tiết trả hàng không được rỗng',
+        thongDiep: 'Vui lòng chọn ít nhất 1 mặt hàng cần trả',
+      });
+    }
+
+    // Tổng hợp SL đã trả trước đó trên phiếu nhận này
+    const slDaTraMap = new Map<string, number>();
+    for (const pth of phieuNhan.phieu_tra_hangs) {
+      for (const ctt of pth.chi_tiet_phieu_tras) {
+        const key = ctt.lo_hang_id ? `lo:${ctt.lo_hang_id}` : `hh:${ctt.hang_hoa_id}`;
+        slDaTraMap.set(key, Number(((slDaTraMap.get(key) || 0) + Number(ctt.so_luong)).toFixed(3)));
+      }
+    }
+
+    // Validate chặt từng dòng trả hàng trước khi tạo phiếu
+    const dongChuanHoa: Array<{
+      hangHoaId: string;
+      loHangId: string | null;
+      soLuong: number;
+      lyDoTra: LyDoTraHang;
+      donGia?: number;
+    }> = [];
+
+    for (const ct of danhSachDong) {
+      const soLuongTra = Number(ct.soLuong);
+      if (!Number.isFinite(soLuongTra) || soLuongTra <= 0) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Số lượng trả của mỗi mặt hàng phải lớn hơn 0',
+        });
+      }
+
+      const ctNhan = phieuNhan.chi_tiet_phieu_nhans.find((c) =>
+        ct.loHangId
+          ? c.lo_hang_id === ct.loHangId && c.hang_hoa_id === ct.hangHoaId
+          : c.hang_hoa_id === ct.hangHoaId,
+      );
+      if (!ctNhan) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Mặt hàng không thuộc phiếu nhận hàng tham chiếu',
+        });
+      }
+
+      const loHangIdChuan = ct.loHangId || null;
+      const key = loHangIdChuan ? `lo:${loHangIdChuan}` : `hh:${ct.hangHoaId}`;
+      const slDaTra = slDaTraMap.get(key) || 0;
+      if (loHangIdChuan) {
+        const slConLaiTheoPhieu = Math.max(
+          0,
+          Number((Number(ctNhan.sl_thuc_nhan) - slDaTra).toFixed(3)),
+        );
+        if (soLuongTra > slConLaiTheoPhieu) {
+          throw new BadRequestException({
+            maLoi: 'VUOT_SO_LUONG_CO_THE_TRA',
+            thongDiep: `Số lượng trả (${soLuongTra}) của '${ctNhan.hang_hoa.ten_hang}' vượt quá số lượng còn có thể trả (${slConLaiTheoPhieu})`,
+          });
+        }
+
+        if (ctNhan.lo_hang) {
+          const tonHienTai = Number(ctNhan.lo_hang.so_luong_ton);
+          if (soLuongTra > tonHienTai) {
+            throw new ConflictException({
+              maLoi: 'KHONG_DU_TON',
+              thongDiep: `Số lượng trả (${soLuongTra}) của '${ctNhan.hang_hoa.ten_hang}' vượt quá tồn kho khả dụng hiện tại của lô (${tonHienTai})`,
+            });
+          }
+        }
+      }
+
+      // Cộng dồn để chặn trường hợp truyền trùng cùng mặt hàng 2 lần vượt giới hạn
+      slDaTraMap.set(key, Number((slDaTra + soLuongTra).toFixed(3)));
+
+      dongChuanHoa.push({
+        hangHoaId: ct.hangHoaId,
+        loHangId: loHangIdChuan,
+        soLuong: soLuongTra,
+        lyDoTra: ct.lyDo || ct.lyDoTra || LyDoTraHang.LOI,
+        donGia: ct.donGia,
       });
     }
 
@@ -2129,17 +2315,14 @@ export class MuaHangService {
 
       let tongTienTra = BigInt(0);
 
-      for (const ct of danhSachDong) {
-        const lyDoTra: LyDoTraHang =
-          ct.lyDo || ct.lyDoTra || LyDoTraHang.LOI;
-
+      for (const ct of dongChuanHoa) {
         await tx.chiTietPhieuTra.create({
           data: {
             phieu_id: phieuTra.id,
-            lo_hang_id: ct.loHangId || null,
+            lo_hang_id: ct.loHangId,
             hang_hoa_id: ct.hangHoaId,
             so_luong: ct.soLuong,
-            ly_do_tra: lyDoTra,
+            ly_do_tra: ct.lyDoTra,
             tao_boi: creatorName,
           },
         });
