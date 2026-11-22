@@ -54,10 +54,10 @@ export class CapNhatKhachHangDto {
 }
 
 export class TaoMucVoucherDto {
-  @ApiProperty({ description: 'Mã mức voucher duy nhất', example: 'VC_100K' })
+  @ApiPropertyOptional({ description: 'Mã mức voucher duy nhất (tự sinh nếu bỏ trống)', example: 'VC-0001' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  maMuc: string;
+  maMuc?: string;
 
   @ApiProperty({ description: 'Số điểm cần để đổi', example: 1000 })
   @IsNumber()

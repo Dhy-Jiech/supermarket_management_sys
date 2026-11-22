@@ -17,9 +17,9 @@ import {
 } from '@prisma/client';
 
 export class TaoKhuyenMaiDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã khuyến mãi không được để trống' })
-  maKm: string;
+  maKm?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Tên chương trình không được để trống' })

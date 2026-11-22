@@ -7,9 +7,11 @@ import type {
   TrangThaiDichVuAi,
 } from '../models/types';
 import {
+  dangKySanPhamAi,
   guiPhanHoiKiemThuAi,
   kiemThuNhanDienAi,
   layTrangThaiDichVuAi,
+  resetDuLieuHuanLuyenAi,
 } from '../models/services/aiApi';
 import { useGioHangStore } from './useGioHangStore';
 
@@ -152,16 +154,29 @@ export interface KiemThuState {
   thongTinAi: ThongTinTrangThaiAi | null;
   trangThaiAi: 'TRUC_TUYEN' | 'GIA_LAP';
 
+  // Chế độ làm việc trong Modal AI: Kiểm thử lỗi vs Đăng ký sản phẩm cho AI học
+  cheDoModal: 'KIEM_THU' | 'DANG_KY_SP';
+
   // Trạng thái Kiểm thử & Tự động chụp 0,5s
   nhomDangChon: NhomHangKiemThu;
   dangXuLy: boolean;
   ketQuaHienTai: KetQuaKiemThuPos | null;
+  loiKiemThu: string | null;
   dangHienAnhKetQua: boolean;
   tuDongChupKhiDungYen: boolean;
   trangThaiTuDongChup: TrangThaiTuDongChup;
   tienDoGiuYen: number; // 0 -> 1
-  cheDoEpKetQua: 'DAT' | 'LOI' | null;
   thongBaoThaoTac: string | null;
+
+  // Đăng ký / Thêm sản phẩm cho AI nhận diện (FAISS + PatchCore)
+  tenSanPhamDangKy: string;
+  danhSachAnhMau: string[];
+  dangDangKySp: boolean;
+  thongBaoDangKySp: { thanhCong: boolean; noiDung: string } | null;
+
+  // Reset dữ liệu đã huấn luyện
+  dangResetDuLieu: boolean;
+  thongBaoReset: { thanhCong: boolean; noiDung: string } | null;
 
   // Phản hồi Active Learning
   dangGuiPhanHoi: boolean;
@@ -169,6 +184,7 @@ export interface KiemThuState {
   thongBaoPhanHoi: string | null;
 
   // Actions
+  datCheDoModal: (cheDo: 'KIEM_THU' | 'DANG_KY_SP') => void;
   kiemTraTrangThaiAi: () => Promise<ThongTinTrangThaiAi | null>;
   khoiDongCamera: (deviceId?: string) => Promise<boolean>;
   tatCamera: () => void;
@@ -180,7 +196,6 @@ export interface KiemThuState {
     tienDoGiuYen?: number,
   ) => void;
   quayLaiLivePreview: () => void;
-  datCheDoEpKetQua: (cheDo: 'DAT' | 'LOI' | null) => void;
   datMaLopLoiBoSot: (maLop: number) => void;
   chupVaNhanDien: (
     videoEl: HTMLVideoElement | null,
@@ -189,6 +204,13 @@ export interface KiemThuState {
     thanhCong: boolean;
     thongDiep: string;
   }>;
+  datTenSanPhamDangKy: (ten: string) => void;
+  chupThemAnhMau: (videoEl: HTMLVideoElement | null) => boolean;
+  themAnhMauBase64: (anhBase64: string) => void;
+  xoaAnhMau: (index: number) => void;
+  xoaTatCaAnhMau: () => void;
+  guiDangKySanPham: () => Promise<{ thanhCong: boolean; thongDiep: string }>;
+  resetDuLieuDaHuanLuyen: () => Promise<{ thanhCong: boolean; thongDiep: string }>;
   themVaoGioHang: (ketQua?: KetQuaKiemThuPos | null) => Promise<{
     thanhCong: boolean;
     thongDiep: string;
@@ -208,19 +230,38 @@ export const useKiemThuStore = create<KiemThuState>((set, get) => ({
   thongTinAi: null,
   trangThaiAi: 'GIA_LAP',
 
+  cheDoModal: 'KIEM_THU',
+
   nhomDangChon: 'THUC_PHAM',
   dangXuLy: false,
   ketQuaHienTai: null,
+  loiKiemThu: null,
   dangHienAnhKetQua: false,
   tuDongChupKhiDungYen: true,
   trangThaiTuDongChup: 'CHO_SAN_PHAM',
   tienDoGiuYen: 0,
-  cheDoEpKetQua: null,
   thongBaoThaoTac: null,
+
+  tenSanPhamDangKy: '',
+  danhSachAnhMau: [],
+  dangDangKySp: false,
+  thongBaoDangKySp: null,
+
+  dangResetDuLieu: false,
+  thongBaoReset: null,
 
   dangGuiPhanHoi: false,
   maLopLoiBoSot: 1,
   thongBaoPhanHoi: null,
+
+  datCheDoModal: (cheDo) => {
+    set({
+      cheDoModal: cheDo,
+      thongBaoDangKySp: null,
+      thongBaoReset: null,
+      ...(cheDo === 'DANG_KY_SP' ? { dangHienAnhKetQua: false } : {}),
+    });
+  },
 
   kiemTraTrangThaiAi: async () => {
     try {
@@ -362,10 +403,6 @@ export const useKiemThuStore = create<KiemThuState>((set, get) => ({
     });
   },
 
-  datCheDoEpKetQua: (cheDo: 'DAT' | 'LOI' | null) => {
-    set({ cheDoEpKetQua: cheDo });
-  },
-
   datMaLopLoiBoSot: (maLop: number) => {
     set({ maLopLoiBoSot: maLop });
   },
@@ -373,9 +410,10 @@ export const useKiemThuStore = create<KiemThuState>((set, get) => ({
   chupVaNhanDien: async (videoEl: HTMLVideoElement | null) => {
     if (get().dangXuLy) return null;
 
-    const { nhomDangChon, cheDoEpKetQua } = get();
+    const { nhomDangChon } = get();
     set({
       dangXuLy: true,
+      loiKiemThu: null,
       thongBaoThaoTac: null,
       thongBaoPhanHoi: null,
       trangThaiTuDongChup: 'DANG_PHAN_TICH',
@@ -383,42 +421,136 @@ export const useKiemThuStore = create<KiemThuState>((set, get) => ({
     });
 
     const frameBase64 = chupAnhTuVideo(videoEl);
-
-    try {
-      const ketQua = await kiemThuNhanDienAi(
-        nhomDangChon,
-        frameBase64 || '',
-        undefined,
-        cheDoEpKetQua || undefined,
-      );
-
-      const ketQuaHoanChinh: KetQuaKiemThuPos = {
-        ...ketQua,
-        khungHinhChup: frameBase64 || undefined,
-      };
-
+    if (!frameBase64) {
       set({
         dangXuLy: false,
-        ketQuaHienTai: ketQuaHoanChinh,
-        dangHienAnhKetQua: Boolean(ketQuaHoanChinh.anhKhoanhVung || frameBase64),
-        trangThaiTuDongChup: 'DA_CHUP',
-        tienDoGiuYen: 0,
-        trangThaiAi:
-          ketQua.nguonKetQua === 'AI_SERVICE' ? 'TRUC_TUYEN' : 'GIA_LAP',
-        ...(ketQua.nguonKetQua === 'AI_SERVICE'
-          ? { trangThaiDichVuAi: 'SAN_SANG' as TrangThaiDichVuAi }
-          : {}),
-      });
-
-      return ketQuaHoanChinh;
-    } catch {
-      set({
-        dangXuLy: false,
+        loiKiemThu: 'Không chụp được khung hình từ camera. Vui lòng kiểm tra camera đang bật.',
         trangThaiTuDongChup: 'CHO_SAN_PHAM',
         tienDoGiuYen: 0,
       });
       return null;
     }
+
+    try {
+      const ketQua = await kiemThuNhanDienAi(nhomDangChon, frameBase64);
+
+      const ketQuaHoanChinh: KetQuaKiemThuPos = {
+        ...ketQua,
+        khungHinhChup: frameBase64,
+      };
+
+      set({
+        dangXuLy: false,
+        loiKiemThu: null,
+        ketQuaHienTai: ketQuaHoanChinh,
+        dangHienAnhKetQua: Boolean(ketQuaHoanChinh.anhKhoanhVung || frameBase64),
+        trangThaiTuDongChup: 'DA_CHUP',
+        tienDoGiuYen: 0,
+        trangThaiAi: 'TRUC_TUYEN',
+        trangThaiDichVuAi: 'SAN_SANG' as TrangThaiDichVuAi,
+      });
+
+      return ketQuaHoanChinh;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Không thể kết nối dịch vụ AI Camera. Vui lòng kiểm tra tiến trình ai_server.';
+      set({
+        dangXuLy: false,
+        ketQuaHienTai: null,
+        dangHienAnhKetQua: false,
+        loiKiemThu: msg,
+        trangThaiTuDongChup: 'CHO_SAN_PHAM',
+        tienDoGiuYen: 0,
+      });
+      return null;
+    }
+  },
+
+  datTenSanPhamDangKy: (ten: string) => {
+    set({ tenSanPhamDangKy: ten });
+  },
+
+  chupThemAnhMau: (videoEl: HTMLVideoElement | null) => {
+    const frame = chupAnhTuVideo(videoEl);
+    if (!frame) return false;
+    set((s) => ({
+      danhSachAnhMau: [...s.danhSachAnhMau, frame].slice(-12),
+      thongBaoDangKySp: null,
+    }));
+    return true;
+  },
+
+  themAnhMauBase64: (anhBase64: string) => {
+    if (!anhBase64) return;
+    set((s) => ({
+      danhSachAnhMau: [...s.danhSachAnhMau, anhBase64].slice(-12),
+      thongBaoDangKySp: null,
+    }));
+  },
+
+  xoaAnhMau: (index: number) => {
+    set((s) => ({
+      danhSachAnhMau: s.danhSachAnhMau.filter((_, i) => i !== index),
+    }));
+  },
+
+  xoaTatCaAnhMau: () => {
+    set({ danhSachAnhMau: [], thongBaoDangKySp: null });
+  },
+
+  guiDangKySanPham: async () => {
+    const { tenSanPhamDangKy, danhSachAnhMau } = get();
+    const ten = tenSanPhamDangKy.trim();
+    if (!ten) {
+      const thongDiep = 'Vui lòng nhập tên hoặc mã sản phẩm trước khi huấn luyện AI.';
+      set({ thongBaoDangKySp: { thanhCong: false, noiDung: thongDiep } });
+      return { thanhCong: false, thongDiep };
+    }
+    if (danhSachAnhMau.length === 0) {
+      const thongDiep = 'Vui lòng chụp hoặc tải lên ít nhất 1 ảnh mẫu (khuyến nghị 3–8 góc chụp).';
+      set({ thongBaoDangKySp: { thanhCong: false, noiDung: thongDiep } });
+      return { thanhCong: false, thongDiep };
+    }
+
+    set({ dangDangKySp: true, thongBaoDangKySp: null });
+    const kq = await dangKySanPhamAi(ten, danhSachAnhMau, true);
+    if (kq.thanhCong) {
+      set({
+        dangDangKySp: false,
+        tenSanPhamDangKy: '',
+        danhSachAnhMau: [],
+        thongBaoDangKySp: { thanhCong: true, noiDung: kq.thongDiep },
+      });
+      void get().kiemTraTrangThaiAi();
+    } else {
+      set({
+        dangDangKySp: false,
+        thongBaoDangKySp: { thanhCong: false, noiDung: kq.thongDiep },
+      });
+    }
+    return kq;
+  },
+
+  resetDuLieuDaHuanLuyen: async () => {
+    set({ dangResetDuLieu: true, thongBaoReset: null, loiKiemThu: null });
+    const kq = await resetDuLieuHuanLuyenAi();
+    set({
+      dangResetDuLieu: false,
+      ketQuaHienTai: null,
+      dangHienAnhKetQua: false,
+      thongBaoReset: { thanhCong: kq.thanhCong, noiDung: kq.thongDiep },
+      ...(kq.trangThaiAi
+        ? {
+            thongTinAi: kq.trangThaiAi,
+            trangThaiDichVuAi: kq.trangThaiAi.trangThai,
+            trangThaiAi:
+              kq.trangThaiAi.trangThai === 'SAN_SANG' ? 'TRUC_TUYEN' : 'GIA_LAP',
+          }
+        : {}),
+    });
+    return { thanhCong: kq.thanhCong, thongDiep: kq.thongDiep };
   },
 
   guiPhanHoi: async (cheDo: CheDoPhanHoiAi) => {
@@ -479,15 +611,24 @@ export const useKiemThuStore = create<KiemThuState>((set, get) => ({
   },
 
   xoaThongBao: () => {
-    set({ thongBaoThaoTac: null, thongBaoPhanHoi: null });
+    set({
+      thongBaoThaoTac: null,
+      thongBaoPhanHoi: null,
+      loiKiemThu: null,
+      thongBaoDangKySp: null,
+      thongBaoReset: null,
+    });
   },
 
   resetKiemThu: () => {
     set({
       ketQuaHienTai: null,
+      loiKiemThu: null,
       dangHienAnhKetQua: false,
       thongBaoThaoTac: null,
       thongBaoPhanHoi: null,
+      thongBaoDangKySp: null,
+      thongBaoReset: null,
       trangThaiTuDongChup: 'CHO_SAN_PHAM',
       tienDoGiuYen: 0,
     });

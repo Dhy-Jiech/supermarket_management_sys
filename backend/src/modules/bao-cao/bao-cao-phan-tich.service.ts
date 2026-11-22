@@ -13,10 +13,8 @@ import type {
   BaoCaoNhapHangNcc,
   BaoCaoTaiChinhLaiLo,
   BaoCaoTonKhoKiemKe,
-  DoanhThuKhungGioItem,
   DoanhThuThuTrongTuanItem,
   HangBanXepHangItem,
-  OHeatmapThuGio,
 } from '@sieuthi/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -264,32 +262,12 @@ export class BaoCaoPhanTichService {
       ],
     ]);
 
-    const gioArr: DoanhThuKhungGioItem[] = Array.from({ length: 24 }, (_, g) => ({
-      gio: g,
-      nhanGio: `${String(g).padStart(2, '0')}:00`,
-      soHoaDon: 0,
-      doanhThu: 0,
-    }));
-
     const thuArr: DoanhThuThuTrongTuanItem[] = [1, 2, 3, 4, 5, 6, 7].map((t) => ({
       thu: t,
       tenThu: TEN_THU_VN[t],
       soHoaDon: 0,
       doanhThu: 0,
     }));
-
-    const heatmapMap = new Map<string, OHeatmapThuGio>();
-    for (let t = 1; t <= 7; t++) {
-      for (let g = 0; g < 24; g++) {
-        heatmapMap.set(`${t}-${g}`, {
-          thu: t,
-          tenThu: TEN_THU_VN[t],
-          gio: g,
-          soHoaDon: 0,
-          doanhThu: 0,
-        });
-      }
-    }
 
     const hangMap = new Map<string, HangBanXepHangItem>();
     for (const hh of hangHoas) {
@@ -309,7 +287,7 @@ export class BaoCaoPhanTichService {
       const dtHd = this.tinhDoanhThuHoaDon(hd);
       tongDoanhThuBan += dtHd;
 
-      const { ngay, gio, thu } = layThoiGianVn(hd.thoi_gian);
+      const { ngay, thu } = layThoiGianVn(hd.thoi_gian);
 
       let slTrongHd = 0;
       for (const ct of hd.chi_tiet_hoa_dons) {
@@ -340,18 +318,9 @@ export class BaoCaoPhanTichService {
       mucNgay.tongSoLuongBan = lamTron(mucNgay.tongSoLuongBan + slTrongHd, 3);
       xuHuongMap.set(ngay, mucNgay);
 
-      gioArr[gio].soHoaDon += 1;
-      gioArr[gio].doanhThu += dtHd;
-
       const thuItem = thuArr[thu - 1];
       thuItem.soHoaDon += 1;
       thuItem.doanhThu += dtHd;
-
-      const heatCell = heatmapMap.get(`${thu}-${gio}`);
-      if (heatCell) {
-        heatCell.soHoaDon += 1;
-        heatCell.doanhThu += dtHd;
-      }
 
       if (hd.thanh_toans.length > 0) {
         for (const tt of hd.thanh_toans) {
@@ -411,15 +380,6 @@ export class BaoCaoPhanTichService {
       tyTrongPhanTram: chiaAnToan(x.tongTien * 100, tongTienThanhToan, 1),
     }));
 
-    const gioCaoDiem =
-      gioArr.reduce<DoanhThuKhungGioItem | null>(
-        (best, cur) =>
-          cur.doanhThu > 0 && (!best || cur.doanhThu > best.doanhThu)
-            ? cur
-            : best,
-        null,
-      );
-
     const ngayCaoDiem =
       thuArr.reduce<DoanhThuThuTrongTuanItem | null>(
         (best, cur) =>
@@ -468,11 +428,8 @@ export class BaoCaoPhanTichService {
       },
       xuHuongTheoNgay,
       theoPhuongThuc,
-      theoKhungGio: gioArr,
-      gioCaoDiem,
       theoThuTrongTuan: thuArr,
       ngayCaoDiem,
-      heatmapThuGio: Array.from(heatmapMap.values()),
       top,
       tieuChiTop,
       topBanChay,
@@ -481,59 +438,29 @@ export class BaoCaoPhanTichService {
   }
 
   // ==========================================================================
-  // TAB 2: NHẬP HÀNG (PO) & HIỆU SUẤT NHÀ CUNG CẤP (Báo cáo 5 & 7)
+  // TAB 2: NHẬP HÀNG (PO) (Báo cáo 5)
   // ==========================================================================
   async baoCaoNhapHangNcc(
     chiNhanhId: string,
     query: {
       tuNgay?: string;
       denNgay?: string;
-      soNgayGiaoChuan?: string;
     },
   ): Promise<BaoCaoNhapHangNcc> {
     const { tu, den } = this.chuanHoaKhoangThoiGian(
       query.tuNgay,
       query.denNgay,
     );
-    const soNgayGiaoChuan = Math.max(
-      1,
-      Math.min(30, Number(query.soNgayGiaoChuan) || 3),
-    );
 
-    const [donDatHangs, phieuNhanHangs, phieuTraHangs] = await Promise.all([
-      this.prisma.donDatHang.findMany({
-        where: {
-          chi_nhanh_id: chiNhanhId,
-          ngay_lap: { gte: tu, lte: den },
-        },
-        orderBy: { ngay_lap: 'asc' },
-      }),
-      this.prisma.phieuNhanHang.findMany({
-        where: {
-          chi_nhanh_id: chiNhanhId,
-          ngay_nhan: { gte: tu, lte: den },
-        },
-        include: {
-          ncc: { select: { id: true, ma_ncc: true, ten_ncc: true } },
-          don_dat_hang: { select: { id: true, ngay_lap: true, gui_luc: true } },
-          chi_tiet_phieu_nhans: true,
-        },
-        orderBy: { ngay_nhan: 'asc' },
-      }),
-      this.prisma.phieuTraHang.findMany({
-        where: {
-          chi_nhanh_id: chiNhanhId,
-          ngay_tra: { gte: tu, lte: den },
-          trang_thai: { not: TrangThaiPhieu.DA_HUY },
-        },
-        include: {
-          phieu_nhan: { select: { ncc_id: true } },
-          chi_tiet_phieu_tras: true,
-        },
-      }),
-    ]);
+    const donDatHangs = await this.prisma.donDatHang.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        ngay_lap: { gte: tu, lte: den },
+      },
+      orderBy: { ngay_lap: 'asc' },
+    });
 
-    // 1. Thống kê PO theo kỳ & theo trạng thái (loại trừ đơn đã hủy khỏi tổng giá trị hiệu lực? Thống kê đủ trạng thái nhưng tính tổng giá trị đơn hợp lệ)
+    // Thống kê PO theo kỳ & theo trạng thái
     const trangThaiMap = new Map<
       string,
       { trangThai: string; soDon: number; tongGiaTri: number }
@@ -573,119 +500,9 @@ export class BaoCaoPhanTichService {
       }
     }
 
-    // 2. Hiệu suất giao hàng theo từng NCC
-    const nccMap = new Map<
-      string,
-      {
-        nccId: string;
-        maNcc: string;
-        tenNcc: string;
-        tongPhieuNhan: number;
-        soPhieuCoDonDat: number;
-        soPhieuDungHan: number;
-        tongSlDat: number;
-        tongSlThucNhan: number;
-        tongSlLoiVaTra: number;
-        tongGiaTriNhap: number;
-      }
-    >();
-
-    for (const pn of phieuNhanHangs) {
-      const muc = nccMap.get(pn.ncc_id) || {
-        nccId: pn.ncc_id,
-        maNcc: pn.ncc.ma_ncc,
-        tenNcc: pn.ncc.ten_ncc,
-        tongPhieuNhan: 0,
-        soPhieuCoDonDat: 0,
-        soPhieuDungHan: 0,
-        tongSlDat: 0,
-        tongSlThucNhan: 0,
-        tongSlLoiVaTra: 0,
-        tongGiaTriNhap: 0,
-      };
-
-      muc.tongPhieuNhan += 1;
-
-      if (pn.don_dat_hang) {
-        muc.soPhieuCoDonDat += 1;
-        const mocGui = pn.don_dat_hang.gui_luc || pn.don_dat_hang.ngay_lap;
-        const soNgayGiao =
-          (pn.ngay_nhan.getTime() - mocGui.getTime()) / 86400000;
-        if (soNgayGiao <= soNgayGiaoChuan) {
-          muc.soPhieuDungHan += 1;
-        }
-      }
-
-      for (const ct of pn.chi_tiet_phieu_nhans) {
-        const slDat = Number(ct.sl_dat);
-        const slThucNhan = Number(ct.sl_thuc_nhan);
-        const slLoi = Number(ct.sl_loi);
-        const giaNhap = Number(ct.gia_nhap);
-
-        muc.tongSlDat = lamTron(muc.tongSlDat + slDat, 3);
-        muc.tongSlThucNhan = lamTron(muc.tongSlThucNhan + slThucNhan, 3);
-        muc.tongSlLoiVaTra = lamTron(
-          muc.tongSlLoiVaTra + slLoi + (ct.la_sai_hang ? slThucNhan : 0),
-          3,
-        );
-        const slDatChuan = Math.max(0, slThucNhan - slLoi);
-        muc.tongGiaTriNhap += Math.round(slDatChuan * giaNhap);
-      }
-
-      nccMap.set(pn.ncc_id, muc);
-    }
-
-    // Cộng dồn hàng lỗi / sai hàng phát sinh thêm qua Phiếu Trả Hàng NCC (nếu NCC đã có phiếu nhận trong kỳ)
-    for (const pth of phieuTraHangs) {
-      const nccId = pth.phieu_nhan?.ncc_id;
-      if (!nccId) continue;
-      const muc = nccMap.get(nccId);
-      if (!muc) continue;
-      for (const ct of pth.chi_tiet_phieu_tras) {
-        if (
-          ct.ly_do_tra === LyDoTraHang.LOI ||
-          ct.ly_do_tra === LyDoTraHang.SAI_HANG
-        ) {
-          muc.tongSlLoiVaTra = lamTron(
-            muc.tongSlLoiVaTra + Number(ct.so_luong),
-            3,
-          );
-        }
-      }
-    }
-
-    const hieuSuatNcc = Array.from(nccMap.values())
-      .map((m) => {
-        const tyLeDungHanPhanTram =
-          m.soPhieuCoDonDat > 0
-            ? chiaAnToan(m.soPhieuDungHan * 100, m.soPhieuCoDonDat, 1)
-            : 0;
-        const tyLeGiaoDuPhanTram =
-          m.tongSlDat > 0
-            ? Math.min(100, chiaAnToan(m.tongSlThucNhan * 100, m.tongSlDat, 1))
-            : m.tongSlThucNhan > 0
-              ? 100
-              : 0;
-        const mauSoLoi = Math.max(m.tongSlThucNhan, m.tongSlLoiVaTra);
-        const tyLeHangLoiPhanTram =
-          mauSoLoi > 0
-            ? Math.min(100, chiaAnToan(m.tongSlLoiVaTra * 100, mauSoLoi, 1))
-            : 0;
-
-        return {
-          ...m,
-          tyLeDungHanPhanTram,
-          tyLeGiaoDuPhanTram,
-          tyLeHangLoiPhanTram,
-        };
-      })
-      .sort((a, b) => b.tongGiaTriNhap - a.tongGiaTriNhap);
-
     return {
       tuNgay: tu.toISOString(),
       denNgay: den.toISOString(),
-      soNgayGiaoChuan,
-      ghiChuCongThucDungHan: `Phiếu nhận gắn đơn đặt hàng có thời gian giao (ngày nhận − lúc gửi/lập đơn) ≤ ${soNgayGiaoChuan} ngày được tính là đúng hạn.`,
       tongQuanPo: {
         tongSoDon: tongSoDonHieuLuc,
         tongGiaTriPo,
@@ -697,7 +514,6 @@ export class BaoCaoPhanTichService {
       xuHuongPoTheoKy: Array.from(poKyMap.values()).sort((a, b) =>
         a.ky.localeCompare(b.ky),
       ),
-      hieuSuatNcc,
     };
   }
 

@@ -14,10 +14,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { KenhGuiDon, LyDoTraHang } from '@prisma/client';
 
 export class TaoNhaCungCapDto {
-  @ApiProperty({ description: 'Mã nhà cung cấp duy nhất', example: 'NCC001' })
+  @ApiPropertyOptional({ description: 'Mã nhà cung cấp duy nhất (tự sinh nếu bỏ trống)', example: 'NCC-0001' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã nhà cung cấp không được để trống' })
-  maNcc: string;
+  maNcc?: string;
 
   @ApiProperty({ description: 'Tên nhà cung cấp', example: 'Công ty CP Thực phẩm Bình An' })
   @IsString()

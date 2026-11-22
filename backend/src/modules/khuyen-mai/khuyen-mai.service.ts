@@ -16,6 +16,7 @@ import {
   xoaMemBanGhi,
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
+import { sinhMaTuDong } from '../../common/utils/sinh-ma.util';
 import {
   TaoKhuyenMaiDto,
   CapNhatKhuyenMaiDto,
@@ -264,14 +265,19 @@ export class KhuyenMaiService {
   }
 
   async taoKhuyenMai(chiNhanhId: string, creatorName: string, dto: TaoKhuyenMaiDto) {
+    const maKmChuan =
+      dto.maKm && dto.maKm.trim()
+        ? dto.maKm.trim()
+        : await sinhMaTuDong(this.prisma.khuyenMai, 'ma_km', 'KM');
+
     const tonTai = await this.prisma.khuyenMai.findFirst({
-      where: { ma_km: dto.maKm, da_xoa_vinh_vien_luc: null },
+      where: { ma_km: maKmChuan, da_xoa_vinh_vien_luc: null },
     });
 
     if (tonTai && tonTai.da_xoa_luc === null) {
       throw new ConflictException({
         maLoi: 'TRUNG_MA',
-        thongDiep: `Mã chương trình khuyến mãi '${dto.maKm}' đã tồn tại`,
+        thongDiep: `Mã chương trình khuyến mãi '${maKmChuan}' đã tồn tại`,
       });
     }
 
@@ -295,7 +301,7 @@ export class KhuyenMaiService {
       return tx.khuyenMai.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          ma_km: dto.maKm,
+          ma_km: maKmChuan,
           ten_km: dto.tenKm,
           loai: dto.loai,
           don_vi_giam: hopLe.donViGiam,

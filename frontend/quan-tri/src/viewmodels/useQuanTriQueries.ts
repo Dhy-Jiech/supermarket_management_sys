@@ -45,7 +45,6 @@ export function useBaoCaoPhanTichQueries(params: {
   denNgay?: string;
   top?: number;
   tieuChiTop?: 'soLuong' | 'doanhThu';
-  soNgayGiaoChuan?: number;
   hangHoaId?: string;
   donViId?: string;
   coQuyenBanHangKho?: boolean;
@@ -79,13 +78,11 @@ export function useBaoCaoPhanTichQueries(params: {
       'nhap-hang-ncc',
       params.tuNgay || '',
       params.denNgay || '',
-      params.soNgayGiaoChuan || 3,
     ],
     queryFn: () =>
       quanTriApi.layBaoCaoNhapHangNcc({
         tuNgay: params.tuNgay,
         denNgay: params.denNgay,
-        soNgayGiaoChuan: params.soNgayGiaoChuan,
       }),
     enabled: coBanHangKho,
   });
@@ -215,7 +212,35 @@ export function useThongBaoHeaderQueries(boLoc?: {
     },
     onError: (err: Error) => message.error(err.message),
   });
-  return { canhBao, thongKe, danhDauDaXem, danhDauDaXemTatCa };
+  const xoaCanhBao = useMutation({
+    mutationFn: (id: string) => quanTriApi.xoaCanhBao(id),
+    onSuccess: () => {
+      message.success('Đã xóa thông báo');
+      void qc.invalidateQueries({ queryKey: ['kho', 'canh-bao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  const xoaHangLoatCanhBao = useMutation({
+    mutationFn: (p: { chiDaXem?: boolean; nhomThongBao?: string }) =>
+      quanTriApi.xoaHangLoatCanhBao(p.chiDaXem ?? false, p.nhomThongBao),
+    onSuccess: (res, vars) => {
+      message.success(
+        vars.chiDaXem
+          ? `Đã xóa ${res.daXoa} thông báo đã đọc`
+          : `Đã xóa ${res.daXoa} thông báo`,
+      );
+      void qc.invalidateQueries({ queryKey: ['kho', 'canh-bao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+  return {
+    canhBao,
+    thongKe,
+    danhDauDaXem,
+    danhDauDaXemTatCa,
+    xoaCanhBao,
+    xoaHangLoatCanhBao,
+  };
 }
 
 export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
@@ -230,7 +255,7 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
   });
 
   const taoNhomHang = useMutation({
-    mutationFn: (body: { maNhom: string; tenNhom: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) =>
+    mutationFn: (body: { maNhom?: string; tenNhom: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) =>
       quanTriApi.taoNhomHang(body),
     onSuccess: () => {
       message.success('Đã thêm nhóm hàng mới');
@@ -408,7 +433,7 @@ export function useMuaHangQueries(
   });
 
   const taoNcc = useMutation({
-    mutationFn: (body: { maNcc: string; tenNcc: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) =>
+    mutationFn: (body: { maNcc?: string; tenNcc: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) =>
       quanTriApi.taoNhaCungCap(body),
     onSuccess: () => {
       message.success('Đã thêm nhà cung cấp');
@@ -633,6 +658,29 @@ export function useKhoCanDateQueries() {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const xoaCanhBao = useMutation({
+    mutationFn: (id: string) => quanTriApi.xoaCanhBao(id),
+    onSuccess: () => {
+      message.success('Đã xóa cảnh báo');
+      void qc.invalidateQueries({ queryKey: ['kho', 'canh-bao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const xoaHangLoatCanhBao = useMutation({
+    mutationFn: (p: { chiDaXem?: boolean; nhomThongBao?: string }) =>
+      quanTriApi.xoaHangLoatCanhBao(p.chiDaXem ?? false, p.nhomThongBao),
+    onSuccess: (res, vars) => {
+      message.success(
+        vars.chiDaXem
+          ? `Đã xóa ${res.daXoa} cảnh báo đã đọc`
+          : `Đã xóa ${res.daXoa} cảnh báo`,
+      );
+      void qc.invalidateQueries({ queryKey: ['kho', 'canh-bao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const xacNhanHuy = useMutation({
     mutationFn: (id: string) => quanTriApi.xacNhanPhieuHuyHang(id),
     onSuccess: () => {
@@ -658,6 +706,8 @@ export function useKhoCanDateQueries() {
     phieuHuy,
     capNhatMucCanhBao,
     danhDauDaXem,
+    xoaCanhBao,
+    xoaHangLoatCanhBao,
     xacNhanHuy,
     huyPhieuHuy,
   };
@@ -804,7 +854,7 @@ export function useKhachHangQueries(tuKhoa?: string, chiLayDaXoa = false) {
     onError: (err: Error) => message.error(err.message),
   });
   const taoMucVoucher = useMutation({
-    mutationFn: (body: { maMuc: string; soDiemCan: number; soTienGiam: number }) =>
+    mutationFn: (body: { maMuc?: string; soDiemCan: number; soTienGiam: number }) =>
       quanTriApi.taoMucVoucher(body),
     onSuccess: () => {
       message.success('Đã tạo mức voucher mới');

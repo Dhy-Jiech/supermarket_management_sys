@@ -1544,11 +1544,6 @@ export const MuaHangPage: React.FC = () => {
         confirmLoading={taoNcc.isPending || capNhatNcc.isPending}
       >
         <Form form={formNcc} layout="vertical">
-          {!nccDangSua && (
-            <Form.Item name="maNcc" label="Mã NCC" rules={[{ required: true }]}>
-              <Input />
-            </Form.Item>
-          )}
           <Form.Item name="tenNcc" label="Tên nhà cung cấp" rules={[{ required: true }]}>
             <Input />
           </Form.Item>

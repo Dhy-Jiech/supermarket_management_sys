@@ -1,5 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { CheckOutlined, CloseOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons';
+import {
+  CheckOutlined,
+  CloseOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
 import { layNhanTrangThai } from '@sieuthi/shared';
 import {
   Button,
@@ -33,6 +39,8 @@ export const KhoCanDatePage: React.FC = () => {
     phieuHuy,
     capNhatMucCanhBao,
     danhDauDaXem,
+    xoaCanhBao,
+    xoaHangLoatCanhBao,
     xacNhanHuy,
     huyPhieuHuy,
   } = useKhoCanDateQueries();
@@ -242,56 +250,127 @@ export const KhoCanDatePage: React.FC = () => {
               key: 'canh-bao',
               label: `Cảnh báo kho (${dsCanhBaoLoc.filter((c) => !c.daXem).length} mới)`,
               children: (
-                <Table<CanhBaoKhoQt>
-                  size="small"
-                  rowKey="id"
-                  loading={canhBao.isLoading}
-                  dataSource={dsCanhBaoLoc}
-                  pagination={{ pageSize: 10 }}
-                  columns={[
-                    {
-                      title: 'Loại',
-                      dataIndex: 'loai',
-                      width: 140,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                      Hiển thị tối đa 30 thông báo gần nhất. Thông báo cũ hơn 15–30 ngày sẽ được hệ thống tự động dọn dẹp hằng ngày.
+                    </Typography.Text>
+                    <Space size={8}>
+                      <Popconfirm
+                        title="Xóa tất cả cảnh báo đã đọc?"
+                        okText="Xóa"
+                        cancelText="Hủy"
+                        onConfirm={() => xoaHangLoatCanhBao.mutate({ chiDaXem: true })}
+                      >
+                        <Button
+                          size="small"
+                          icon={<DeleteOutlined />}
+                          disabled={!dsCanhBaoLoc.some((c) => c.daXem)}
+                          loading={xoaHangLoatCanhBao.isPending}
+                        >
+                          Xóa đã đọc
+                        </Button>
+                      </Popconfirm>
+                      <Popconfirm
+                        title="Xóa toàn bộ cảnh báo kho?"
+                        description="Hành động này không thể hoàn tác."
+                        okText="Xóa tất cả"
+                        okButtonProps={{ danger: true }}
+                        cancelText="Hủy"
+                        onConfirm={() => xoaHangLoatCanhBao.mutate({ chiDaXem: false })}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          icon={<DeleteOutlined />}
+                          disabled={dsCanhBaoLoc.length === 0}
+                          loading={xoaHangLoatCanhBao.isPending}
+                        >
+                          Xóa tất cả
+                        </Button>
+                      </Popconfirm>
+                    </Space>
+                  </div>
+                  <Table<CanhBaoKhoQt>
+                    size="small"
+                    rowKey="id"
+                    loading={canhBao.isLoading}
+                    dataSource={dsCanhBaoLoc}
+                    pagination={{ pageSize: 10 }}
+                    columns={[
+                      {
+                        title: 'Loại',
+                        dataIndex: 'loai',
+                        width: 140,
+                        render: (v) => {
+                          const t = layNhanTrangThai(v);
+                          return <Tag color={t.mau}>{t.nhan}</Tag>;
+                        },
                       },
-                    },
-                    {
-                      title: 'Mức độ',
-                      dataIndex: 'mucDo',
-                      width: 115,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
+                      {
+                        title: 'Mức độ',
+                        dataIndex: 'mucDo',
+                        width: 115,
+                        render: (v) => {
+                          const t = layNhanTrangThai(v);
+                          return <Tag color={t.mau}>{t.nhan}</Tag>;
+                        },
                       },
-                    },
-                    { title: 'Nội dung cảnh báo', dataIndex: 'noiDung' },
-                    {
-                      title: 'Thời gian',
-                      dataIndex: 'thoiGian',
-                      width: 155,
-                      render: (v) => dinhDangNgayGioVn(v),
-                    },
-                    {
-                      title: 'Trạng thái',
-                      width: 120,
-                      render: (_, r) =>
-                        r.daXem ? (
-                          <Tag color="default">Đã xem</Tag>
-                        ) : (
-                          <Button
-                            size="small"
-                            icon={<CheckOutlined />}
-                            onClick={() => danhDauDaXem.mutate(r.id)}
-                          >
-                            Đã xem
-                          </Button>
+                      { title: 'Nội dung cảnh báo', dataIndex: 'noiDung' },
+                      {
+                        title: 'Thời gian',
+                        dataIndex: 'thoiGian',
+                        width: 155,
+                        render: (v) => dinhDangNgayGioVn(v),
+                      },
+                      {
+                        title: 'Thao tác',
+                        width: 170,
+                        render: (_, r) => (
+                          <Space size={6}>
+                            {r.daXem ? (
+                              <Tag color="default" style={{ marginInlineEnd: 0 }}>
+                                Đã xem
+                              </Tag>
+                            ) : (
+                              <Button
+                                size="small"
+                                icon={<CheckOutlined />}
+                                onClick={() => danhDauDaXem.mutate(r.id)}
+                              >
+                                Đã xem
+                              </Button>
+                            )}
+                            <Popconfirm
+                              title="Xóa cảnh báo này?"
+                              okText="Xóa"
+                              okButtonProps={{ danger: true }}
+                              cancelText="Hủy"
+                              onConfirm={() => xoaCanhBao.mutate(r.id)}
+                            >
+                              <Button
+                                size="small"
+                                danger
+                                type="text"
+                                aria-label="Xóa cảnh báo"
+                                icon={<DeleteOutlined />}
+                              />
+                            </Popconfirm>
+                          </Space>
                         ),
-                    },
-                  ]}
-                />
+                      },
+                    ]}
+                  />
+                </div>
               ),
             },
             {

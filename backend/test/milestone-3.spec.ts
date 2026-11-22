@@ -10,7 +10,7 @@ import { AiProcessManagerService } from '../src/modules/van-hanh/ai-process-mana
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 import { SepayAdapter } from '../src/adapters/thanh-toan/sepay.adapter';
 
-describe('Milestone 3 (R3): Backend Proxy Endpoint Kiểm thử Ngoại quan AI & AiProcessManager', () => {
+describe('Milestone 3 (R3): Backend Proxy AI Camera thật (không Mock), Đăng ký SP & Reset dữ liệu huấn luyện', () => {
   let prisma: PrismaService;
   let aiProcessManager: AiProcessManagerService;
   let vanHanhService: VanHanhService;
@@ -56,88 +56,42 @@ describe('Milestone 3 (R3): Backend Proxy Endpoint Kiểm thử Ngoại quan AI 
     await prisma.$disconnect();
   });
 
-  it('1. POST /api/v1/ai/kiem-thu với nhóm Thực phẩm đóng gói (THUC_PHAM): Ngưỡng 0.85, 3 tiêu chí và kết luận ĐẠT', async () => {
-    const res = await vanHanhController.kiemThuAi({
-      nhomHang: 'THUC_PHAM',
-      anhBase64: 'data:image/jpeg;base64,mockframe_thucpham',
-      maHang: 'SUA001',
-    });
+  it('1. POST /api/v1/ai/kiem-thu không trả về Mock khi AI Server lỗi/ngoại tuyến mà báo lỗi 503 rõ ràng', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
-    expect(res).toBeDefined();
-    expect(res.nhomHang).toBe('THUC_PHAM');
-    expect(res.nguongDat).toBe(0.85);
-    expect(res.diemTongHop).toBeGreaterThanOrEqual(0.85);
-    expect(res.ketLuan).toBe('DAT');
-    expect(res.tieuChi).toHaveLength(3);
-    expect(res.tieuChi.map((t) => t.maTieuChi)).toEqual([
-      'bao_bi',
-      'ma_vach',
-      'han_dung',
-    ]);
-    expect(res.nhanDien?.maHangGoiY).toBe('SUA001');
-    expect(res.nhanDien?.maVachPhatHien).toBe('8934673100112');
+    let errCaught: any;
+    try {
+      await vanHanhController.kiemThuAi({
+        nhomHang: 'THUC_PHAM',
+        anhBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      });
+    } catch (e) {
+      errCaught = e;
+    }
+    expect(errCaught).toBeDefined();
+    expect(errCaught.getStatus()).toBe(503);
+    expect(errCaught.getResponse().maLoi).toBe('AI_KHONG_KHA_DUNG');
   });
 
-  it('2. POST /api/v1/ai/kiem-thu với nhóm Đồ gia dụng (GIA_DUNG): Ngưỡng 0.80, 3 tiêu chí và kết luận ĐẠT', async () => {
-    const res = await vanHanhController.kiemThuAi({
-      nhomHang: 'GIA_DUNG',
-      anhBase64: 'data:image/jpeg;base64,mockframe_giadung',
-      maHang: 'GD002',
-    });
-
-    expect(res).toBeDefined();
-    expect(res.nhomHang).toBe('GIA_DUNG');
-    expect(res.nguongDat).toBe(0.8);
-    expect(res.diemTongHop).toBeGreaterThanOrEqual(0.8);
-    expect(res.ketLuan).toBe('DAT');
-    expect(res.tieuChi).toHaveLength(3);
-    expect(res.tieuChi.map((t) => t.maTieuChi)).toEqual([
-      'hinh_dang',
-      'nhan_mac',
-      'be_mat',
-    ]);
-    expect(res.nhanDien?.maHangGoiY).toBe('GD002');
+  it('2. POST /api/v1/ai/kiem-thu từ chối khi thiếu dữ liệu ảnh hợp lệ (400)', async () => {
+    let errCaught: any;
+    try {
+      await vanHanhController.kiemThuAi({
+        nhomHang: 'THUC_PHAM',
+        anhBase64: '',
+      });
+    } catch (e) {
+      errCaught = e;
+    }
+    expect(errCaught).toBeDefined();
+    expect(errCaught.getStatus()).toBe(400);
+    expect(errCaught.getResponse().maLoi).toBe('DU_LIEU_KHONG_HOP_LE');
   });
 
-  it('3. POST /api/v1/ai/kiem-thu với nhóm Rau củ quả (RAU_CU): Ngưỡng 0.75, 3 tiêu chí và kết luận ĐẠT', async () => {
-    const res = await vanHanhController.kiemThuAi({
-      nhomHang: 'RAU_CU',
-      anhBase64: 'data:image/jpeg;base64,mockframe_raucu',
-      maHang: 'TAO001',
-    });
-
-    expect(res).toBeDefined();
-    expect(res.nhomHang).toBe('RAU_CU');
-    expect(res.nguongDat).toBe(0.75);
-    expect(res.diemTongHop).toBeGreaterThanOrEqual(0.75);
-    expect(res.ketLuan).toBe('DAT');
-    expect(res.tieuChi).toHaveLength(3);
-    expect(res.tieuChi.map((t) => t.maTieuChi)).toEqual([
-      'tuoi_moi',
-      'chung_loai',
-      'khong_khuyet_tat',
-    ]);
-    expect(res.nhanDien?.maHangGoiY).toBe('TAO001');
-  });
-
-  it('4. POST /api/v1/ai/kiem-thu với epKetQua = LOI: Trả về kết luận LOI kèm danh sách lý do lỗi', async () => {
-    const res = await vanHanhController.kiemThuAi({
-      nhomHang: 'THUC_PHAM',
-      anhBase64: 'data:image/jpeg;base64,mockframe_loi',
-      epKetQua: 'LOI',
-    });
-
-    expect(res).toBeDefined();
-    expect(res.ketLuan).toBe('LOI');
-    expect(res.diemTongHop).toBeLessThan(0.85);
-    expect(res.lyDoLoi?.length).toBeGreaterThan(0);
-  });
-
-  it('5. AiProcessManagerService: Tự dò đường dẫn bản build an toàn (không tự chạy nhầm bản Tkinter GUI)', () => {
+  it('3. AiProcessManagerService: Tự dò đường dẫn bản build an toàn (không tự chạy nhầm bản Tkinter GUI)', () => {
     const manager = new AiProcessManagerService();
     const kq = manager.doDuongDanBanBuildAi();
 
-    // Khi repo chưa có ai_server.exe (chỉ có bản GUI SupermarketDefectAI.exe), không được tự spawn bản GUI
     if (kq.loai === 'KHONG_TIM_THAY') {
       expect(kq.ghiChu).toContain('ai_server.exe');
     } else {
@@ -145,7 +99,7 @@ describe('Milestone 3 (R3): Backend Proxy Endpoint Kiểm thử Ngoại quan AI 
     }
   });
 
-  it('6. AiProcessManagerService: Kiểm tra /api/health trước để không spawn trùng & tự gọi /api/warmup', async () => {
+  it('4. AiProcessManagerService: Kiểm tra /api/health trước để không spawn trùng & tự gọi /api/warmup', async () => {
     const manager = new AiProcessManagerService();
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -187,7 +141,7 @@ describe('Milestone 3 (R3): Backend Proxy Endpoint Kiểm thử Ngoại quan AI 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('7. POST /api/v1/ai/kiem-thu & /api/v1/ai/phan-hoi: Chuyển tiếp chuẩn sang FastAPI /api/inspect & /api/feedback', async () => {
+  it('5. POST /api/v1/ai/kiem-thu & /api/v1/ai/phan-hoi: Chuyển tiếp chuẩn sang FastAPI /api/inspect & /api/feedback', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input, init) => {
@@ -247,5 +201,50 @@ describe('Milestone 3 (R3): Backend Proxy Endpoint Kiểm thử Ngoại quan AI 
     expect(phanHoi.thongDiep).toContain('Active Learning');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
-});
 
+  it('6. POST /api/v1/ai/dang-ky-san-pham: Gửi multipart ảnh mẫu sang /api/register để AI học sản phẩm mới', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.endsWith('/api/register')) {
+          expect(init?.method).toBe('POST');
+          expect(init?.body).toBeInstanceOf(FormData);
+          const fd = init?.body as FormData;
+          expect(fd.get('product_name')).toBe('tra_xanh_c2_dao');
+          expect(fd.getAll('files')).toHaveLength(2);
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              message: 'Đã đăng ký thành công sản phẩm tra_xanh_c2_dao',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/api/health')) {
+          return new Response(
+            JSON.stringify({
+              status: 'ok',
+              model_loaded: true,
+              faiss_vectors: 150,
+              patchcore_banks: 5,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+    const kq = await vanHanhController.dangKySanPhamAi({
+      tenSanPham: 'tra_xanh_c2_dao',
+      anhBase64List: [
+        'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      ],
+    });
+
+    expect(kq.thanhCong).toBe(true);
+    expect(kq.thongDiep).toContain('tra_xanh_c2_dao');
+    expect(fetchSpy).toHaveBeenCalled();
+  });
+});

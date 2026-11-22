@@ -339,12 +339,10 @@ describe('Hệ thống Báo cáo Phân tích & Biểu đồ (4 Tab, 10 Nhóm Ch�
     expect(tab1.chiSoHoaDon.aov).toBe(0);
     expect(tab1.chiSoHoaDon.upt).toBe(0);
     expect(tab1.theoPhuongThuc.every((p) => p.tyTrongPhanTram === 0)).toBe(true);
-    expect(tab1.gioCaoDiem).toBeNull();
     expect(tab1.ngayCaoDiem).toBeNull();
 
     expect(tab2Po.tongQuanPo.tongSoDon).toBe(0);
     expect(tab2Po.tongQuanPo.giaTriTrungBinhDon).toBe(0);
-    expect(tab2Po.hieuSuatNcc).toHaveLength(0);
     expect(tab2Gia.chuoiThoiGian).toHaveLength(0);
 
     expect(tab3.vongQuayTonKho.vongQuay).toBe(0);
@@ -377,35 +375,22 @@ describe('Hệ thống Báo cáo Phân tích & Biểu đồ (4 Tab, 10 Nhóm Ch�
     expect(tongTyTrong).toBeGreaterThanOrEqual(99.5);
     expect(tongTyTrong).toBeLessThanOrEqual(100.5);
 
-    expect(res.theoKhungGio).toHaveLength(24);
     expect(res.theoThuTrongTuan).toHaveLength(7);
-    expect(res.heatmapThuGio).toHaveLength(7 * 24);
-    expect(res.gioCaoDiem).not.toBeNull();
     expect(res.ngayCaoDiem).not.toBeNull();
     expect(res.topBanChay.length).toBeGreaterThan(0);
     expect(res.topBanCham.length).toBeGreaterThan(0);
   });
 
-  it('3. Tab 2 (PO, Hiệu suất NCC có hàng lỗi trả NCC & Biến động giá nhập theo ĐVT)', async () => {
+  it('3. Tab 2 (PO & Biến động giá nhập theo ĐVT)', async () => {
     const homNay = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
     const poRes = await baoCaoPhanTich.baoCaoNhapHangNcc(chiNhanhId, {
       tuNgay: homNay,
       denNgay: homNay,
-      soNgayGiaoChuan: '3',
     });
 
     expect(poRes.tongQuanPo.tongSoDon).toBeGreaterThanOrEqual(1);
     // 18 chai đạt chuẩn × 6.000đ = 108.000đ (hàng lỗi không tính vào giá trị chốt)
     expect(poRes.tongQuanPo.tongGiaTriPo).toBeGreaterThanOrEqual(108000);
-
-    const ncc1Perf = poRes.hieuSuatNcc.find((n) => n.nccId === ncc1Id);
-    expect(ncc1Perf).toBeDefined();
-    expect(ncc1Perf!.tyLeDungHanPhanTram).toBe(100);
-    // 18 chai đạt chuẩn / 20 đặt = 90%
-    expect(ncc1Perf!.tyLeGiaoDuPhanTram).toBe(90);
-    // 2 chai lỗi tại phiếu nhận + 1 chai trả NCC lý do LOI = 3 / 18 thực nhập đạt = 16.7%
-    expect(ncc1Perf!.tongSlLoiVaTra).toBe(3);
-    expect(ncc1Perf!.tyLeHangLoiPhanTram).toBe(16.7);
 
     // Biến động giá nhập theo Thùng 12 (hệ số 12): NCC1 = 6.000 * 12 = 72.000đ, NCC2 = 6.500 * 12 = 78.000đ
     const giaRes = await baoCaoPhanTich.baoCaoBienDongGiaNhap(chiNhanhId, {

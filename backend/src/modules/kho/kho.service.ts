@@ -726,6 +726,8 @@ export class KhoService {
     daXem?: boolean,
     nhomThongBao?: string,
     mucDoNghiemTrong?: string,
+    gioiHan = 30,
+    trang = 1,
   ) {
     const where: any = { chi_nhanh_id: chiNhanhId };
     if (loai) where.loai = loai;
@@ -734,6 +736,10 @@ export class KhoService {
     if (nhomChuan) where.nhom_thong_bao = nhomChuan;
     const mucDoChuan = chuanHoaMucDoNghiemTrong(mucDoNghiemTrong);
     if (mucDoChuan) where.muc_do_nghiem_trong = mucDoChuan;
+
+    const take = Math.min(100, Math.max(1, Number(gioiHan) || 30));
+    const page = Math.max(1, Number(trang) || 1);
+    const skip = (page - 1) * take;
 
     const danhSach = await this.prisma.canhBao.findMany({
       where,
@@ -754,6 +760,8 @@ export class KhoService {
         { so_ngay_con_lai: 'asc' },
         { thoi_gian: 'desc' },
       ],
+      skip,
+      take,
     });
 
     return danhSach.map((cb) => {
@@ -854,6 +862,90 @@ export class KhoService {
       where: { id },
       data: { da_xem: true },
     });
+  }
+
+  /**
+   * Xóa 1 thông báo / cảnh báo (chỉ áp dụng cho bản ghi của chi nhánh hiện tại)
+   */
+  async xoaCanhBao(chiNhanhId: string, id: string) {
+    const tonTai = await this.prisma.canhBao.findFirst({
+      where: { id, chi_nhanh_id: chiNhanhId },
+    });
+    if (!tonTai) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Thông báo/cảnh báo không tồn tại',
+      });
+    }
+
+    await this.prisma.canhBao.delete({ where: { id } });
+    return {
+      daXoa: 1,
+      id,
+      thongDiep: 'Đã xóa thông báo thành công',
+    };
+  }
+
+  /**
+   * Xóa hàng loạt thông báo / cảnh báo (tất cả hoặc chỉ các mục đã đọc, tùy chọn theo nhóm)
+   */
+  async xoaHangLoatCanhBao(
+    chiNhanhId: string,
+    chiDaXem = false,
+    nhomThongBao?: string,
+  ) {
+    const where: Record<string, unknown> = {
+      chi_nhanh_id: chiNhanhId,
+    };
+    if (chiDaXem) {
+      where.da_xem = true;
+    }
+    const nhomChuan = chuanHoaNhomThongBao(nhomThongBao);
+    if (nhomChuan) {
+      where.nhom_thong_bao = nhomChuan;
+    }
+
+    const res = await this.prisma.canhBao.deleteMany({ where });
+    return {
+      daXoa: res.count,
+      chiDaXem,
+      nhomThongBao: nhomChuan ?? null,
+    };
+  }
+
+  /**
+   * Tự động dọn dẹp thông báo/cảnh báo cũ hơn cấu hình he_thong.so_ngay_luu_thong_bao (mặc định 30 ngày, giới hạn 15–30 ngày)
+   */
+  async donDepCanhBaoCu(chiNhanhId?: string, soNgayOverride?: number) {
+    let soNgayLuu = 30;
+    if (typeof soNgayOverride === 'number' && Number.isFinite(soNgayOverride)) {
+      soNgayLuu = Math.min(30, Math.max(15, Math.floor(soNgayOverride)));
+    } else {
+      const ch = await this.prisma.cauHinh.findFirst({
+        where: {
+          ten_tham_so: 'he_thong.so_ngay_luu_thong_bao',
+          ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+        },
+      });
+      const parsed = Number(ch?.gia_tri);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        soNgayLuu = Math.min(30, Math.max(15, Math.floor(parsed)));
+      }
+    }
+
+    const mocThoiGian = new Date(Date.now() - soNgayLuu * 24 * 60 * 60 * 1000);
+    const res = await this.prisma.canhBao.deleteMany({
+      where: {
+        ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+        tao_luc: { lt: mocThoiGian },
+      },
+    });
+
+    return {
+      daXoa: res.count,
+      soNgayLuu,
+      mocThoiGian: mocThoiGian.toISOString(),
+    };
   }
 
   // ============================================================================

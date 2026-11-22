@@ -7,6 +7,7 @@ import {
   CheckOutlined,
   ClockCircleOutlined,
   DatabaseOutlined,
+  DeleteOutlined,
   ExclamationCircleOutlined,
   GiftOutlined,
   InfoCircleOutlined,
@@ -31,6 +32,7 @@ import {
   List,
   Menu,
   Modal,
+  Popconfirm,
   Popover,
   Segmented,
   Space,
@@ -175,12 +177,18 @@ export const KhungQuanTriView: React.FC = () => {
   const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
   const [formDoiMk] = Form.useForm();
 
-  const { canhBao, thongKe, danhDauDaXem, danhDauDaXemTatCa } =
-    useThongBaoHeaderQueries({
-      nhomThongBao: nhomThongBaoDangChon,
-      mucDoNghiemTrong: mucDoDangChon,
-      daXem: chiChuaDoc ? false : undefined,
-    });
+  const {
+    canhBao,
+    thongKe,
+    danhDauDaXem,
+    danhDauDaXemTatCa,
+    xoaCanhBao,
+    xoaHangLoatCanhBao,
+  } = useThongBaoHeaderQueries({
+    nhomThongBao: nhomThongBaoDangChon,
+    mucDoNghiemTrong: mucDoDangChon,
+    daXem: chiChuaDoc ? false : undefined,
+  });
   const { doiMatKhauCaNhan } = useHeThongVanHanhQueries();
 
   const dsThongBao = useMemo(() => {
@@ -452,30 +460,48 @@ export const KhungQuanTriView: React.FC = () => {
                               : '#3b82f6'
                         }`,
                   }}
-                  actions={
-                    item.daXem
-                      ? [<Tag key="read">Đã đọc</Tag>]
-                      : [
-                          <Button
-                            key="mark"
-                            type="link"
-                            size="small"
-                            onClick={async () => {
-                              try {
-                                await danhDauDaXem.mutateAsync(item.id);
-                              } catch (err) {
-                                message.error(
-                                  err instanceof Error
-                                    ? err.message
-                                    : 'Không thể đánh dấu đã đọc',
-                                );
-                              }
-                            }}
-                          >
-                            Đã đọc
-                          </Button>,
-                        ]
-                  }
+                  actions={[
+                    item.daXem ? (
+                      <Tag key="read" style={{ marginInlineEnd: 0 }}>
+                        Đã đọc
+                      </Tag>
+                    ) : (
+                      <Button
+                        key="mark"
+                        type="link"
+                        size="small"
+                        onClick={async () => {
+                          try {
+                            await danhDauDaXem.mutateAsync(item.id);
+                          } catch (err) {
+                            message.error(
+                              err instanceof Error
+                                ? err.message
+                                : 'Không thể đánh dấu đã đọc',
+                            );
+                          }
+                        }}
+                      >
+                        Đã đọc
+                      </Button>
+                    ),
+                    <Popconfirm
+                      key="del"
+                      title="Xóa thông báo này?"
+                      okText="Xóa"
+                      okButtonProps={{ danger: true }}
+                      cancelText="Hủy"
+                      onConfirm={() => xoaCanhBao.mutate(item.id)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        aria-label="Xóa thông báo"
+                        icon={<DeleteOutlined />}
+                      />
+                    </Popconfirm>,
+                  ]}
                 >
                   <List.Item.Meta
                     title={
@@ -518,18 +544,80 @@ export const KhungQuanTriView: React.FC = () => {
           />
         )}
       </div>
+
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          marginTop: 8,
+          paddingTop: 8,
+          borderTop: '1px solid #e2e8f0',
+        }}
+      >
+        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+          Tự động xóa sau 15–30 ngày
+        </Typography.Text>
+        <Space size={4}>
+          <Popconfirm
+            title="Xóa tất cả thông báo đã đọc?"
+            okText="Xóa"
+            cancelText="Hủy"
+            onConfirm={() =>
+              xoaHangLoatCanhBao.mutate({
+                chiDaXem: true,
+                nhomThongBao: nhomThongBaoDangChon,
+              })
+            }
+          >
+            <Button
+              size="small"
+              type="text"
+              icon={<DeleteOutlined />}
+              disabled={!dsThongBao.some((i) => i.daXem)}
+              loading={xoaHangLoatCanhBao.isPending}
+            >
+              Xóa đã đọc
+            </Button>
+          </Popconfirm>
+          <Popconfirm
+            title="Xóa tất cả thông báo trong mục này?"
+            okText="Xóa tất cả"
+            okButtonProps={{ danger: true }}
+            cancelText="Hủy"
+            onConfirm={() =>
+              xoaHangLoatCanhBao.mutate({
+                chiDaXem: false,
+                nhomThongBao: nhomThongBaoDangChon,
+              })
+            }
+          >
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              disabled={dsThongBao.length === 0}
+              loading={xoaHangLoatCanhBao.isPending}
+            >
+              Xóa tất cả
+            </Button>
+          </Popconfirm>
+        </Space>
+      </div>
     </div>
   );
 
   const vaiTroNhan = layNhanTrangThai(nguoiDung?.vaiTroMa || 'QUAN_LY');
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
+    <Layout className="qt-shell-layout">
       <Layout.Sider
         breakpoint="lg"
         collapsedWidth={68}
         width={256}
-        style={{ background: '#0b1628', borderRight: '1px solid rgba(148,163,184,0.14)' }}
+        className="qt-shell-sider"
       >
         <div className="qt-sider-brand">
           <span className="qt-sider-logo-mark" aria-hidden="true">
@@ -555,20 +643,8 @@ export const KhungQuanTriView: React.FC = () => {
         />
       </Layout.Sider>
 
-      <Layout>
-        <Layout.Header
-          style={{
-            background: '#ffffff',
-            padding: '0 22px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            borderBottom: '1px solid #e2e8f0',
-            position: 'sticky',
-            top: 0,
-            zIndex: 20,
-          }}
-        >
+      <Layout className="qt-shell-main">
+        <Layout.Header className="qt-shell-header">
           <Space size={10}>
             <Typography.Text strong style={{ fontSize: 16, color: '#0b1628' }}>
               {nhanTrangHienTai}
@@ -613,7 +689,7 @@ export const KhungQuanTriView: React.FC = () => {
           </Space>
         </Layout.Header>
 
-        <Layout.Content style={{ padding: 20, background: 'var(--qt-bg)' }}>
+        <Layout.Content className="qt-shell-content">
           {noiDungTrang()}
         </Layout.Content>
       </Layout>

@@ -920,7 +920,7 @@ export class BanHangService {
           khuyenMaiId: chiTiet.khuyen_mai_id,
           tenKhuyenMai:
             kqDong.khuyenMaiDuocChon?.tenKm ??
-            (kqDong.tienGiamPhanBo > 0 && !giamTayHoaDon ? kmHoaDonTotNhat?.ten_km ?? null : null),
+            (kqDong.tienGiamPhanBo > 0 && !giamTayHoaDon ? kmHoaDonTotNhat?.tenKm ?? null : null),
           tienGiamDong: kqDong.tienGiamKhuyenMai + kqDong.tienGiamTay,
           thanhTien: Number(chiTiet.thanh_tien),
         });

@@ -81,7 +81,6 @@ export const TongQuanPage: React.FC = () => {
   );
   const [topN, setTopN] = useState<number>(10);
   const [tieuChiTop, setTieuChiTop] = useState<'soLuong' | 'doanhThu'>('soLuong');
-  const [soNgayGiaoChuan, setSoNgayGiaoChuan] = useState<number>(3);
   const [hangHoaIdChon, setHangHoaIdChon] = useState<string | undefined>(undefined);
   const [donViIdChon, setDonViIdChon] = useState<string | undefined>(undefined);
 
@@ -101,7 +100,6 @@ export const TongQuanPage: React.FC = () => {
     denNgay,
     top: topN,
     tieuChiTop,
-    soNgayGiaoChuan,
     hangHoaId: hangHoaIdChon,
     donViId: donViIdChon,
     coQuyenBanHangKho,
@@ -188,13 +186,11 @@ export const TongQuanPage: React.FC = () => {
                 danhSachHangHoa={danhSachHangHoa.data || []}
                 hangHoaIdChon={hangHoaIdChon}
                 donViIdChon={donViIdChon}
-                soNgayGiaoChuan={soNgayGiaoChuan}
                 onDoiHangHoa={(id) => {
                   setHangHoaIdChon(id);
                   setDonViIdChon(undefined);
                 }}
                 onDoiDonVi={setDonViIdChon}
-                onDoiSoNgayGiaoChuan={setSoNgayGiaoChuan}
               />
             ),
           },

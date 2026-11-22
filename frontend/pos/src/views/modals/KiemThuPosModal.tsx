@@ -4,19 +4,22 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  Database,
   Eye,
   Loader2,
+  PlusCircle,
   RefreshCw,
   RotateCcw,
   Scan,
   ShoppingCart,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
+  Upload,
   Video,
   VideoOff,
   X,
 } from 'lucide-react';
-import type { NhomHangKiemThu } from '../../models/types';
 import {
   CAU_HINH_TU_DONG_CHUP,
   tinhDoLechKhungHinh,
@@ -28,15 +31,6 @@ interface KiemThuPosModalProps {
   mo: boolean;
   onDong: () => void;
 }
-
-const DANH_SACH_PROFILE: Array<{
-  id: NhomHangKiemThu;
-  nhan: string;
-}> = [
-  { id: 'THUC_PHAM', nhan: 'Thực phẩm đóng gói (≥ 85%)' },
-  { id: 'GIA_DUNG', nhan: 'Đồ gia dụng (≥ 80%)' },
-  { id: 'RAU_CU', nhan: 'Rau củ quả (≥ 75%)' },
-];
 
 const DANH_SACH_LOP_LOI = [
   { id: 0, nhan: '0 - Mất nắp / Lỗi nắp' },
@@ -57,36 +51,49 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
     trangThaiDichVuAi,
     thongTinAi,
     trangThaiAi,
-    nhomDangChon,
+    cheDoModal,
     dangXuLy,
     ketQuaHienTai,
+    loiKiemThu,
     dangHienAnhKetQua,
     tuDongChupKhiDungYen,
     trangThaiTuDongChup,
     tienDoGiuYen,
-    cheDoEpKetQua,
     thongBaoThaoTac,
+    tenSanPhamDangKy,
+    danhSachAnhMau,
+    dangDangKySp,
+    thongBaoDangKySp,
+    dangResetDuLieu,
+    thongBaoReset,
     dangGuiPhanHoi,
     maLopLoiBoSot,
     thongBaoPhanHoi,
+    datCheDoModal,
     kiemTraTrangThaiAi,
     khoiDongCamera,
     tatCamera,
     doiCamera,
-    chuyenNhomHang,
     datTuDongChupKhiDungYen,
     capNhatTrangThaiTuDongChup,
     quayLaiLivePreview,
-    datCheDoEpKetQua,
     datMaLopLoiBoSot,
     chupVaNhanDien,
     guiPhanHoi,
+    datTenSanPhamDangKy,
+    chupThemAnhMau,
+    themAnhMauBase64,
+    xoaAnhMau,
+    xoaTatCaAnhMau,
+    guiDangKySanPham,
+    resetDuLieuDaHuanLuyen,
     themVaoGioHang,
     xoaThongBao,
     resetKiemThu,
   } = useKiemThuStore();
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const motionCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevGrayRef = useRef<Uint8ClampedArray | null>(null);
   const lastInspectedGrayRef = useRef<Uint8ClampedArray | null>(null);
@@ -138,7 +145,12 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
   }, [mo, dangNapSanAi, kiemTraTrangThaiAi]);
 
   const xuLyChupThuCong = useCallback(() => {
-    if (useKiemThuStore.getState().dangXuLy) return;
+    const state = useKiemThuStore.getState();
+    if (state.cheDoModal === 'DANG_KY_SP') {
+      chupThemAnhMau(videoRef.current);
+      return;
+    }
+    if (state.dangXuLy) return;
     if (!motionCanvasRef.current && typeof document !== 'undefined') {
       motionCanvasRef.current = document.createElement('canvas');
     }
@@ -150,7 +162,7 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
     motionPhaseRef.current = 'DONE';
     stillSinceRef.current = null;
     void chupVaNhanDien(videoRef.current);
-  }, [chupVaNhanDien]);
+  }, [chupThemAnhMau, chupVaNhanDien]);
 
   // Phím tắt chụp ảnh: Space hoặc Enter chụp ngay (bỏ qua khi đang nhập trong INPUT/TEXTAREA/SELECT)
   useEffect(() => {
@@ -169,9 +181,9 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mo, xuLyChupThuCong]);
 
-  // Tự động chụp sau 0,5s đứng yên (phát hiện chuyển động -> giữ yên 500ms -> chụp 1 lần)
+  // Tự động chụp sau 0,5s đứng yên (chỉ chạy ở chế độ KIEM_THU)
   useEffect(() => {
-    if (!mo || !dangBatCamera || !tuDongChupKhiDungYen) {
+    if (!mo || !dangBatCamera || !tuDongChupKhiDungYen || cheDoModal !== 'KIEM_THU') {
       return;
     }
 
@@ -250,12 +262,36 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
     mo,
     dangBatCamera,
     tuDongChupKhiDungYen,
+    cheDoModal,
     capNhatTrangThaiTuDongChup,
     quayLaiLivePreview,
     chupVaNhanDien,
   ]);
 
   if (!mo) return null;
+
+  const xuLyTaiAnhTuMay = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          themAnhMauBase64(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = '';
+  };
+
+  const xuLyResetDuLieuAi = async () => {
+    const dongY = window.confirm(
+      'Xóa toàn bộ dữ liệu sản phẩm và phản hồi đã huấn luyện của AI (FAISS, PatchCore, Feedback)?\n\nLưu ý: Các mô hình gốc YOLO/DINOv2 vẫn được giữ nguyên và AI Camera sẽ tự khởi động lại ở trạng thái sạch.',
+    );
+    if (!dongY) return;
+    await resetDuLieuDaHuanLuyen();
+  };
 
   const xuLyDong = () => {
     resetBoTheoDoiRung();
@@ -318,11 +354,56 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
       >
         {/* Header */}
         <div className="pos-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Camera size={20} color="var(--accent-primary)" />
-            <span style={{ fontWeight: 700, fontSize: 16 }}>
-              KIỂM THỬ CAMERA AI — NHẬN DIỆN & PHÁT HIỆN LỖI SẢN PHẨM
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Camera size={20} color="var(--accent-primary)" />
+              <span style={{ fontWeight: 700, fontSize: 16 }}>
+                CAMERA AI — NHẬN DIỆN &amp; PHÁT HIỆN LỖI SẢN PHẨM
+              </span>
+            </div>
+            <div
+              style={{
+                display: 'inline-flex',
+                gap: 4,
+                padding: 3,
+                background: '#e2e8f0',
+                borderRadius: 8,
+              }}
+              role="tablist"
+              aria-label="Chế độ Camera AI"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cheDoModal === 'KIEM_THU'}
+                className={`btn ${cheDoModal === 'KIEM_THU' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ height: 30, padding: '0 12px', fontSize: 12.5 }}
+                onClick={() => datCheDoModal('KIEM_THU')}
+              >
+                <Scan size={14} /> Kiểm thử lỗi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cheDoModal === 'DANG_KY_SP'}
+                className={`btn ${cheDoModal === 'DANG_KY_SP' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ height: 30, padding: '0 12px', fontSize: 12.5 }}
+                onClick={() => {
+                  datCheDoModal('DANG_KY_SP');
+                  fileInputRef.current?.click();
+                }}
+              >
+                <PlusCircle size={14} /> Thêm SP cho AI học
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={xuLyTaiAnhTuMay}
+              />
+            </div>
           </div>
           <button
             type="button"
@@ -396,35 +477,6 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                 </select>
               </div>
             )}
-
-            {/* Bộ chọn profile gọn ngay trên cùng giao diện 1 camera */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <label
-                htmlFor="profile-select"
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                Nhóm kiểm thử:
-              </label>
-              <select
-                id="profile-select"
-                className="pos-input"
-                style={{ height: 32, fontSize: 12, padding: '0 8px' }}
-                value={nhomDangChon}
-                onChange={(e) =>
-                  chuyenNhomHang(e.target.value as NhomHangKiemThu)
-                }
-              >
-                {DANH_SACH_PROFILE.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nhan}
-                  </option>
-                ))}
-              </select>
-            </div>
 
             <button
               type="button"
@@ -621,7 +673,6 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                         }}
                       >
                         <span>[+] Khung ngắm sản phẩm</span>
-                        <span>{nhomDangChon}</span>
                       </div>
                       <div
                         style={{
@@ -862,8 +913,12 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                 alignItems: 'center',
               }}
             >
-              <span>Kết quả phân tích ngoại quan</span>
-              {ketQuaHienTai && (
+              <span>
+                {cheDoModal === 'DANG_KY_SP'
+                  ? 'Thêm sản phẩm cho AI nhận diện'
+                  : 'Kết quả phân tích ngoại quan'}
+              </span>
+              {cheDoModal === 'KIEM_THU' && ketQuaHienTai && (
                 <span
                   style={{
                     fontSize: 11,
@@ -875,9 +930,284 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                   Xử lý: {ketQuaHienTai.thoiGianXuLyMs}ms
                 </span>
               )}
+              {thongTinAi && (
+                <span
+                  className="tabular-nums"
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                    textTransform: 'none',
+                  }}
+                >
+                  <Database size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                  FAISS: {thongTinAi.faissVectors} · PatchCore: {thongTinAi.patchcoreBanks}
+                </span>
+              )}
             </div>
 
-            {!ketQuaHienTai && !dangXuLy && (
+            {cheDoModal === 'DANG_KY_SP' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)',
+                    background: '#ffffff',
+                    border: '1px solid var(--border-default)',
+                    borderRadius: 8,
+                    padding: '10px 12px',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Chụp <strong>3–8 góc ảnh sản phẩm nguyên vẹn</strong> (hoặc tải ảnh từ máy) rồi
+                  bấm <strong>Huấn luyện &amp; Lưu vào AI</strong>. Lần sau đưa sản phẩm vào camera,
+                  AI sẽ tự định danh và phát hiện lỗi (móp, rách nhãn, mất nắp...).
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ai-enroll-product-name"
+                    style={{
+                      display: 'block',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      marginBottom: 4,
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    Tên hoặc mã sản phẩm (để AI ghi nhớ)
+                  </label>
+                  <input
+                    id="ai-enroll-product-name"
+                    type="text"
+                    className="pos-input"
+                    style={{ width: '100%', height: 38, fontSize: 13.5 }}
+                    placeholder="VD: tra_xanh_c2_dao hoặc Nước ngọt Coca-Cola 320ml"
+                    value={tenSanPhamDangKy}
+                    onChange={(e) => datTenSanPhamDangKy(e.target.value)}
+                    disabled={dangDangKySp}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ flex: 1, height: 38, fontSize: 13 }}
+                    disabled={dangDangKySp}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload size={15} /> Chọn / Chèn ảnh sản phẩm từ máy
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 38, fontSize: 13 }}
+                    disabled={!dangBatCamera || dangDangKySp}
+                    onClick={() => chupThemAnhMau(videoRef.current)}
+                  >
+                    <Camera size={15} /> Chụp từ Camera
+                  </button>
+                </div>
+
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 6,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <span className="tabular-nums">
+                      Ảnh mẫu đã chèn ({danhSachAnhMau.length}/12)
+                    </span>
+                    {danhSachAnhMau.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ height: 24, padding: '0 8px', fontSize: 11.5 }}
+                        onClick={xoaTatCaAnhMau}
+                        disabled={dangDangKySp}
+                      >
+                        Xóa tất cả ảnh
+                      </button>
+                    )}
+                  </div>
+
+                  {danhSachAnhMau.length === 0 ? (
+                    <button
+                      type="button"
+                      disabled={dangDangKySp}
+                      onClick={() => fileInputRef.current?.click()}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const files = e.dataTransfer?.files;
+                        if (!files) return;
+                        Array.from(files).forEach((file) => {
+                          if (!file.type.startsWith('image/')) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              themAnhMauBase64(reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                      }}
+                      style={{
+                        width: '100%',
+                        border: '1.5px dashed var(--accent-primary)',
+                        borderRadius: 8,
+                        padding: '26px 14px',
+                        textAlign: 'center',
+                        color: 'var(--text-secondary)',
+                        fontSize: 12.5,
+                        background: '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Upload
+                        size={22}
+                        color="var(--accent-primary)"
+                        style={{ marginBottom: 6 }}
+                      />
+                      <div>
+                        <strong>Bấm vào đây để mở bảng chọn ảnh</strong> hoặc kéo thả nhiều ảnh
+                        sản phẩm nguyên vẹn vào khung này.
+                      </div>
+                    </button>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                        gap: 8,
+                        maxHeight: 200,
+                        overflowY: 'auto',
+                        padding: 4,
+                        background: '#ffffff',
+                        border: '1px solid var(--border-default)',
+                        borderRadius: 8,
+                      }}
+                    >
+                      {danhSachAnhMau.map((img, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            position: 'relative',
+                            borderRadius: 6,
+                            overflow: 'hidden',
+                            border: '1px solid var(--border-default)',
+                            aspectRatio: '4 / 3',
+                          }}
+                        >
+                          <img
+                            src={img}
+                            alt={`Ảnh mẫu ${idx + 1}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => xoaAnhMau(idx)}
+                            aria-label={`Xóa ảnh mẫu ${idx + 1}`}
+                            style={{
+                              position: 'absolute',
+                              top: 3,
+                              right: 3,
+                              width: 20,
+                              height: 20,
+                              borderRadius: '50%',
+                              border: 'none',
+                              background: 'rgba(15, 23, 42, 0.78)',
+                              color: '#ffffff',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%', height: 42, fontSize: 14, fontWeight: 700 }}
+                  disabled={
+                    dangDangKySp ||
+                    !tenSanPhamDangKy.trim() ||
+                    danhSachAnhMau.length === 0
+                  }
+                  onClick={() => void guiDangKySanPham()}
+                >
+                  {dangDangKySp ? (
+                    <>
+                      <Loader2 size={16} className="spin-animate" /> Đang trích xuất đặc trưng &amp;
+                      lưu vào AI...
+                    </>
+                  ) : (
+                    <>
+                      <PlusCircle size={16} /> Huấn luyện &amp; Lưu sản phẩm vào AI (
+                      {danhSachAnhMau.length} ảnh)
+                    </>
+                  )}
+                </button>
+
+                {thongBaoDangKySp && (
+                  <div
+                    role="status"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      background: thongBaoDangKySp.thanhCong ? '#ecfdf5' : '#fef2f2',
+                      border: `1px solid ${thongBaoDangKySp.thanhCong ? '#34d399' : '#fca5a5'}`,
+                      color: thongBaoDangKySp.thanhCong ? '#065f46' : '#991b1b',
+                    }}
+                  >
+                    {thongBaoDangKySp.noiDung}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+            {loiKiemThu && !dangXuLy && (
+              <div
+                role="alert"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 8,
+                  background: '#fef2f2',
+                  border: '1.5px solid #ef4444',
+                  color: '#991b1b',
+                  fontSize: 13,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                }}
+              >
+                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                    Không thể phân tích bằng AI Camera
+                  </div>
+                  <div>{loiKiemThu}</div>
+                </div>
+              </div>
+            )}
+
+            {!ketQuaHienTai && !dangXuLy && !loiKiemThu && (
               <div
                 style={{
                   display: 'flex',
@@ -1314,6 +1644,8 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                 )}
               </div>
             )}
+              </>
+            )}
           </div>
         </div>
 
@@ -1324,49 +1656,46 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
           }}
         >
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
-              fontSize: 12,
+              gap: 10,
+              flexWrap: 'wrap',
             }}
           >
-            <span style={{ color: 'var(--text-secondary)' }}>
-              Mô phỏng Tester:
-            </span>
             <button
               type="button"
-              className={`btn ${
-                cheDoEpKetQua === null ? 'btn-primary' : 'btn-ghost'
-              }`}
-              style={{ height: 28, padding: '0 8px', fontSize: 11 }}
-              onClick={() => datCheDoEpKetQua(null)}
+              className="btn btn-danger"
+              style={{ height: 34, padding: '0 12px', fontSize: 12.5, gap: 6 }}
+              disabled={dangResetDuLieu || dangDangKySp}
+              onClick={() => void xuLyResetDuLieuAi()}
+              title="Xóa toàn bộ sản phẩm và phản hồi đã huấn luyện của AI (FAISS, PatchCore, Feedback)"
             >
-              Tự nhiên
+              {dangResetDuLieu ? (
+                <Loader2 size={14} className="spin-animate" />
+              ) : (
+                <Trash2 size={14} />
+              )}
+              {dangResetDuLieu ? 'Đang reset dữ liệu AI...' : 'Reset dữ liệu đã huấn luyện'}
             </button>
-            <button
-              type="button"
-              className={`btn ${
-                cheDoEpKetQua === 'DAT' ? 'btn-primary' : 'btn-ghost'
-              }`}
-              style={{ height: 28, padding: '0 8px', fontSize: 11 }}
-              onClick={() => datCheDoEpKetQua('DAT')}
-            >
-              Ép ĐẠT
-            </button>
-            <button
-              type="button"
-              className={`btn ${
-                cheDoEpKetQua === 'LOI' ? 'btn-danger' : 'btn-ghost'
-              }`}
-              style={{ height: 28, padding: '0 8px', fontSize: 11 }}
-              onClick={() => datCheDoEpKetQua('LOI')}
-            >
-              Ép LỖI
-            </button>
+
+            {thongBaoReset && (
+              <span
+                role="status"
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: thongBaoReset.thanhCong ? '#065f46' : '#991b1b',
+                }}
+              >
+                {thongBaoReset.noiDung}
+              </span>
+            )}
           </div>
 
           <button type="button" className="btn btn-ghost" onClick={xuLyDong}>

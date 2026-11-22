@@ -29,24 +29,9 @@ export interface DoanhThuPhuongThucItem {
   tyTrongPhanTram: number;
 }
 
-export interface DoanhThuKhungGioItem {
-  gio: number;
-  nhanGio: string;
-  soHoaDon: number;
-  doanhThu: number;
-}
-
 export interface DoanhThuThuTrongTuanItem {
   thu: number; // 1 = Thứ 2 ... 7 = Chủ nhật
   tenThu: string;
-  soHoaDon: number;
-  doanhThu: number;
-}
-
-export interface OHeatmapThuGio {
-  thu: number;
-  tenThu: string;
-  gio: number;
   soHoaDon: number;
   doanhThu: number;
 }
@@ -74,11 +59,8 @@ export interface BaoCaoBanHangHieuSuat {
   };
   xuHuongTheoNgay: DiemXuHuongHoaDon[];
   theoPhuongThuc: DoanhThuPhuongThucItem[];
-  theoKhungGio: DoanhThuKhungGioItem[];
-  gioCaoDiem: DoanhThuKhungGioItem | null;
   theoThuTrongTuan: DoanhThuThuTrongTuanItem[];
   ngayCaoDiem: DoanhThuThuTrongTuanItem | null;
-  heatmapThuGio: OHeatmapThuGio[];
   top: number;
   tieuChiTop: 'soLuong' | 'doanhThu';
   topBanChay: HangBanXepHangItem[];
@@ -86,7 +68,7 @@ export interface BaoCaoBanHangHieuSuat {
 }
 
 // ============================================================================
-// TAB 2: NHẬP HÀNG (PO) & NHÀ CUNG CẤP
+// TAB 2: NHẬP HÀNG (PO) & GIÁ NHẬP NHÀ CUNG CẤP
 // ============================================================================
 
 export interface ThongKePoTrangThaiItem {
@@ -101,27 +83,9 @@ export interface DiemXuHuongPo {
   tongGiaTriPo: number;
 }
 
-export interface HieuSuatGiaoHangNccItem {
-  nccId: string;
-  maNcc: string;
-  tenNcc: string;
-  tongPhieuNhan: number;
-  soPhieuCoDonDat: number;
-  soPhieuDungHan: number;
-  tyLeDungHanPhanTram: number;
-  tongSlDat: number;
-  tongSlThucNhan: number;
-  tyLeGiaoDuPhanTram: number;
-  tongSlLoiVaTra: number;
-  tyLeHangLoiPhanTram: number;
-  tongGiaTriNhap: number;
-}
-
 export interface BaoCaoNhapHangNcc {
   tuNgay: string;
   denNgay: string;
-  soNgayGiaoChuan: number;
-  ghiChuCongThucDungHan: string;
   tongQuanPo: {
     tongSoDon: number;
     tongGiaTriPo: number;
@@ -129,7 +93,6 @@ export interface BaoCaoNhapHangNcc {
     theoTrangThai: ThongKePoTrangThaiItem[];
   };
   xuHuongPoTheoKy: DiemXuHuongPo[];
-  hieuSuatNcc: HieuSuatGiaoHangNccItem[];
 }
 
 export interface DonViGiaNhapOption {

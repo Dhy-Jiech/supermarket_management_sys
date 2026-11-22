@@ -121,7 +121,6 @@ export const quanTriApi = {
   async layBaoCaoNhapHangNcc(params: {
     tuNgay?: string;
     denNgay?: string;
-    soNgayGiaoChuan?: number;
   }): Promise<BaoCaoNhapHangNcc> {
     const res = await httpClient.get<BaoCaoNhapHangNcc>(
       '/bao-cao/nhap-hang-ncc',
@@ -183,7 +182,7 @@ export const quanTriApi = {
       };
     });
   },
-  async taoNhomHang(body: { maNhom: string; tenNhom: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) {
+  async taoNhomHang(body: { maNhom?: string; tenNhom: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) {
     const res = await httpClient.post('/nhom-hang', body);
     return res.data;
   },
@@ -315,7 +314,7 @@ export const quanTriApi = {
         : [],
     }));
   },
-  async taoNhaCungCap(body: { maNcc: string; tenNcc: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) {
+  async taoNhaCungCap(body: { maNcc?: string; tenNcc: string; soDienThoai?: string; diaChi?: string; dieuKhoanTt?: string }) {
     const res = await httpClient.post('/nha-cung-cap', body);
     return res.data;
   },
@@ -689,6 +688,19 @@ export const quanTriApi = {
     const res = await httpClient.post('/canh-bao/da-xem-tat-ca', body);
     return res.data;
   },
+  async xoaCanhBao(id: string) {
+    const res = await httpClient.delete<{ daXoa: number; id: string }>(`/canh-bao/${id}`);
+    return res.data;
+  },
+  async xoaHangLoatCanhBao(chiDaXem = false, nhomThongBao?: string) {
+    const params: Record<string, string> = {};
+    if (chiDaXem) params.chiDaXem = 'true';
+    if (nhomThongBao && nhomThongBao !== 'TAT_CA') {
+      params.nhomThongBao = nhomThongBao;
+    }
+    const res = await httpClient.delete<{ daXoa: number }>('/canh-bao', { params });
+    return res.data;
+  },
   async layPhieuHuyHang(): Promise<PhieuHuyHangQt[]> {
     const res = await httpClient.get<RawObj[]>('/phieu-huy-hang');
     return (res.data || []).map((r) => {
@@ -911,7 +923,7 @@ export const quanTriApi = {
       daXoaLuc: r.da_xoa_luc != null ? str(r.da_xoa_luc) : null,
     }));
   },
-  async taoMucVoucher(body: { maMuc: string; soDiemCan: number; soTienGiam: number }) {
+  async taoMucVoucher(body: { maMuc?: string; soDiemCan: number; soTienGiam: number }) {
     const res = await httpClient.post('/muc-voucher', body);
     return res.data;
   },

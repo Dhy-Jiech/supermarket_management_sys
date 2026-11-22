@@ -14,9 +14,9 @@ import { Type } from 'class-transformer';
 import { LoaiHang, KieuKiemKe } from '@prisma/client';
 
 export class TaoNhomHangDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã nhóm hàng không được để trống' })
-  maNhom: string;
+  maNhom?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Tên nhóm hàng không được để trống' })
@@ -124,9 +124,9 @@ export class CapNhatDonViQuyDoiDto {
 }
 
 export class TaoHangHoaDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Mã hàng hóa không được để trống' })
-  maHang: string;
+  maHang?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Tên hàng hóa không được để trống' })

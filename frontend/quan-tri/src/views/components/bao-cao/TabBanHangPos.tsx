@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import type { BaoCaoBanHangHieuSuat } from '@sieuthi/shared';
 import {
   Card,
@@ -11,7 +11,6 @@ import {
   Statistic,
   Table,
   Tag,
-  Tooltip,
   Typography,
 } from 'antd';
 import {
@@ -67,48 +66,7 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
   const chiSo = data?.chiSoHoaDon;
   const xuHuong = data?.xuHuongTheoNgay || [];
   const pttt = data?.theoPhuongThuc || [];
-  const khungGio = data?.theoKhungGio || [];
   const thuTuan = data?.theoThuTrongTuan || [];
-  const heatmap = data?.heatmapThuGio || [];
-
-  // Khung giờ hiển thị trên Heatmap: 06:00 -> 22:00 (và mở rộng nếu có giao dịch ngoài khung)
-  const { cacGioHienThi, maxHeat } = useMemo(() => {
-    let minG = 6;
-    let maxG = 22;
-    let maxVal = 0;
-    for (const o of heatmap) {
-      if (o.doanhThu > maxVal) maxVal = o.doanhThu;
-      if (o.doanhThu > 0) {
-        if (o.gio < minG) minG = o.gio;
-        if (o.gio > maxG) maxG = o.gio;
-      }
-    }
-    const dsGio: number[] = [];
-    for (let g = minG; g <= maxG; g++) dsGio.push(g);
-    return { cacGioHienThi: dsGio, maxHeat: maxVal };
-  }, [heatmap]);
-
-  const heatmapTraCuu = useMemo(() => {
-    const map = new Map<string, { doanhThu: number; soHoaDon: number }>();
-    for (const o of heatmap) {
-      map.set(`${o.thu}-${o.gio}`, {
-        doanhThu: o.doanhThu,
-        soHoaDon: o.soHoaDon,
-      });
-    }
-    return map;
-  }, [heatmap]);
-
-  const layMauOHeatmap = (val: number): { bg: string; color: string } => {
-    if (val <= 0 || maxHeat <= 0) {
-      return { bg: '#f1f5f9', color: '#94a3b8' };
-    }
-    const ratio = val / maxHeat;
-    if (ratio >= 0.8) return { bg: '#0b4f6c', color: '#ffffff' };
-    if (ratio >= 0.55) return { bg: '#0d9488', color: '#ffffff' };
-    if (ratio >= 0.3) return { bg: '#5eead4', color: '#0f172a' };
-    return { bg: '#ccfbf1', color: '#0f172a' };
-  };
 
   const duLieuPtttCoGiaTri = pttt.filter((p) => p.tongTien > 0);
   const topChay = data?.topBanChay || [];
@@ -375,114 +333,49 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
         </Col>
       </Row>
 
-      {/* 3. Doanh thu theo Khung giờ & Ngày trong tuần (Heatmap Thứ × Khung giờ + Biểu đồ cột) */}
+      {/* 3. Doanh thu theo ngày trong tuần */}
       <Card
-        title="Doanh thu theo khung giờ & ngày trong tuần (Nhận diện cao điểm)"
+        title="Doanh thu theo ngày trong tuần"
         loading={loading}
         className="qt-chart-card"
         extra={
-          <Space wrap>
-            {data?.gioCaoDiem && (
-              <Tag color="cyan">
-                Giờ cao điểm: <strong>{data.gioCaoDiem.nhanGio}</strong> (
-                {dinhDangTienVnd(data.gioCaoDiem.doanhThu)})
-              </Tag>
-            )}
-            {data?.ngayCaoDiem && (
-              <Tag color="blue">
-                Ngày cao điểm: <strong>{data.ngayCaoDiem.tenThu}</strong> (
-                {dinhDangTienVnd(data.ngayCaoDiem.doanhThu)})
-              </Tag>
-            )}
-          </Space>
+          data?.ngayCaoDiem ? (
+            <Tag color="blue">
+              Ngày cao điểm: <strong>{data.ngayCaoDiem.tenThu}</strong> (
+              {dinhDangTienVnd(data.ngayCaoDiem.doanhThu)})
+            </Tag>
+          ) : null
         }
       >
-        <Row gutter={[16, 16]}>
-          <Col xs={24} xl={14}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-              Bản đồ nhiệt Thứ × Khung giờ (di chuột để xem doanh thu & số đơn)
-            </Typography.Text>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="qt-heatmap-table">
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left', minWidth: 74 }}>Thứ / Giờ</th>
-                    {cacGioHienThi.map((g) => (
-                      <th key={g}>{String(g).padStart(2, '0')}h</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {thuTuan.map((t) => (
-                    <tr key={t.thu}>
-                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {t.tenThu}
-                      </td>
-                      {cacGioHienThi.map((g) => {
-                        const cell = heatmapTraCuu.get(`${t.thu}-${g}`) || {
-                          doanhThu: 0,
-                          soHoaDon: 0,
-                        };
-                        const mau = layMauOHeatmap(cell.doanhThu);
-                        return (
-                          <td key={g} style={{ padding: 2 }}>
-                            <Tooltip
-                              title={`${t.tenThu} · ${String(g).padStart(2, '0')}:00–${String(g).padStart(2, '0')}:59: ${dinhDangTienVnd(cell.doanhThu)} (${cell.soHoaDon} đơn)`}
-                            >
-                              <div
-                                className="qt-heatmap-cell so-tien"
-                                style={{
-                                  backgroundColor: mau.bg,
-                                  color: mau.color,
-                                }}
-                              >
-                                {cell.soHoaDon > 0 ? cell.soHoaDon : ''}
-                              </div>
-                            </Tooltip>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Col>
-
-          <Col xs={24} xl={10}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-              Doanh thu tổng hợp theo khung giờ trong ngày
-            </Typography.Text>
-            <div style={{ width: '100%', height: 245 }}>
-              <ResponsiveContainer>
-                <BarChart
-                  data={khungGio.filter((g) =>
-                    cacGioHienThi.includes(g.gio),
-                  )}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="nhanGio" tick={{ fontSize: 11 }} />
-                  <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 11 }} />
-                  <RechartsTooltip
-                    formatter={(value, _name, props) => {
-                      const p = props?.payload as { soHoaDon?: number } | undefined;
-                      return [
-                        `${dinhDangTienVnd(Number(value ?? 0))} (${p?.soHoaDon ?? 0} đơn)`,
-                        'Doanh thu',
-                      ];
-                    }}
-                  />
-                  <Bar
-                    dataKey="doanhThu"
-                    name="Doanh thu"
-                    fill="#0d9488"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Col>
-        </Row>
+        {thuTuan.every((t) => t.doanhThu === 0) ? (
+          <Empty description="Chưa có dữ liệu doanh thu theo thứ trong tuần" />
+        ) : (
+          <div style={{ width: '100%', height: 250 }}>
+            <ResponsiveContainer>
+              <BarChart data={thuTuan}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="tenThu" tick={{ fontSize: 12 }} />
+                <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12 }} />
+                <RechartsTooltip
+                  formatter={(value, _name, props) => {
+                    const p = props?.payload as { soHoaDon?: number } | undefined;
+                    return [
+                      `${dinhDangTienVnd(Number(value ?? 0))} (${p?.soHoaDon ?? 0} đơn)`,
+                      'Doanh thu',
+                    ];
+                  }}
+                />
+                <Bar
+                  dataKey="doanhThu"
+                  name="Doanh thu"
+                  fill="#0d9488"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={48}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </Card>
 
       {/* 4. Top N sản phẩm bán chạy & bán chậm */}

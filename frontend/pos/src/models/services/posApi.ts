@@ -337,9 +337,8 @@ export const posApi = {
     nhomHang: NhomHangKiemThu,
     anhBase64: string,
     maHang?: string,
-    epKetQua?: 'DAT' | 'LOI',
   ): Promise<KetQuaKiemThuPos> {
-    return kiemThuNhanDienAi(nhomHang, anhBase64, maHang, epKetQua);
+    return kiemThuNhanDienAi(nhomHang, anhBase64, maHang);
   },
 
   layDonDatHangChoNhan(): Promise<

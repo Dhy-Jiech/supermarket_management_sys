@@ -5,11 +5,9 @@ import {
   type BaoCaoNhapHangNcc,
 } from '@sieuthi/shared';
 import {
-  Alert,
   Card,
   Col,
   Empty,
-  InputNumber,
   Row,
   Select,
   Space,
@@ -20,7 +18,6 @@ import {
 } from 'antd';
 import {
   Bar,
-  BarChart,
   CartesianGrid,
   ComposedChart,
   Legend,
@@ -42,10 +39,8 @@ interface TabNhapHangNccProps {
   danhSachHangHoa: HangHoaQt[];
   hangHoaIdChon?: string;
   donViIdChon?: string;
-  soNgayGiaoChuan: number;
   onDoiHangHoa: (id?: string) => void;
   onDoiDonVi: (id?: string) => void;
-  onDoiSoNgayGiaoChuan: (soNgay: number) => void;
 }
 
 const MAU_LINE_NCC = ['#0d9488', '#1d4ed8', '#d97706', '#dc2626', '#0891b2', '#475569'];
@@ -64,14 +59,11 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
   danhSachHangHoa,
   hangHoaIdChon,
   donViIdChon,
-  soNgayGiaoChuan,
   onDoiHangHoa,
   onDoiDonVi,
-  onDoiSoNgayGiaoChuan,
 }) => {
   const tongQuanPo = nhapHang?.tongQuanPo;
   const xuHuongPo = nhapHang?.xuHuongPoTheoKy || [];
-  const hieuSuatNcc = nhapHang?.hieuSuatNcc || [];
 
   const nccSoSanh = bienDongGia?.danhSachNcc || [];
   const duLieuLineGia = useMemo(() => {
@@ -337,149 +329,6 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
               )}
             </Col>
           </Row>
-        )}
-      </Card>
-
-      {/* 7. Hiệu suất giao hàng của Nhà cung cấp */}
-      <Card
-        title="Hiệu suất giao hàng của nhà cung cấp"
-        loading={loadingNhapHang}
-        className="qt-chart-card"
-        extra={
-          <Space>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Ngưỡng giao đúng hạn (ngày):
-            </Typography.Text>
-            <InputNumber
-              min={1}
-              max={30}
-              size="small"
-              value={soNgayGiaoChuan}
-              onChange={(v) => onDoiSoNgayGiaoChuan(Number(v) || 3)}
-              style={{ width: 70 }}
-            />
-          </Space>
-        }
-      >
-        {nhapHang?.ghiChuCongThucDungHan && (
-          <Alert
-            type="info"
-            showIcon
-            message={nhapHang.ghiChuCongThucDungHan}
-            style={{ marginBottom: 14 }}
-          />
-        )}
-
-        {hieuSuatNcc.length === 0 ? (
-          <Empty description="Chưa có phiếu nhận hàng nào trong kỳ để đánh giá NCC" />
-        ) : (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <div style={{ width: '100%', height: 280 }}>
-              <ResponsiveContainer>
-                <BarChart data={hieuSuatNcc}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="tenNcc" tick={{ fontSize: 12 }} />
-                  <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
-                  <RechartsTooltip
-                    formatter={(value, name) => [
-                      `${Number(value ?? 0)}%`,
-                      String(name ?? ''),
-                    ]}
-                  />
-                  <Legend />
-                  <Bar
-                    dataKey="tyLeDungHanPhanTram"
-                    name="Giao đúng hạn (%)"
-                    fill="#0d9488"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={28}
-                  />
-                  <Bar
-                    dataKey="tyLeGiaoDuPhanTram"
-                    name="Giao đủ số lượng (%)"
-                    fill="#1d4ed8"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={28}
-                  />
-                  <Bar
-                    dataKey="tyLeHangLoiPhanTram"
-                    name="Tỷ lệ hàng lỗi / trả (%)"
-                    fill="#dc2626"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={28}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            <Table
-              size="small"
-              rowKey="nccId"
-              dataSource={hieuSuatNcc}
-              pagination={{ pageSize: 10 }}
-              scroll={{ x: 760 }}
-              columns={[
-                { title: 'Mã NCC', dataIndex: 'maNcc', key: 'maNcc', width: 110 },
-                { title: 'Nhà cung cấp', dataIndex: 'tenNcc', key: 'tenNcc' },
-                {
-                  title: 'Số phiếu nhận',
-                  dataIndex: 'tongPhieuNhan',
-                  key: 'tongPhieuNhan',
-                  align: 'right',
-                  width: 110,
-                  render: (v: number) => <span className="so-tien">{v}</span>,
-                },
-                {
-                  title: 'Đúng hạn',
-                  dataIndex: 'tyLeDungHanPhanTram',
-                  key: 'tyLeDungHanPhanTram',
-                  align: 'right',
-                  width: 110,
-                  render: (v: number) => (
-                    <Tag color={v >= 85 ? 'green' : v >= 60 ? 'orange' : 'red'} className="so-tien">
-                      {v}%
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Giao đủ SL',
-                  dataIndex: 'tyLeGiaoDuPhanTram',
-                  key: 'tyLeGiaoDuPhanTram',
-                  align: 'right',
-                  width: 110,
-                  render: (v: number) => (
-                    <Tag color={v >= 95 ? 'green' : v >= 80 ? 'orange' : 'red'} className="so-tien">
-                      {v}%
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Hàng lỗi / trả',
-                  dataIndex: 'tyLeHangLoiPhanTram',
-                  key: 'tyLeHangLoiPhanTram',
-                  align: 'right',
-                  width: 120,
-                  render: (v: number, r) => (
-                    <Tag color={v <= 2 ? 'green' : v <= 8 ? 'orange' : 'red'} className="so-tien">
-                      {v}% ({r.tongSlLoiVaTra})
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Giá trị nhập đạt',
-                  dataIndex: 'tongGiaTriNhap',
-                  key: 'tongGiaTriNhap',
-                  align: 'right',
-                  width: 145,
-                  render: (v: number) => (
-                    <span className="so-tien" style={{ fontWeight: 600 }}>
-                      {dinhDangTienVnd(v)}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          </Space>
         )}
       </Card>
     </Space>

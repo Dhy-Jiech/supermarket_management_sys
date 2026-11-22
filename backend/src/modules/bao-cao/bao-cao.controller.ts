@@ -186,7 +186,7 @@ export class BaoCaoController {
   @Quyen('bao_cao.ban_hang_kho')
   @ApiOperation({
     summary:
-      'Tab 1 - Bán hàng & Hiệu suất POS: Chỉ số hóa đơn (AOV, UPT), doanh thu theo PTTT, khung giờ/thứ (Heatmap) & Top bán chạy/chậm',
+      'Tab 1 - Bán hàng & Hiệu suất POS: Chỉ số hóa đơn (AOV, UPT), doanh thu theo PTTT, theo thứ trong tuần & Top bán chạy/chậm',
   })
   baoCaoBanHangHieuSuat(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -205,18 +205,16 @@ export class BaoCaoController {
   @Quyen('bao_cao.ban_hang_kho')
   @ApiOperation({
     summary:
-      'Tab 2 - Nhập hàng (PO) & Hiệu suất NCC: Số lượng/giá trị PO theo kỳ, tỷ lệ giao đúng hạn, giao đủ & tỷ lệ hàng lỗi NCC',
+      'Tab 2 - Nhập hàng (PO): Thống kê số lượng và giá trị đơn đặt hàng (PO) theo kỳ & trạng thái',
   })
   baoCaoNhapHangNcc(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('tuNgay') tuNgay?: string,
     @Query('denNgay') denNgay?: string,
-    @Query('soNgayGiaoChuan') soNgayGiaoChuan?: string,
   ) {
     return this.baoCaoPhanTichService!.baoCaoNhapHangNcc(nguoiDung.chiNhanhId, {
       tuNgay,
       denNgay,
-      soNgayGiaoChuan,
     });
   }
 

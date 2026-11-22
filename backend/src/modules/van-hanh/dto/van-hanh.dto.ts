@@ -1,4 +1,13 @@
-import { IsBoolean, IsOptional, IsString, IsNumber, IsIn } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsNumber,
+  IsIn,
+  IsArray,
+  ArrayMinSize,
+  IsNotEmpty,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GhiNhanSaoLuuDto {
@@ -107,6 +116,33 @@ export class PhanHoiAiDto {
   @IsOptional()
   @IsNumber()
   maLopLoi?: number;
+}
+
+export class DangKySanPhamAiDto {
+  @ApiProperty({
+    description: 'Tên hoặc mã sản phẩm dùng để AI định danh & phát hiện lỗi',
+    example: 'tra_xanh_c2_dao',
+  })
+  @IsString()
+  @IsNotEmpty({ message: 'Tên sản phẩm không được để trống' })
+  tenSanPham: string;
+
+  @ApiProperty({
+    description: 'Danh sách ảnh mẫu dạng base64 (khuyến nghị 3-8 góc chụp)',
+    type: [String],
+  })
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Cần ít nhất 1 ảnh mẫu để huấn luyện AI' })
+  @IsString({ each: true })
+  anhBase64List: string[];
+
+  @ApiPropertyOptional({
+    description: 'Bắt buộc YOLO phát hiện được vật thể trong ảnh mẫu',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  yeuCauPhatHienVatThe?: boolean;
 }
 
 

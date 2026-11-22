@@ -169,7 +169,6 @@ export const DanhMucPage: React.FC = () => {
       });
     } else {
       await taoHangHoa.mutateAsync({
-        maHang: vals.maHang,
         tenHang: vals.tenHang,
         maVach: vals.maVach || undefined,
         nhomHangId: vals.nhomHangId,
@@ -242,7 +241,6 @@ export const DanhMucPage: React.FC = () => {
       });
     } else {
       await taoNhomHang.mutateAsync({
-        maNhom: vals.maNhom,
         tenNhom: vals.tenNhom,
         moTa: vals.moTa,
         mucCanhBao1: Number(vals.mucCanhBao1 ?? 30),
@@ -664,11 +662,6 @@ export const DanhMucPage: React.FC = () => {
         confirmLoading={taoHangHoa.isPending || capNhatHangHoa.isPending}
       >
         <Form form={formHang} layout="vertical">
-          {!hangDangSua && (
-            <Form.Item name="maHang" label="Mã hàng" rules={[{ required: true }]}>
-              <Input placeholder="SP001" />
-            </Form.Item>
-          )}
           <Form.Item name="tenHang" label="Tên hàng hóa" rules={[{ required: true }]}>
             <Input ref={inputTenHangRef} placeholder="Nước suối Aquafina 500ml" />
           </Form.Item>
@@ -1005,11 +998,6 @@ export const DanhMucPage: React.FC = () => {
         confirmLoading={taoNhomHang.isPending || capNhatNhomHang.isPending}
       >
         <Form form={formNhom} layout="vertical">
-          {!nhomDangSua && (
-            <Form.Item name="maNhom" label="Mã nhóm" rules={[{ required: true }]}>
-              <Input placeholder="DO_UONG" />
-            </Form.Item>
-          )}
           <Form.Item name="tenNhom" label="Tên nhóm hàng" rules={[{ required: true }]}>
             <Input placeholder="Đồ uống giải khát" />
           </Form.Item>

@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   OnModuleDestroy,
   OnModuleInit,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import * as fs from 'fs';
 import PgBoss from 'pg-boss';
@@ -14,6 +16,7 @@ import { KhachHangService } from '../khach-hang/khach-hang.service';
 import { ThanhToanService } from '../thanh-toan/thanh-toan.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import {
+  DangKySanPhamAiDto,
   GhiNhanSaoLuuDto,
   KiemThuAiDto,
   PhanHoiAiDto,
@@ -55,6 +58,12 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       await this.boss.schedule('don-dep-thung-rac', '0 2 * * *', {});
       await this.boss.work('don-dep-thung-rac', async () => {
         await this.donDepDuLieuDaXoa();
+      });
+
+      await this.boss.createQueue('don-dep-thong-bao');
+      await this.boss.schedule('don-dep-thong-bao', '0 3 * * *', {});
+      await this.boss.work('don-dep-thong-bao', async () => {
+        await this.khoService.donDepCanhBaoCu();
       });
     } catch (err) {
       this.logger.warn(
@@ -642,8 +651,8 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Chuyển tiếp yêu cầu kiểm thử ngoại quan tới AI Service (POST ${AI_URL}/api/inspect),
-   * hoặc tự động fallback sang Mock Engine khi AI service offline / timeout (SRS Mục 8.5).
+   * Chuyển tiếp yêu cầu kiểm thử ngoại quan tới AI Service thật (POST ${AI_URL}/api/inspect).
+   * Đã gỡ bỏ hoàn toàn Mock Fallback để không bao giờ trả về sản phẩm giả/sai trên POS.
    */
   async kiemThuNgoaiQuan(dto: KiemThuAiDto) {
     const aiUrl = (
@@ -653,228 +662,175 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
     ).replace(/\/+$/, '');
     const batDau = Date.now();
 
-    // 1. Thử gọi tới FastAPI /api/inspect (multipart/form-data) nếu không ép kết quả kiểm thử
-    if (!dto.epKetQua) {
-      const anhDecoded = this.giaiMaAnhBase64(dto.anhBase64);
-      if (anhDecoded) {
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 10000);
-          const formData = new FormData();
-          formData.append(
-            'file',
-            new Blob([new Uint8Array(anhDecoded.buffer)], {
-              type: anhDecoded.mimeType,
-            }),
-            'frame.jpg',
-          );
-          formData.append(
-            'include_annotated_image',
-            String(dto.kemAnhKhoanhVung ?? true),
-          );
-          formData.append(
-            'include_heatmap',
-            String(dto.kemBanDoNhiet ?? false),
-          );
-          if (
-            dto.nguongTuyChinh !== undefined &&
-            Number.isFinite(dto.nguongTuyChinh)
-          ) {
-            formData.append('custom_threshold', String(dto.nguongTuyChinh));
-          }
+    const anhDecoded = this.giaiMaAnhBase64(dto.anhBase64);
+    if (!anhDecoded) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Không có dữ liệu ảnh hợp lệ từ camera để phân tích.',
+      });
+    }
 
-          const res = await fetch(`${aiUrl}/api/inspect`, {
-            method: 'POST',
-            body: formData,
-            signal: controller.signal,
-          });
-          clearTimeout(timeoutId);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-          if (res.ok) {
-            const data = (await res.json()) as Record<string, any>;
-            return this.chuyenDoiKetQuaInspect(dto, data, batDau);
-          }
-        } catch {
-          // Fallback tự động xuống Mock Inspection Engine bên dưới
-        }
+    try {
+      const formData = new FormData();
+      formData.append(
+        'file',
+        new Blob([new Uint8Array(anhDecoded.buffer)], {
+          type: anhDecoded.mimeType,
+        }),
+        'frame.jpg',
+      );
+      formData.append(
+        'include_annotated_image',
+        String(dto.kemAnhKhoanhVung ?? true),
+      );
+      formData.append(
+        'include_heatmap',
+        String(dto.kemBanDoNhiet ?? false),
+      );
+      if (
+        dto.nguongTuyChinh !== undefined &&
+        Number.isFinite(dto.nguongTuyChinh)
+      ) {
+        formData.append('custom_threshold', String(dto.nguongTuyChinh));
       }
+
+      const res = await fetch(`${aiUrl}/api/inspect`, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new ServiceUnavailableException({
+          maLoi: 'AI_KHONG_KHA_DUNG',
+          thongDiep: `Dịch vụ AI Camera trả lỗi HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ''}. Vui lòng kiểm tra tiến trình ai_server.`,
+        });
+      }
+
+      const data = (await res.json()) as Record<string, any>;
+      return this.chuyenDoiKetQuaInspect(dto, data, batDau);
+    } catch (err) {
+      if (err instanceof ServiceUnavailableException || err instanceof BadRequestException) {
+        throw err;
+      }
+      throw new ServiceUnavailableException({
+        maLoi: 'AI_KHONG_KHA_DUNG',
+        thongDiep:
+          'Không thể kết nối tới dịch vụ AI Camera (ai_server chưa sẵn sàng hoặc đang khởi động lại). Vui lòng thử lại sau vài giây.',
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /**
+   * Đăng ký / Thêm sản phẩm mẫu cho AI học (FAISS + PatchCore) qua POST ${AI_URL}/api/register.
+   */
+  async dangKySanPhamAi(dto: DangKySanPhamAiDto) {
+    const aiUrl = (
+      this.aiProcessManager?.layAiUrl() ||
+      process.env.AI_URL ||
+      'http://127.0.0.1:8000'
+    ).replace(/\/+$/, '');
+
+    const tenChuan = (dto.tenSanPham || '').trim();
+    if (!tenChuan) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Tên sản phẩm không được để trống.',
+      });
     }
 
-    // 2. Mock Fallback Engine chuẩn xác theo công thức và ngưỡng của 3 nhóm hàng
-    const laDat = dto.epKetQua ? dto.epKetQua === 'DAT' : true;
-
-    if (dto.nhomHang === 'THUC_PHAM') {
-      const baoBi = laDat ? 0.92 : 0.68;
-      const maVach = laDat ? 0.95 : 0.65;
-      const hanDung = laDat ? 0.88 : 0.6;
-      const diemTong = Number(
-        (0.4 * baoBi + 0.35 * maVach + 0.25 * hanDung).toFixed(3),
-      );
-      const ketLuan = diemTong >= 0.85 && baoBi >= 0.8 ? 'DAT' : 'LOI';
-
-      return {
-        nhomHang: dto.nhomHang,
-        diemTongHop: diemTong,
-        nguongDat: 0.85,
-        ketLuan,
-        lyDoLoi:
-          ketLuan === 'LOI'
-            ? [
-              'Bao bì có dấu hiệu móp méo / rách mép',
-              'Mã vạch mờ khó nhận diện',
-            ]
-            : [],
-        nhanDien: {
-          tenSanPhanGoiY: 'Sữa tươi tiệt trùng Vinamilk 1L',
-          maHangGoiY: 'SUA001',
-          maVachPhatHien: '8934673100112',
-          doTinCayNhanDien: 0.94,
-        },
-        tieuChi: [
-          {
-            maTieuChi: 'bao_bi',
-            tenTieuChi: 'Độ nguyên vẹn bao bì',
-            trongSo: 0.4,
-            diemSo: baoBi,
-            nguongToiThieu: 0.8,
-            datYeuCau: baoBi >= 0.8,
-          },
-          {
-            maTieuChi: 'ma_vach',
-            tenTieuChi: 'Mã vạch & Đối soát danh mục',
-            trongSo: 0.35,
-            diemSo: maVach,
-            nguongToiThieu: 0.7,
-            datYeuCau: maVach >= 0.7,
-          },
-          {
-            maTieuChi: 'han_dung',
-            tenTieuChi: 'Độ sắc nét NSX/HSD',
-            trongSo: 0.25,
-            diemSo: hanDung,
-            nguongToiThieu: 0.7,
-            datYeuCau: hanDung >= 0.7,
-          },
-        ],
-        nguonKetQua: 'GIA_LAP_MOCK',
-        thoiGianXuLyMs: Date.now() - batDau,
-      };
-    }
-
-    if (dto.nhomHang === 'GIA_DUNG') {
-      const hinhDang = laDat ? 0.89 : 0.71;
-      const nhanMac = laDat ? 0.91 : 0.64;
-      const beMat = laDat ? 0.86 : 0.68;
-      const diemTong = Number(
-        (0.5 * hinhDang + 0.35 * nhanMac + 0.15 * beMat).toFixed(3),
-      );
-      const ketLuan = diemTong >= 0.8 && hinhDang >= 0.75 ? 'DAT' : 'LOI';
-
-      return {
-        nhomHang: dto.nhomHang,
-        diemTongHop: diemTong,
-        nguongDat: 0.8,
-        ketLuan,
-        lyDoLoi:
-          ketLuan === 'LOI'
-            ? [
-              'Sai lệch hình khối chuẩn (nguy cơ móp nắp)',
-              'Tem nhãn trầy xước',
-            ]
-            : [],
-        nhanDien: {
-          tenSanPhanGoiY: 'Nước rửa chén Sunlight Chanh 750g',
-          maHangGoiY: 'GD002',
-          maVachPhatHien: '8934868112001',
-          doTinCayNhanDien: 0.91,
-        },
-        tieuChi: [
-          {
-            maTieuChi: 'hinh_dang',
-            tenTieuChi: 'Đường nét & Hình dáng chuẩn',
-            trongSo: 0.5,
-            diemSo: hinhDang,
-            nguongToiThieu: 0.75,
-            datYeuCau: hinhDang >= 0.75,
-          },
-          {
-            maTieuChi: 'nhan_mac',
-            tenTieuChi: 'Nhãn mác & Tem tiếng Việt',
-            trongSo: 0.35,
-            diemSo: nhanMac,
-            nguongToiThieu: 0.7,
-            datYeuCau: nhanMac >= 0.7,
-          },
-          {
-            maTieuChi: 'be_mat',
-            tenTieuChi: 'Độ nhẵn bóng & Không nứt vỡ',
-            trongSo: 0.15,
-            diemSo: beMat,
-            nguongToiThieu: 0.7,
-            datYeuCau: beMat >= 0.7,
-          },
-        ],
-        nguonKetQua: 'GIA_LAP_MOCK',
-        thoiGianXuLyMs: Date.now() - batDau,
-      };
-    }
-
-    // RAU_CU
-    const tuoiMoi = laDat ? 0.93 : 0.62;
-    const chungLoai = laDat ? 0.9 : 0.72;
-    const khongKhuyetTat = laDat ? 0.87 : 0.55;
-    const diemTong = Number(
-      (0.45 * tuoiMoi + 0.35 * chungLoai + 0.2 * khongKhuyetTat).toFixed(3),
+    const formData = new FormData();
+    formData.append('product_name', tenChuan);
+    formData.append(
+      'require_object_detection',
+      String(dto.yeuCauPhatHienVatThe ?? true),
     );
-    const ketLuan = diemTong >= 0.75 && tuoiMoi >= 0.7 ? 'DAT' : 'LOI';
 
-    return {
-      nhomHang: dto.nhomHang,
-      diemTongHop: diemTong,
-      nguongDat: 0.75,
-      ketLuan,
-      lyDoLoi:
-        ketLuan === 'LOI'
-          ? [
-            'Phát hiện đốm thâm dập trên vỏ',
-            'Sắc tố màu ngả vàng / héo úa',
-          ]
-          : [],
-      nhanDien: {
-        tenSanPhanGoiY: 'Táo Envy New Zealand (Hàng cân ký)',
-        maHangGoiY: 'TAO001',
-        maVachPhatHien: '8930000000222',
-        doTinCayNhanDien: 0.92,
-      },
-      tieuChi: [
-        {
-          maTieuChi: 'tuoi_moi',
-          tenTieuChi: 'Độ tươi mới & Màu sắc tươi sáng',
-          trongSo: 0.45,
-          diemSo: tuoiMoi,
-          nguongToiThieu: 0.7,
-          datYeuCau: tuoiMoi >= 0.7,
-        },
-        {
-          maTieuChi: 'chung_loai',
-          tenTieuChi: 'Độ đồng đều & Định danh chủng loại',
-          trongSo: 0.35,
-          diemSo: chungLoai,
-          nguongToiThieu: 0.7,
-          datYeuCau: chungLoai >= 0.7,
-        },
-        {
-          maTieuChi: 'khong_khuyet_tat',
-          tenTieuChi: 'Không dập nát / nấm mốc',
-          trongSo: 0.2,
-          diemSo: khongKhuyetTat,
-          nguongToiThieu: 0.75,
-          datYeuCau: khongKhuyetTat >= 0.75,
-        },
-      ],
-      nguonKetQua: 'GIA_LAP_MOCK',
-      thoiGianXuLyMs: Date.now() - batDau,
-    };
+    let soAnhHopLe = 0;
+    for (let i = 0; i < (dto.anhBase64List || []).length; i++) {
+      const decoded = this.giaiMaAnhBase64(dto.anhBase64List[i]);
+      if (!decoded) continue;
+      formData.append(
+        'files',
+        new Blob([new Uint8Array(decoded.buffer)], { type: decoded.mimeType }),
+        `sample_${i + 1}.jpg`,
+      );
+      soAnhHopLe += 1;
+    }
+
+    if (soAnhHopLe === 0) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Không có ảnh mẫu hợp lệ để đăng ký sản phẩm cho AI.',
+      });
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+
+    try {
+      const res = await fetch(`${aiUrl}/api/register`, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, any>;
+
+      if (!res.ok) {
+        const detail = json.detail as Record<string, any> | string | undefined;
+        const msg =
+          typeof detail === 'string'
+            ? detail
+            : detail?.message ||
+              json.message ||
+              `AI server không thể đăng ký sản phẩm (HTTP ${res.status}).`;
+        return {
+          thanhCong: false,
+          thongDiep: msg,
+        };
+      }
+
+      if (this.aiProcessManager) {
+        await this.aiProcessManager.lamMoiTrangThaiTuHealth();
+      }
+
+      return {
+        thanhCong: true,
+        thongDiep:
+          json.message ||
+          json.data?.msg ||
+          `Đã huấn luyện & thêm "${tenChuan}" (${soAnhHopLe} ảnh mẫu) vào AI nhận diện thành công!`,
+        duLieu: json.data ?? json,
+      };
+    } catch {
+      return {
+        thanhCong: false,
+        thongDiep:
+          'Không thể kết nối tới dịch vụ AI Camera để đăng ký sản phẩm. Vui lòng kiểm tra ai_server.',
+      };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /**
+   * Reset toàn bộ dữ liệu sản phẩm & phản hồi đã huấn luyện của AI Camera.
+   */
+  async resetDuLieuHuanLuyenAi() {
+    if (!this.aiProcessManager) {
+      return {
+        thanhCong: false,
+        soTepDaXoa: 0,
+        thongDiep: 'Trình quản lý tiến trình AI chưa được kích hoạt.',
+      };
+    }
+    return this.aiProcessManager.resetDuLieuHuanLuyen();
   }
 
   /**

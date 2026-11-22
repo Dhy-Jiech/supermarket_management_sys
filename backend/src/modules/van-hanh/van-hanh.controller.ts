@@ -14,6 +14,7 @@ import {
 } from '@nestjs/swagger';
 import { VanHanhService } from './van-hanh.service';
 import {
+  DangKySanPhamAiDto,
   GhiNhanSaoLuuDto,
   KiemThuAiDto,
   PhanHoiAiDto,
@@ -146,6 +147,24 @@ export class VanHanhController {
   })
   guiPhanHoiAi(@Body() dto: PhanHoiAiDto) {
     return this.vanHanhService.guiPhanHoiAi(dto);
+  }
+
+  @Post('ai/dang-ky-san-pham')
+  @ApiOperation({
+    summary:
+      'Đăng ký / Thêm sản phẩm mẫu (FAISS + PatchCore) từ camera POS để AI nhận diện & phát hiện lỗi cho các lần sau',
+  })
+  dangKySanPhamAi(@Body() dto: DangKySanPhamAiDto) {
+    return this.vanHanhService.dangKySanPhamAi(dto);
+  }
+
+  @Post('ai/reset-du-lieu')
+  @ApiOperation({
+    summary:
+      'Reset toàn bộ dữ liệu sản phẩm & phản hồi đã huấn luyện của AI Camera (FAISS, PatchCore, Feedback) và khởi động lại AI server',
+  })
+  resetDuLieuHuanLuyenAi() {
+    return this.vanHanhService.resetDuLieuHuanLuyenAi();
   }
 }
 

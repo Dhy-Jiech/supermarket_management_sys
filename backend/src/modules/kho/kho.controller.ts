@@ -128,6 +128,8 @@ export class KhoController {
     @Query('category') category?: string,
     @Query('mucDoNghiemTrong') mucDoNghiemTrong?: string,
     @Query('severity') severity?: string,
+    @Query('limit') limit?: string,
+    @Query('page') page?: string,
   ) {
     let filterDaXem: boolean | undefined;
     const rawDaXem = daXem ?? isRead;
@@ -140,6 +142,8 @@ export class KhoController {
       filterDaXem,
       nhomThongBao ?? category,
       mucDoNghiemTrong ?? severity,
+      limit ? parseInt(limit, 10) : 30,
+      page ? parseInt(page, 10) : 1,
     );
   }
 
@@ -177,6 +181,32 @@ export class KhoController {
   @ApiOperation({ summary: 'FR-KHO-04: Đánh dấu đã xem cảnh báo (PATCH)' })
   danhDauDaXemCanhBaoPatch(@Param('id') id: string) {
     return this.khoService.danhDauDaXemCanhBao(id);
+  }
+
+  @Delete('canh-bao/:id')
+  @ApiOperation({ summary: 'Xóa một thông báo / cảnh báo cụ thể' })
+  xoaCanhBao(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.khoService.xoaCanhBao(nguoiDung.chiNhanhId, id);
+  }
+
+  @Delete('canh-bao')
+  @ApiOperation({
+    summary: 'Xóa hàng loạt thông báo / cảnh báo (tất cả hoặc chỉ thông báo đã đọc)',
+  })
+  xoaHangLoatCanhBao(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('chiDaXem') chiDaXem?: string,
+    @Query('nhomThongBao') nhomThongBao?: string,
+    @Query('category') category?: string,
+  ) {
+    return this.khoService.xoaHangLoatCanhBao(
+      nguoiDung.chiNhanhId,
+      chiDaXem === 'true',
+      nhomThongBao ?? category,
+    );
   }
 
   // 4. Xử lý hàng cận date & theo dõi thu hồi vốn (FR-KHO-05, FR-KHO-06, D14)

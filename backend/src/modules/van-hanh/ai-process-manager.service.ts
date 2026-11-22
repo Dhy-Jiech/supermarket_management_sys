@@ -311,7 +311,11 @@ export class AiProcessManagerService implements OnModuleInit, OnModuleDestroy {
         proc.stderr?.on('data', (chunk: Buffer) => {
           const line = chunk.toString('utf8').trim();
           if (line) {
-            this.logger.debug(`[AI:err] ${line.slice(0, 240)}`);
+            if (line.includes('Traceback') || line.includes('ERROR')) {
+              this.logger.warn(`[AI:err] ${line.slice(-2500)}`);
+            } else {
+              this.logger.debug(`[AI:err] ${line.slice(-500)}`);
+            }
           }
         });
 
@@ -528,12 +532,108 @@ export class AiProcessManagerService implements OnModuleInit, OnModuleDestroy {
       this.capNhatTrangThai({
         trangThai: 'KHONG_KHA_DUNG',
         modelLoaded: false,
-        thongBao: `Không thể warmup mô hình AI (${msg}). Đang dùng chế độ giả lập.`,
+        thongBao: `Không thể warmup mô hình AI (${msg}).`,
       });
       return false;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async lamMoiTrangThaiTuHealth(): Promise<ThongTinTrangThaiAi> {
+    const h = await this.kiemTraHealthAi(3000);
+    if (h.ok) {
+      return this.capNhatTrangThai({
+        trangThai: h.modelLoaded ? 'SAN_SANG' : 'DANG_WARMUP',
+        modelLoaded: h.modelLoaded,
+        faissVectors: h.faissVectors,
+        patchcoreBanks: h.patchcoreBanks,
+        thongBao: h.modelLoaded
+          ? 'Dịch vụ AI Camera đã sẵn sàng.'
+          : 'Dịch vụ AI đang nạp mô hình...',
+      });
+    }
+    return this.layTrangThai();
+  }
+
+  private xoaNoiDungThuMuc(dirPath: string): number {
+    if (!fs.existsSync(dirPath)) return 0;
+    let soTepDaXoa = 0;
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const fullPath = path.join(dirPath, entry.name);
+      try {
+        if (entry.isDirectory()) {
+          fs.rmSync(fullPath, { recursive: true, force: true });
+        } else {
+          fs.unlinkSync(fullPath);
+        }
+        soTepDaXoa += 1;
+      } catch {
+        // Bỏ qua nếu tệp đang bị khóa tạm
+      }
+    }
+    return soTepDaXoa;
+  }
+
+  /**
+   * Reset toàn bộ dữ liệu sản phẩm & phản hồi đã huấn luyện của AI (FAISS, PatchCore, Feedback dataset),
+   * giữ nguyên các model gốc (YOLO detector, defect_detector, DINOv2) rồi tự khởi động lại AI server.
+   */
+  async resetDuLieuHuanLuyen(): Promise<{
+    thanhCong: boolean;
+    soTepDaXoa: number;
+    thongDiep: string;
+    trangThaiAi: ThongTinTrangThaiAi;
+  }> {
+    const nguonBuild = this.doDuongDanBanBuildAi();
+    const thuMucAi = nguonBuild.thuMucLamViec;
+    if (!thuMucAi || !fs.existsSync(path.join(thuMucAi, 'models'))) {
+      return {
+        thanhCong: false,
+        soTepDaXoa: 0,
+        thongDiep:
+          'Không tìm thấy thư mục models của AI server để reset dữ liệu đã huấn luyện.',
+        trangThaiAi: this.layTrangThai(),
+      };
+    }
+
+    // 1. Dừng tiến trình ai_server con để giải phóng file lock trên Windows
+    this.tatTienTrinhCon();
+    this.dangKhoiDongPromise = null;
+    await new Promise((r) => setTimeout(r, 600));
+
+    // 2. Xóa sạch dữ liệu sản phẩm đã đăng ký & feedback (giữ nguyên model gốc)
+    const modelsDir = path.join(thuMucAi, 'models');
+    let soTepDaXoa = 0;
+    soTepDaXoa += this.xoaNoiDungThuMuc(path.join(modelsDir, 'faiss_db'));
+    soTepDaXoa += this.xoaNoiDungThuMuc(path.join(modelsDir, 'patchcore_banks'));
+    soTepDaXoa += this.xoaNoiDungThuMuc(
+      path.join(modelsDir, 'feedback_dataset', 'images'),
+    );
+    soTepDaXoa += this.xoaNoiDungThuMuc(
+      path.join(modelsDir, 'feedback_dataset', 'labels'),
+    );
+
+    this.capNhatTrangThai({
+      trangThai: 'DANG_KHOI_DONG',
+      modelLoaded: false,
+      faissVectors: 0,
+      patchcoreBanks: 0,
+      thongBao:
+        'Đã xóa dữ liệu đã huấn luyện. Đang khởi động lại dịch vụ AI Camera...',
+    });
+
+    // 3. Khởi chạy lại AI server và nạp sẵn model sạch (nếu không phải môi trường test)
+    if (process.env.NODE_ENV !== 'test') {
+      void this.khoiChayVaNapSanNen();
+    }
+
+    return {
+      thanhCong: true,
+      soTepDaXoa,
+      thongDiep: `Đã xóa sạch dữ liệu đã huấn luyện (${soTepDaXoa} tệp FAISS / PatchCore / Feedback) và đang khởi động lại AI Camera.`,
+      trangThaiAi: this.layTrangThai(),
+    };
   }
 
   tatTienTrinhCon(): void {

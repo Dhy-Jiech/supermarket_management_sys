@@ -11,6 +11,7 @@ import {
   xoaMemBanGhi,
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
+import { sinhMaTuDong } from '../../common/utils/sinh-ma.util';
 import {
   TaoKhachHangDto,
   CapNhatKhachHangDto,
@@ -188,7 +189,10 @@ export class KhachHangService {
     hoTen: string,
     dto: TaoMucVoucherDto,
   ) {
-    const maMuc = dto.maMuc.trim().toUpperCase();
+    const maMuc =
+      dto.maMuc && dto.maMuc.trim()
+        ? dto.maMuc.trim().toUpperCase()
+        : await sinhMaTuDong(this.prisma.mucVoucher, 'ma_muc', 'VC');
     const daCo = await this.prisma.mucVoucher.findFirst({
       where: { ma_muc: maMuc, da_xoa_vinh_vien_luc: null },
     });

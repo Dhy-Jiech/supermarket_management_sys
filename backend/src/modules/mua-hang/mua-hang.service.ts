@@ -12,6 +12,7 @@ import {
   xoaMemBanGhi,
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
+import { sinhMaTuDong } from '../../common/utils/sinh-ma.util';
 import {
   TaoNhaCungCapDto,
   CapNhatNhaCungCapDto,
@@ -114,10 +115,15 @@ export class MuaHangService {
   }
 
   async taoNcc(chiNhanhId: string, creatorName: string, dto: TaoNhaCungCapDto) {
+    const maNccChuan =
+      dto.maNcc && dto.maNcc.trim()
+        ? dto.maNcc.trim()
+        : await sinhMaTuDong(this.prisma.nhaCungCap, 'ma_ncc', 'NCC');
+
     const tonTai = await this.prisma.nhaCungCap.findFirst({
       where: {
         chi_nhanh_id: chiNhanhId,
-        ma_ncc: dto.maNcc,
+        ma_ncc: maNccChuan,
         da_xoa_vinh_vien_luc: null,
       },
     });
@@ -125,14 +131,14 @@ export class MuaHangService {
     if (tonTai) {
       throw new ConflictException({
         maLoi: 'TRUNG_MA',
-        thongDiep: `Mã nhà cung cấp '${dto.maNcc}' đã tồn tại`,
+        thongDiep: `Mã nhà cung cấp '${maNccChuan}' đã tồn tại`,
       });
     }
 
     return this.prisma.nhaCungCap.create({
       data: {
         chi_nhanh_id: chiNhanhId,
-        ma_ncc: dto.maNcc,
+        ma_ncc: maNccChuan,
         ten_ncc: dto.tenNcc,
         so_dien_thoai: dto.soDienThoai,
         dia_chi: dto.diaChi,

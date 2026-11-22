@@ -27,6 +27,7 @@ import {
   xoaMemBanGhi,
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
+import { sinhMaTuDong } from '../../common/utils/sinh-ma.util';
 
 const DANH_MUC_MO_RONG_MOCK: Record<
   string,
@@ -139,14 +140,19 @@ export class DanhMucService {
   }
 
   async taoNhom(chiNhanhId: string, creatorName: string, dto: TaoNhomHangDto) {
+    const maNhomChuan =
+      dto.maNhom && dto.maNhom.trim()
+        ? dto.maNhom.trim()
+        : await sinhMaTuDong(this.prisma.nhomHang, 'ma_nhom', 'DM');
+
     const tonTai = await this.prisma.nhomHang.findFirst({
-      where: { ma_nhom: dto.maNhom, da_xoa_vinh_vien_luc: null },
+      where: { ma_nhom: maNhomChuan, da_xoa_vinh_vien_luc: null },
     });
 
     if (tonTai && tonTai.da_xoa_luc === null) {
       throw new ConflictException({
         maLoi: 'TRUNG_MA',
-        thongDiep: `Mã nhóm hàng '${dto.maNhom}' đã tồn tại trong chi nhánh`,
+        thongDiep: `Mã nhóm hàng '${maNhomChuan}' đã tồn tại trong chi nhánh`,
       });
     }
 
@@ -162,7 +168,7 @@ export class DanhMucService {
       return tx.nhomHang.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          ma_nhom: dto.maNhom,
+          ma_nhom: maNhomChuan,
           ten_nhom: dto.tenNhom,
           mo_ta: dto.moTa,
           bat_buoc_lo: dto.batBuocLo ?? false,
@@ -674,14 +680,19 @@ export class DanhMucService {
       throw new BadRequestException({ maLoi: 'DU_LIEU_KHONG_HOP_LE', thongDiep: 'Giá bán không hợp lệ' });
     }
 
+    const maHangChuan =
+      dto.maHang && dto.maHang.trim()
+        ? dto.maHang.trim()
+        : await sinhMaTuDong(this.prisma.hangHoa, 'ma_hang', 'SP');
+
     // Kiểm tra trùng mã hàng (bỏ qua bản ghi đã xóa mềm trong Thùng rác hoặc đã xóa vĩnh viễn)
     const tonTaiMa = await this.prisma.hangHoa.findFirst({
-      where: { ma_hang: dto.maHang, da_xoa_vinh_vien_luc: null },
+      where: { ma_hang: maHangChuan, da_xoa_vinh_vien_luc: null },
     });
     if (tonTaiMa && tonTaiMa.da_xoa_luc === null) {
       throw new ConflictException({
         maLoi: 'TRUNG_MA',
-        thongDiep: `Mã hàng '${dto.maHang}' đã tồn tại trong hệ thống`,
+        thongDiep: `Mã hàng '${maHangChuan}' đã tồn tại trong hệ thống`,
       });
     }
 
@@ -731,7 +742,7 @@ export class DanhMucService {
       const hangMoi = await tx.hangHoa.create({
         data: {
           chi_nhanh_id: chiNhanhId,
-          ma_hang: dto.maHang,
+          ma_hang: maHangChuan,
           ten_hang: dto.tenHang,
           ten_khong_dau: tenKhongDau,
           ma_vach: dto.maVach,

@@ -138,7 +138,6 @@ export const KhuyenMaiPage: React.FC = () => {
       });
     } else {
       await taoKhuyenMai.mutateAsync({
-        maKm: vals.maKm,
         tenKm: vals.tenKm,
         loai: vals.loai,
         donViGiam,
@@ -212,27 +211,36 @@ export const KhuyenMaiPage: React.FC = () => {
           loading={khuyenMai.isLoading}
           dataSource={dsLoc}
           pagination={{ pageSize: 10 }}
+          scroll={{ x: 1120 }}
           columns={[
-            { title: 'Mã KM', dataIndex: 'maKm', width: 110 },
-            { title: 'Tên chương trình', dataIndex: 'tenKm' },
+            { title: 'Mã KM', dataIndex: 'maKm', width: 105, ellipsis: true },
+            { title: 'Tên chương trình', dataIndex: 'tenKm', width: 190, ellipsis: true },
             {
               title: 'Phạm vi áp dụng',
               key: 'phamVi',
-              width: 190,
+              width: 170,
               render: (_, r) => {
                 if (r.hangHoaId) {
                   const tenSp =
                     r.tenHang ||
                     (hangHoa.data || []).find((h) => h.id === r.hangHoaId)?.tenHang ||
                     'Sản phẩm';
-                  return <Tag color="blue">SP: {tenSp}</Tag>;
+                  return (
+                    <Tag color="blue" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                      SP: {tenSp}
+                    </Tag>
+                  );
                 }
                 if (r.nhomHangId) {
                   const tenNh =
                     r.tenNhom ||
                     (nhomHang.data || []).find((n) => n.id === r.nhomHangId)?.tenNhom ||
                     'Nhóm hàng';
-                  return <Tag color="cyan">Nhóm: {tenNh}</Tag>;
+                  return (
+                    <Tag color="cyan" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                      Nhóm: {tenNh}
+                    </Tag>
+                  );
                 }
                 return <Tag color="green">Toàn cửa hàng</Tag>;
               },
@@ -240,7 +248,7 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Loại',
               dataIndex: 'loai',
-              width: 145,
+              width: 135,
               render: (v) => {
                 const t = layNhanTrangThai(v);
                 return <Tag color={t.mau}>{t.nhan}</Tag>;
@@ -249,6 +257,7 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Mức giảm',
               dataIndex: 'mucGiam',
+              width: 120,
               align: 'right',
               render: (v, r) => {
                 const chinh =
@@ -270,7 +279,7 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Điều kiện áp dụng',
               key: 'dieuKien',
-              width: 170,
+              width: 145,
               render: (_, r) =>
                 r.loaiDieuKien === 'DON_TOI_THIEU' && r.giaTriDonToiThieu > 0 ? (
                   <Tag color="orange">Đơn từ {dinhDangTienVnd(r.giaTriDonToiThieu)}</Tag>
@@ -281,11 +290,17 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Hiệu lực',
               key: 'hieuLuc',
-              render: (_, r) => `${dinhDangNgayVn(r.ngayBd)} → ${dinhDangNgayVn(r.ngayKt)}`,
+              width: 175,
+              render: (_, r) => (
+                <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+                  {dinhDangNgayVn(r.ngayBd)} → {dinhDangNgayVn(r.ngayKt)}
+                </span>
+              ),
             },
             {
               title: 'Trạng thái',
               dataIndex: 'trangThai',
+              width: 110,
               render: (v) => {
                 const t = layNhanTrangThai(v);
                 return <Tag color={t.mau}>{t.nhan}</Tag>;
@@ -293,12 +308,15 @@ export const KhuyenMaiPage: React.FC = () => {
             },
             {
               title: 'Thao tác',
-              width: 245,
+              key: 'thaoTac',
+              width: 116,
+              fixed: 'right',
               render: (_, r) =>
                 xemThungRac ? (
-                  <Space size={4}>
+                  <Space direction="vertical" size={4} style={{ width: '100%' }}>
                     <Button
                       size="small"
+                      block
                       type="primary"
                       icon={<RollbackOutlined />}
                       onClick={() => khoiPhucKhuyenMai.mutate(r.id)}
@@ -313,15 +331,16 @@ export const KhuyenMaiPage: React.FC = () => {
                       okButtonProps={{ danger: true }}
                       onConfirm={() => xoaVinhVienKhuyenMai.mutate(r.id)}
                     >
-                      <Button size="small" danger icon={<DeleteOutlined />}>
+                      <Button size="small" block danger icon={<DeleteOutlined />}>
                         Xóa vĩnh viễn
                       </Button>
                     </Popconfirm>
                   </Space>
                 ) : (
-                  <Space size={4}>
+                  <Space direction="vertical" size={4} style={{ width: '100%' }}>
                     <Button
                       size="small"
+                      block
                       icon={<EditOutlined />}
                       onClick={() => {
                         setKmSua(r);
@@ -347,6 +366,7 @@ export const KhuyenMaiPage: React.FC = () => {
                     </Button>
                     <Button
                       size="small"
+                      block
                       onClick={() =>
                         capNhatKhuyenMai.mutate({
                           id: r.id,
@@ -360,7 +380,7 @@ export const KhuyenMaiPage: React.FC = () => {
                       title="Chuyển khuyến mãi vào Thùng rác?"
                       onConfirm={() => xoaMemKhuyenMai.mutate(r.id)}
                     >
-                      <Button size="small" danger icon={<DeleteOutlined />}>
+                      <Button size="small" block danger icon={<DeleteOutlined />}>
                         Xóa
                       </Button>
                     </Popconfirm>
@@ -379,11 +399,6 @@ export const KhuyenMaiPage: React.FC = () => {
         confirmLoading={taoKhuyenMai.isPending || capNhatKhuyenMai.isPending}
       >
         <Form form={form} layout="vertical">
-          {!kmSua && (
-            <Form.Item name="maKm" label="Mã khuyến mãi" rules={[{ required: true }]}>
-              <Input placeholder="KM_TET" />
-            </Form.Item>
-          )}
           <Form.Item name="tenKm" label="Tên chương trình" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
@@ -1000,7 +1015,6 @@ export const KhachHangPage: React.FC = () => {
   const xuLyTaoVoucher = async () => {
     const vals = await formVc.validateFields();
     await taoMucVoucher.mutateAsync({
-      maMuc: vals.maMuc,
       soDiemCan: Number(vals.soDiemCan),
       soTienGiam: Number(vals.soTienGiam),
     });
@@ -1280,9 +1294,6 @@ export const KhachHangPage: React.FC = () => {
         confirmLoading={taoMucVoucher.isPending}
       >
         <Form form={formVc} layout="vertical">
-          <Form.Item name="maMuc" label="Mã mức" rules={[{ required: true }]}>
-            <Input placeholder="VC50K" />
-          </Form.Item>
           <Form.Item name="soDiemCan" label="Số điểm cần để đổi" rules={[{ required: true }]}>
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
