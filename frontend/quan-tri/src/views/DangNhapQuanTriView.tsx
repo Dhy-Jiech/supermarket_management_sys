@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
+import logoIcon from '@sieuthi/shared/logo/logo1.png';
+import logoChu from '@sieuthi/shared/logo/logo2.png';
 import { useAuthQuanTri } from '../viewmodels/useAuthQuanTri';
 
 export const DangNhapQuanTriView: React.FC = () => {
@@ -20,13 +22,29 @@ export const DangNhapQuanTriView: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#0f172a',
+        background: 'linear-gradient(135deg, #0D3B2E 0%, #14533F 100%)',
         padding: 16,
       }}
     >
       <Card style={{ width: '100%', maxWidth: 400 }} bordered={false}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 14,
+            padding: '8px 12px',
+            borderRadius: 14,
+            background: '#ECFDF3',
+            border: '1px solid #BBF7D0',
+            width: 'fit-content',
+          }}
+        >
+          <img src={logoIcon} alt="KeyMart" style={{ width: 42, height: 42, objectFit: 'contain', transform: 'scale(1.18)' }} />
+          <img src={logoChu} alt="KeyMart" style={{ height: 30, width: 'auto', objectFit: 'contain' }} />
+        </div>
         <Typography.Title level={4} style={{ marginTop: 0, marginBottom: 4 }}>
-          Quản Trị Siêu Thị Mini
+          Cổng Quản Trị Siêu Thị
         </Typography.Title>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
           Đăng nhập cổng quản lý kho, mua hàng & báo cáo

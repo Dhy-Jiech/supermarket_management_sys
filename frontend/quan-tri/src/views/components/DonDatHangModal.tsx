@@ -363,7 +363,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                       onChange={(v) => capNhatDong(r.key, { slDat: Number(v ?? 0) })}
                     />
                     {heSo !== 1 && (
-                      <div style={{ fontSize: 11, color: '#0284c7' }}>
+                      <div style={{ fontSize: 11, color: 'var(--ds-accent-text)' }}>
                         = {Number((r.slDat * heSo).toFixed(3))} {r.donViCoSo}
                       </div>
                     )}

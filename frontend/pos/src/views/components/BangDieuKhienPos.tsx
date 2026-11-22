@@ -1,30 +1,55 @@
 import React, { useState, type RefObject } from 'react';
 import {
-  Banknote,
+  CreditCard,
   Gift,
+  Package,
   Percent,
   Plus,
   Printer,
-  QrCode,
+  Scale,
+  ShoppingBag,
   Trash2,
   UserPlus,
   UserRound,
   X,
 } from 'lucide-react';
+import type { DonViPos } from '../../models/types';
 import { danhMucPosRepo } from '../../models/repositories/danhMucKhoRepository';
 import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
 import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../../viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../../viewmodels/useGioHangStore';
+import { STROKE_WIDTH_POS } from './BieuTuongPos';
 
 interface BangDieuKhienPosProps {
   sdtInputRef: RefObject<HTMLInputElement>;
+  dongDangChonId: string | null;
+  layDonViCuaHang: (hangHoaId: string) => DonViPos[];
+  onChonDong: (dongId: string) => void;
+  onCapNhatSoLuong: (dongId: string, soLuong: number) => void;
+  onDocCan: (dongId: string) => void;
+  onDoiDonVi: (dongId: string, donViId: string) => void;
+  onXoaDong: (dongId: string) => void;
   onMoGiamGiaTay: () => void;
   onMoThanhToan: (phuongThucMacDinh: 'TIEN_MAT' | 'CHUYEN_KHOAN') => void;
 }
 
+/**
+ * Vùng phải POS chuẩn Bento Card:
+ * - Tabs đơn lưu tạm (F3)
+ * - Khu vực Khách hàng & Điểm thưởng (F2)
+ * - Danh sách dòng hàng trong giỏ (đổi ĐVT, tăng/giảm SL, cân điện tử, badge KM)
+ * - Tổng tiền to đậm + nút Thanh toán pill đen than (#1F1F1F) nổi bật
+ */
 export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
   sdtInputRef,
+  dongDangChonId,
+  layDonViCuaHang,
+  onChonDong,
+  onCapNhatSoLuong,
+  onDocCan,
+  onDoiDonVi,
+  onXoaDong,
   onMoGiamGiaTay,
   onMoThanhToan,
 }) => {
@@ -53,14 +78,15 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
 
   const tenNhanVien = nguoiDung?.tenDangNhap || nguoiDung?.hoTen || 'POS';
   const donHienTai = danhSachDon.find((d) => d.id === donDangChonId) ?? danhSachDon[0];
+  const dongList = donHienTai?.dong ?? [];
   const chiTiet = tinhToanKetQuaDon(donHienTai);
   const giamKhuyenMai = chiTiet.tongGiamKhuyenMaiDong + chiTiet.tongGiamHoaDon;
   const giamThuCong = chiTiet.tongGiamTayDong + chiTiet.tongGiamTayHoaDon;
-  const coGiamTay = Boolean(donHienTai?.giamTayHoaDon || donHienTai?.dong.some((d) => d.giamTay));
+  const coGiamTay = Boolean(donHienTai?.giamTayHoaDon || dongList.some((d) => d.giamTay));
 
   const khachHang = donHienTai?.khachHang;
   const giuDiem = donHienTai?.giuDiem;
-  const coHang = Boolean(donHienTai && donHienTai.dong.length > 0);
+  const coHang = dongList.length > 0;
 
   const xuLyTraCuuSdt = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,82 +125,48 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
   };
 
   return (
-    <aside className="pos-sidebar">
-      {/* Thẻ Đơn lưu tạm (F3) */}
-      <div className="pos-card">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 8,
-          }}
-        >
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
-            ĐƠN HÀNG ({danhSachDon.length})
-          </span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className="btn"
-              onClick={taoDonLuuTamMoi}
-              title="Lưu tạm & tạo đơn mới (F3)"
-            >
-              <Plus size={14} /> Đơn mới (F3)
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void huyDonHienTai(tenNhanVien, mayId, laOffline)}
-              disabled={!coHang && danhSachDon.length <= 1}
-              title="Hủy đơn đang chọn"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        </div>
-        <div className="pos-tabs" role="tablist" aria-label="Danh sách đơn lưu tạm">
+    <aside className="pos-bento-panel pos-cart-panel" aria-label="Giỏ hàng & Thanh toán">
+      {/* 1. Header Đơn lưu tạm */}
+      <div className="pos-cart-header">
+        <div className="pos-cart-tabs" role="tablist" aria-label="Danh sách đơn lưu tạm">
           {danhSachDon.map((don) => (
             <button
               key={don.id}
               type="button"
               role="tab"
               aria-selected={don.id === donHienTai?.id}
-              data-active={don.id === donHienTai?.id}
-              className="pos-tab"
+              className={`pos-order-pill ${don.id === donHienTai?.id ? 'is-active' : ''}`}
               onClick={() => chonDon(don.id)}
             >
               {don.tenDon} ({don.dong.length})
             </button>
           ))}
         </div>
+        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="pos-icon-pill-btn"
+            onClick={taoDonLuuTamMoi}
+            title="Lưu tạm & tạo đơn mới (F3)"
+            aria-label="Tạo đơn mới"
+          >
+            <Plus size={15} strokeWidth={STROKE_WIDTH_POS} />
+          </button>
+          <button
+            type="button"
+            className="pos-icon-pill-btn is-danger"
+            onClick={() => void huyDonHienTai(tenNhanVien, mayId, laOffline)}
+            disabled={!coHang && danhSachDon.length <= 1}
+            title="Hủy đơn đang chọn"
+            aria-label="Hủy đơn hiện tại"
+          >
+            <Trash2 size={15} strokeWidth={STROKE_WIDTH_POS} />
+          </button>
+        </div>
       </div>
 
-      {/* Thẻ Khách hàng & Điểm thưởng (F2) */}
-      <div className="pos-card">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 8,
-          }}
-        >
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
-            KHÁCH HÀNG & ĐIỂM THƯỞNG (F2)
-          </span>
-          {khachHang && (
-            <button
-              type="button"
-              className="btn"
-              style={{ padding: '2px 8px', fontSize: 12 }}
-              onClick={() => void goKhachHang(laOffline)}
-            >
-              <X size={12} /> Gỡ
-            </button>
-          )}
-        </div>
-
+      {/* 2. Khách hàng & Điểm thưởng (F2) */}
+      <div className="pos-customer-box">
         {!khachHang ? (
           <>
             <form onSubmit={xuLyTraCuuSdt} style={{ display: 'flex', gap: 6 }}>
@@ -182,33 +174,26 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
                 ref={sdtInputRef}
                 type="tel"
                 className="pos-input"
-                style={{ flex: 1 }}
-                placeholder="Nhập SĐT khách hàng (F2)..."
+                style={{ flex: 1, height: 36 }}
+                placeholder="SĐT khách hàng tích điểm (F2)..."
                 value={sdtNhap}
                 onChange={(e) => setSdtNhap(e.target.value)}
               />
               <button
                 type="submit"
-                className="btn btn-primary"
+                className="pos-btn-pill pos-btn-subtle"
+                style={{ height: 36, padding: '0 12px' }}
                 disabled={dangTraKhach || !sdtNhap.trim()}
               >
-                <UserRound size={14} /> Tìm
+                <UserRound size={14} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Tìm</span>
               </button>
             </form>
 
             {hienFormDangKy && (
-              <form
-                onSubmit={xuLyDangKyKhach}
-                style={{
-                  marginTop: 8,
-                  padding: 8,
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 6,
-                }}
-              >
-                <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>
-                  Khách mới chưa có trong hệ thống — đăng ký nhanh:
+              <form onSubmit={xuLyDangKyKhach} className="pos-quick-register">
+                <div className="pos-quick-register-label">
+                  Khách mới — đăng ký nhanh:
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
@@ -221,10 +206,12 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
                   />
                   <button
                     type="submit"
-                    className="btn btn-primary"
+                    className="pos-btn-pill pos-btn-accent"
+                    style={{ height: 34, padding: '0 12px' }}
                     disabled={dangTraKhach || !hoTenMoi.trim() || laOffline}
                   >
-                    <UserPlus size={14} /> Lưu
+                    <UserPlus size={14} strokeWidth={STROKE_WIDTH_POS} />
+                    <span>Lưu</span>
                   </button>
                 </div>
               </form>
@@ -234,223 +221,314 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <div style={{ fontWeight: 700 }}>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                   {khachHang.hoTen || khachHang.soDienThoai}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>SĐT: {khachHang.soDienThoai}</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 12, color: '#64748b' }}>Điểm hiện có</div>
-                <div className="tabular-nums" style={{ fontWeight: 700, color: '#0d7a5f' }}>
-                  {khachHang.diemHienCo.toLocaleString('vi-VN')} điểm
+                <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                  {khachHang.soDienThoai} ·{' '}
+                  <strong style={{ color: 'var(--ds-accent)' }}>
+                    {khachHang.diemHienCo.toLocaleString('vi-VN')} điểm
+                  </strong>
                 </div>
               </div>
+              <button
+                type="button"
+                className="pos-icon-pill-btn"
+                onClick={() => void goKhachHang(laOffline)}
+                title="Gỡ khách hàng"
+                aria-label="Gỡ khách hàng"
+              >
+                <X size={13} strokeWidth={STROKE_WIDTH_POS} />
+              </button>
             </div>
 
             {giuDiem ? (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '6px 10px',
-                  background: '#ecfdf5',
-                  border: '1px solid #34d399',
-                  borderRadius: 6,
-                  fontSize: 12,
-                }}
-              >
+              <div className="pos-voucher-applied">
                 <span>
-                  <Gift size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  Đang áp dụng voucher <strong>-{dinhDangTienVnd(giuDiem.soTienGiam)}</strong> (
-                  {giuDiem.soDiemCan} điểm)
+                  <Gift size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                  Voucher <strong>-{dinhDangTienVnd(giuDiem.soTienGiam)}</strong> ({giuDiem.soDiemCan}đ)
                 </span>
                 <button
                   type="button"
-                  className="btn"
-                  style={{ padding: '2px 8px', fontSize: 12 }}
+                  className="pos-btn-pill pos-btn-subtle"
+                  style={{ height: 26, padding: '0 10px', fontSize: 11.5 }}
                   onClick={() => void huyVoucherGiuDiem(laOffline)}
                 >
                   Hủy
                 </button>
               </div>
             ) : khachHang.cacMucDoiDuoc.length > 0 ? (
-              <div>
-                <div style={{ fontSize: 12, color: '#475569', marginBottom: 4 }}>
-                  Đổi điểm lấy voucher (giữ 30 phút):
-                  {laOffline && (
-                    <span style={{ color: '#b45309', marginLeft: 4 }}>
-                      (Tạm khóa khi mất mạng — UR-KH-17)
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {khachHang.cacMucDoiDuoc.map((muc) => (
-                    <button
-                      key={muc.id}
-                      type="button"
-                      className="btn"
-                      disabled={laOffline}
-                      onClick={() => void chonVoucherGiuDiem(muc.id, laOffline)}
-                    >
-                      <Gift size={13} /> -{dinhDangTienVnd(muc.soTienGiam)} ({muc.soDiemCan}đ)
-                    </button>
-                  ))}
-                </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {khachHang.cacMucDoiDuoc.map((muc) => (
+                  <button
+                    key={muc.id}
+                    type="button"
+                    className="pos-btn-pill pos-btn-subtle"
+                    style={{ height: 28, padding: '0 10px', fontSize: 11.5 }}
+                    disabled={laOffline}
+                    onClick={() => void chonVoucherGiuDiem(muc.id, laOffline)}
+                  >
+                    <Gift size={12} strokeWidth={STROKE_WIDTH_POS} />
+                    <span>-{dinhDangTienVnd(muc.soTienGiam)}</span>
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div style={{ fontSize: 12, color: '#64748b' }}>
-                {khachHang.thongBao || 'Chưa đủ điểm để đổi voucher.'}
-              </div>
-            )}
+            ) : null}
           </div>
         )}
       </div>
 
-      {/* Thẻ Tổng tiền & Thanh toán (Deep Navy High-Contrast Cockpit) */}
-      <div className="pos-payment-cockpit">
-        <div className="pos-summary-row">
-          <span>Tạm tính ({donHienTai?.dong.length ?? 0} mặt hàng)</span>
-          <span className="so-tien" style={{ color: '#f8fafc', fontWeight: 600 }}>
-            {dinhDangTienVnd(chiTiet.tongThanhTienGoc)}
-          </span>
+      {/* 3. Danh sách mặt hàng trong giỏ */}
+      <div className="pos-cart-items-wrap">
+        {dongList.length === 0 ? (
+          <div className="pos-empty-state pos-empty-cart" role="status">
+            <ShoppingBag size={34} strokeWidth={1.5} />
+            <h3>Giỏ hàng trống</h3>
+            <p>Bấm chọn sản phẩm bên trái hoặc quét mã vạch (F1).</p>
+          </div>
+        ) : (
+          <div className="pos-cart-list">
+            {dongList.map((dong, index) => {
+              const dongTinh = chiTiet.dongHangList[index];
+              const dsDonVi = layDonViCuaHang(dong.hangHoaId);
+              const giamDong =
+                (dongTinh?.tienGiamKhuyenMai || 0) + (dongTinh?.tienGiamTay || 0);
+              const thanhTienCuoi =
+                dongTinh?.thanhTienSauGiamDong ?? Math.round(dong.soLuong * dong.donGia);
+
+              return (
+                <div
+                  key={dong.dongId}
+                  className={`pos-cart-row ${dong.dongId === dongDangChonId ? 'is-selected' : ''}`}
+                  onClick={() => onChonDong(dong.dongId)}
+                >
+                  <div className="pos-cart-row-top">
+                    <div className="pos-cart-row-thumb" aria-hidden="true">
+                      <Package size={15} strokeWidth={STROKE_WIDTH_POS} />
+                    </div>
+                    <div className="pos-cart-row-info">
+                      <div className="pos-cart-row-name">{dong.tenHang}</div>
+                      <div className="pos-cart-row-sub">
+                        {dinhDangTienVnd(dong.donGia)} / {dong.tenDonVi}
+                        {dong.giamTay ? ` · Giảm tay: ${dong.giamTay.lyDo}` : ''}
+                      </div>
+                      {dongTinh?.khuyenMaiDuocChon && dongTinh.tienGiamKhuyenMai > 0 && (
+                        <span className="pos-inline-promo-chip">
+                          {dongTinh.khuyenMaiDuocChon.tenKm || 'KM'} (
+                          {dongTinh.khuyenMaiDuocChon.loai === 'GIAM_PHAN_TRAM' ||
+                          dongTinh.khuyenMaiDuocChon.donViGiam === 'PHAN_TRAM'
+                            ? `-${dongTinh.khuyenMaiDuocChon.mucGiam}%`
+                            : `-${dinhDangTienVnd(dongTinh.tienGiamKhuyenMai)}`}
+                          )
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="pos-cart-del-btn"
+                      aria-label={`Xóa ${dong.tenHang}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onXoaDong(dong.dongId);
+                      }}
+                    >
+                      <Trash2 size={14} strokeWidth={STROKE_WIDTH_POS} />
+                    </button>
+                  </div>
+
+                  <div className="pos-cart-row-bottom">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="pos-qty-box">
+                        <button
+                          type="button"
+                          className="pos-qty-btn"
+                          aria-label={`Giảm số lượng ${dong.tenHang}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const buoc = dong.loaiHang === 'CAN_KY' ? 0.1 : 1;
+                            const moi = Number((dong.soLuong - buoc).toFixed(3));
+                            if (moi > 0) onCapNhatSoLuong(dong.dongId, moi);
+                          }}
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          step={dong.loaiHang === 'CAN_KY' ? '0.001' : '1'}
+                          min="0.001"
+                          aria-label={`Số lượng ${dong.tenHang}`}
+                          className="pos-qty-input"
+                          value={dong.soLuong}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (Number.isFinite(val) && val > 0) {
+                              onCapNhatSoLuong(dong.dongId, val);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="pos-qty-btn"
+                          aria-label={`Tăng số lượng ${dong.tenHang}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const buoc = dong.loaiHang === 'CAN_KY' ? 0.1 : 1;
+                            onCapNhatSoLuong(
+                              dong.dongId,
+                              Number((dong.soLuong + buoc).toFixed(3)),
+                            );
+                          }}
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      {dsDonVi.length > 1 && (
+                        <select
+                          aria-label={`Đơn vị của ${dong.tenHang}`}
+                          value={dong.donViId}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onDoiDonVi(dong.dongId, e.target.value)}
+                          className="pos-uom-select"
+                        >
+                          {dsDonVi.map((dv) => (
+                            <option key={dv.id} value={dv.id}>
+                              {dv.tenDV}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {dong.loaiHang === 'CAN_KY' && (
+                        <button
+                          type="button"
+                          className="pos-icon-pill-btn"
+                          title="Lấy khối lượng từ cân điện tử"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDocCan(dong.dongId);
+                          }}
+                        >
+                          <Scale size={14} strokeWidth={STROKE_WIDTH_POS} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="pos-cart-row-total so-tien">
+                      {giamDong > 0 && dongTinh?.thanhTienGoc ? (
+                        <span className="pos-cart-row-strike">
+                          {dinhDangTienVnd(dongTinh.thanhTienGoc)}
+                        </span>
+                      ) : null}
+                      <strong>{dinhDangTienVnd(thanhTienCuoi)}</strong>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Tổng kết tiền, Khuyến mãi & Nút Thanh toán Pill Đen Than (#1F1F1F) */}
+      <div className="pos-checkout-footer">
+        <div className="pos-summary-line">
+          <span>Tạm tính ({dongList.length} mặt hàng)</span>
+          <span className="so-tien">{dinhDangTienVnd(chiTiet.tongThanhTienGoc)}</span>
         </div>
-        <div className="pos-summary-row" style={{ alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-            <span>Giảm khuyến mãi</span>
+
+        <div className="pos-summary-line" style={{ alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span>Khuyến mãi</span>
             {chiTiet.khuyenMaiHoaDonDuocChon ? (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: '#99f6e4',
-                  background: 'rgba(20, 184, 166, 0.16)',
-                  border: '1px solid rgba(45, 212, 191, 0.32)',
-                  borderRadius: 6,
-                  padding: '2px 7px',
-                  width: 'fit-content',
-                  maxWidth: '100%',
-                }}
-              >
-                KM đơn: {chiTiet.khuyenMaiHoaDonDuocChon.tenKm || chiTiet.khuyenMaiHoaDonDuocChon.maKm || 'Giảm theo hóa đơn'}
-                {chiTiet.tongGiamKhuyenMaiDong > 0 &&
-                  ` (-${dinhDangTienVnd(chiTiet.khuyenMaiHoaDonDuocChon.soTienGiam)})`}
+              <span className="pos-inline-promo-chip">
+                {chiTiet.khuyenMaiHoaDonDuocChon.tenKm || 'KM hóa đơn'}
               </span>
             ) : (() => {
-              const goiY = danhMucPosRepo.layGoiYKhuyenMaiHoaDonChuaDat(chiTiet.tongThanhTienGoc);
+              const goiY = danhMucPosRepo.layGoiYKhuyenMaiHoaDonChuaDat(
+                chiTiet.tongThanhTienGoc,
+              );
               if (!goiY) return null;
               return (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    color: '#fde68a',
-                    background: 'rgba(245, 158, 11, 0.14)',
-                    border: '1px solid rgba(251, 191, 36, 0.32)',
-                    borderRadius: 6,
-                    padding: '2px 7px',
-                    width: 'fit-content',
-                    maxWidth: '100%',
-                  }}
-                >
+                <span className="pos-promo-hint-chip">
                   {goiY.tenKm}: {goiY.thongDiep}
                 </span>
               );
             })()}
           </div>
-          <span className="so-tien" style={{ color: giamKhuyenMai > 0 ? '#5eead4' : '#94a3b8' }}>
+          <span
+            className="so-tien"
+            style={{ color: giamKhuyenMai > 0 ? 'var(--ds-accent)' : 'var(--ds-text-secondary)' }}
+          >
             -{dinhDangTienVnd(giamKhuyenMai)}
           </span>
         </div>
-        <div className="pos-summary-row">
-          <span>
-            Giảm giá tay
-            {coGiamTay && (
+
+        {(giamThuCong > 0 || coGiamTay) && (
+          <div className="pos-summary-line">
+            <span>
+              Giảm giá tay{' '}
               <button
                 type="button"
-                className="btn btn-ghost-dark"
-                style={{ marginLeft: 8, minHeight: 26, padding: '2px 8px', fontSize: 11 }}
+                className="pos-link-inline"
                 onClick={() => goGiamGiaTay('HOA_DON')}
               >
-                Gỡ
+                (Gỡ)
               </button>
-            )}
-          </span>
-          <span className="so-tien" style={{ color: giamThuCong > 0 ? '#fde68a' : '#94a3b8' }}>
-            -{dinhDangTienVnd(giamThuCong)}
-          </span>
-        </div>
-        <div className="pos-summary-row">
-          <span>Giảm voucher điểm</span>
-          <span
-            className="so-tien"
-            style={{ color: chiTiet.tienGiamVoucher > 0 ? '#5eead4' : '#94a3b8' }}
-          >
-            -{dinhDangTienVnd(chiTiet.tienGiamVoucher)}
+            </span>
+            <span className="so-tien" style={{ color: 'var(--ds-warning)' }}>
+              -{dinhDangTienVnd(giamThuCong)}
+            </span>
+          </div>
+        )}
+
+        {chiTiet.tienGiamVoucher > 0 && (
+          <div className="pos-summary-line">
+            <span>Voucher điểm</span>
+            <span className="so-tien" style={{ color: 'var(--ds-accent)' }}>
+              -{dinhDangTienVnd(chiTiet.tienGiamVoucher)}
+            </span>
+          </div>
+        )}
+
+        <div className="pos-total-row">
+          <span className="pos-total-label">Tổng thanh toán</span>
+          <span className="pos-total-value so-tien">
+            {dinhDangTienVnd(chiTiet.soTienPhaiTra)}
           </span>
         </div>
 
-        <div className="pos-total-box">
-          <span className="pos-total-label">KHÁCH PHẢI TRẢ</span>
-          <span className="pos-total-amount">{dinhDangTienVnd(chiTiet.soTienPhaiTra)}</span>
-        </div>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 10,
-            marginTop: 12,
-          }}
-        >
+        <div className="pos-checkout-sub-actions">
           <button
             type="button"
-            className="btn btn-ghost-dark"
-            style={{ minHeight: 42 }}
+            className="pos-btn-pill pos-btn-subtle"
             disabled={!coHang}
             onClick={onMoGiamGiaTay}
           >
-            <Percent size={15} />
-            Giảm giá
-            <kbd className="btn-kbd">F4</kbd>
+            <Percent size={14} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Giảm giá (F4)</span>
           </button>
           <button
             type="button"
-            className="btn btn-ghost-dark"
-            style={{ minHeight: 42 }}
+            className="pos-btn-pill pos-btn-subtle"
             disabled={!billGanNhat}
             onClick={() => void inLaiBillGanNhat(tenNhanVien, mayId, laOffline)}
           >
-            <Printer size={15} />
-            In lại bill
-            <kbd className="btn-kbd">F7</kbd>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-lg"
-            disabled={!coHang}
-            onClick={() => onMoThanhToan('TIEN_MAT')}
-          >
-            <Banknote size={20} />
-            Tiền mặt
-            <kbd className="btn-kbd">F5</kbd>
-          </button>
-          <button
-            type="button"
-            className="btn btn-qr btn-lg"
-            disabled={!coHang}
-            onClick={() => onMoThanhToan('CHUYEN_KHOAN')}
-          >
-            <QrCode size={20} />
-            QR SePay
-            <kbd className="btn-kbd">F6</kbd>
+            <Printer size={14} strokeWidth={STROKE_WIDTH_POS} />
+            <span>In lại bill (F7)</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          className="pos-btn-checkout-primary"
+          disabled={!coHang}
+          onClick={() => onMoThanhToan('TIEN_MAT')}
+        >
+          <CreditCard size={19} strokeWidth={STROKE_WIDTH_POS} />
+          <span>Thanh toán</span>
+          <kbd className="pos-checkout-kbd">F5 / F6</kbd>
+        </button>
       </div>
     </aside>
   );

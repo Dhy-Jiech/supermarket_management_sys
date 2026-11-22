@@ -11,7 +11,6 @@ import {
   Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -30,6 +29,8 @@ import {
 } from 'recharts';
 import type { HangHoaQt } from '../../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../../models/utils/dinhDang';
+import { useChuDeQuanTri } from '../../../viewmodels/useChuDeQuanTri';
+import { TheKpiBento } from './TheKpiBento';
 
 interface TabNhapHangNccProps {
   nhapHang?: BaoCaoNhapHangNcc;
@@ -42,8 +43,6 @@ interface TabNhapHangNccProps {
   onDoiHangHoa: (id?: string) => void;
   onDoiDonVi: (id?: string) => void;
 }
-
-const MAU_LINE_NCC = ['#0d9488', '#1d4ed8', '#d97706', '#dc2626', '#0891b2', '#475569'];
 
 function dinhDangTrucTien(v: number): string {
   if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}tr`;
@@ -62,6 +61,13 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
   onDoiHangHoa,
   onDoiDonVi,
 }) => {
+  const { laToi } = useChuDeQuanTri();
+  const mauNhan = laToi ? '#7ED957' : '#59C94A';
+  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
+  const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
+  const mauLineNcc = [mauThan, '#59C94A', '#7ED957', mauXam, '#15803D'];
+
   const tongQuanPo = nhapHang?.tongQuanPo;
   const xuHuongPo = nhapHang?.xuHuongPoTheoKy || [];
 
@@ -80,37 +86,32 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      {/* 5. Số lượng và giá trị đơn nhập (PO) theo kỳ */}
-      <div className="qt-kpi-grid">
-        <Card className="qt-kpi-card" loading={loadingNhapHang}>
-          <Statistic
-            title="Tổng số đơn đặt hàng (PO)"
-            value={tongQuanPo?.tongSoDon ?? 0}
-            suffix="đơn"
-            className="so-tien"
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loadingNhapHang}>
-          <Statistic
-            title="Tổng giá trị đơn nhập (PO)"
-            value={dinhDangTienVnd(tongQuanPo?.tongGiaTriPo ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0d9488' }}
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loadingNhapHang}>
-          <Statistic
-            title="Giá trị trung bình / đơn PO"
-            value={dinhDangTienVnd(tongQuanPo?.giaTriTrungBinhDon ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0b4f6c' }}
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loadingNhapHang}>
-          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 8 }}>
+      {/* 5. Bento KPI Số lượng và giá trị đơn nhập (PO) theo kỳ */}
+      <div className="qt-bento-kpi-grid" style={{ marginBottom: 0 }}>
+        <TheKpiBento
+          tieuDe="Tổng số đơn đặt hàng (PO)"
+          giaTri={`${tongQuanPo?.tongSoDon ?? 0} đơn`}
+          moTaPhu="Không tính đơn đã hủy"
+          loading={loadingNhapHang}
+        />
+        <TheKpiBento
+          tieuDe="Tổng giá trị đơn nhập (PO)"
+          giaTri={dinhDangTienVnd(tongQuanPo?.tongGiaTriPo ?? 0)}
+          moTaPhu={`${xuHuongPo.length} ngày phát sinh đơn`}
+          loading={loadingNhapHang}
+          nhanManh="chinh"
+        />
+        <TheKpiBento
+          tieuDe="Giá trị trung bình / đơn PO"
+          giaTri={dinhDangTienVnd(tongQuanPo?.giaTriTrungBinhDon ?? 0)}
+          moTaPhu="Bình quân mỗi phiếu đặt hàng"
+          loading={loadingNhapHang}
+        />
+        <Card className="qt-bento-card qt-bento-kpi-card" loading={loadingNhapHang} bordered={false}>
+          <div className="qt-bento-kpi-title" style={{ marginBottom: 10 }}>
             Phân bổ trạng thái PO
           </div>
-          <Space wrap size={[4, 6]}>
+          <Space wrap size={[6, 6]}>
             {(tongQuanPo?.theoTrangThai || []).length === 0 ? (
               <Typography.Text type="secondary">Chưa có đơn PO</Typography.Text>
             ) : (
@@ -128,9 +129,9 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
       </div>
 
       <Card
-        title="Biểu đồ số lượng & tổng giá trị đơn nhập (PO) theo kỳ"
+        title="Số lượng & tổng giá trị đơn nhập (PO) theo kỳ"
         loading={loadingNhapHang}
-        className="qt-chart-card"
+        className="qt-bento-card"
       >
         {xuHuongPo.length === 0 ? (
           <Empty description="Không có đơn đặt hàng (PO) trong kỳ đã chọn" />
@@ -138,18 +139,22 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
           <div style={{ width: '100%', height: 290 }}>
             <ResponsiveContainer>
               <ComposedChart data={xuHuongPo}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="ky" tick={{ fontSize: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                <XAxis dataKey="ky" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                 <YAxis
                   yAxisId="left"
                   tickFormatter={dinhDangTrucTien}
-                  tick={{ fontSize: 12 }}
+                  tick={{ fontSize: 12, fill: mauXam }}
+                  axisLine={false}
+                  tickLine={false}
                 />
                 <YAxis
                   yAxisId="right"
                   orientation="right"
                   allowDecimals={false}
-                  tick={{ fontSize: 12 }}
+                  tick={{ fontSize: 12, fill: mauXam }}
+                  axisLine={false}
+                  tickLine={false}
                 />
                 <RechartsTooltip
                   formatter={(value, name) => {
@@ -167,18 +172,18 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
                   yAxisId="left"
                   dataKey="tongGiaTriPo"
                   name="Tổng giá trị PO"
-                  fill="#0d9488"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={42}
+                  fill={mauNhan}
+                  radius={[8, 8, 0, 0]}
+                  maxBarSize={40}
                 />
                 <Line
                   yAxisId="right"
                   type="monotone"
                   dataKey="soDonPo"
                   name="Số lượng đơn PO"
-                  stroke="#1d4ed8"
-                  strokeWidth={2.5}
-                  dot={{ r: 4 }}
+                  stroke={mauThan}
+                  strokeWidth={2.25}
+                  dot={{ r: 4, fill: mauThan }}
                 />
               </ComposedChart>
             </ResponsiveContainer>
@@ -190,7 +195,7 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
       <Card
         title="Biến động giá nhập theo thời gian & so sánh giữa các nhà cung cấp"
         loading={loadingBienDongGia}
-        className="qt-chart-card"
+        className="qt-bento-card"
         extra={
           <Space wrap>
             <Select
@@ -223,7 +228,7 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
         {!bienDongGia?.hangHoa ? (
           <Empty description="Chưa có dữ liệu lịch sử nhập hàng để so sánh giá" />
         ) : (
-          <Row gutter={[16, 16]}>
+          <Row gutter={[20, 16]}>
             <Col xs={24} xl={15}>
               {duLieuLineGia.length === 0 ? (
                 <Empty description="Sản phẩm này chưa phát sinh phiếu nhập trong kỳ đã chọn" />
@@ -231,9 +236,9 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
                 <div style={{ width: '100%', height: 290 }}>
                   <ResponsiveContainer>
                     <LineChart data={duLieuLineGia}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="ngay" tick={{ fontSize: 12 }} />
-                      <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12 }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                      <XAxis dataKey="ngay" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                      <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                       <RechartsTooltip
                         formatter={(value, name) => [
                           dinhDangTienVnd(Number(value ?? 0)),
@@ -249,7 +254,7 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
                             type="monotone"
                             dataKey={n.nccId}
                             name={n.tenNcc}
-                            stroke={MAU_LINE_NCC[idx % MAU_LINE_NCC.length]}
+                            stroke={mauLineNcc[idx % mauLineNcc.length]}
                             strokeWidth={2.5}
                             dot={{ r: 4 }}
                             connectNulls
@@ -287,7 +292,7 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
                     key: 'giaNhapGanNhat',
                     align: 'right',
                     render: (v: number | null) => (
-                      <span className="so-tien" style={{ fontWeight: 700, color: '#0d9488' }}>
+                      <span className="so-tien" style={{ fontWeight: 700, color: 'var(--ds-accent)' }}>
                         {v != null ? dinhDangTienVnd(v) : 'Chưa nhập giá'}
                       </span>
                     ),

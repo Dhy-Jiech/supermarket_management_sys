@@ -8,10 +8,8 @@ import {
   Empty,
   Row,
   Space,
-  Statistic,
   Table,
   Tag,
-  Typography,
 } from 'antd';
 import {
   Bar,
@@ -25,6 +23,8 @@ import {
   YAxis,
 } from 'recharts';
 import { dinhDangTienVnd } from '../../../models/utils/dinhDang';
+import { useChuDeQuanTri } from '../../../viewmodels/useChuDeQuanTri';
+import { TheKpiBento } from './TheKpiBento';
 
 interface TabTaiChinhLaiLoProps {
   data?: BaoCaoTaiChinhLaiLo;
@@ -38,6 +38,13 @@ function dinhDangTrucTien(v: number): string {
 }
 
 export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loading }) => {
+  const { laToi } = useChuDeQuanTri();
+  const mauNhan = laToi ? '#7ED957' : '#59C94A';
+  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
+  const mauXamNhat = laToi ? '#2E4037' : '#D1D5DB';
+  const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
+
   const th = data?.tongHop;
   const xuHuong = data?.xuHuongTheoNgay || [];
   const tongGiamTru = (th?.tongChietKhauVaVoucher ?? 0) + (th?.tongHoanTra ?? 0);
@@ -50,88 +57,56 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
           showIcon
           message="Công thức tính Lợi nhuận (P&L) áp dụng"
           description={th.chuThichCongThuc}
+          style={{ borderRadius: 16 }}
         />
       )}
 
-      {/* 4 KPI trọng yếu: Doanh thu thuần, Giá vốn, Lợi nhuận gộp, Lợi nhuận ròng */}
-      <div className="qt-kpi-grid" style={{ marginBottom: 0 }}>
-        <Card className="qt-kpi-card qt-kpi-navy" loading={loading}>
-          <Statistic
-            title="Doanh thu thuần"
-            value={dinhDangTienVnd(th?.doanhThuThuan ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0b1628', fontWeight: 700 }}
-          />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Doanh thu gộp: {dinhDangTienVnd(th?.doanhThuGop ?? 0)} · Giảm trừ:{' '}
-            -{dinhDangTienVnd(tongGiamTru)}
-          </Typography.Text>
-        </Card>
-
-        <Card className="qt-kpi-card" loading={loading}>
-          <Statistic
-            title="Giá vốn hàng bán (COGS)"
-            value={dinhDangTienVnd(th?.giaVonHangBan ?? 0)}
-            className="so-tien"
-          />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Từ {th?.soHoaDon ?? 0} hóa đơn hoàn tất · {th?.soPhieuDoiTra ?? 0} phiếu đổi trả
-          </Typography.Text>
-        </Card>
-
-        <Card className="qt-kpi-card qt-kpi-teal" loading={loading}>
-          <Statistic
-            title="Lợi nhuận gộp"
-            value={dinhDangTienVnd(th?.loiNhuanGop ?? 0)}
-            className="so-tien"
-            valueStyle={{
-              color: (th?.loiNhuanGop ?? 0) >= 0 ? '#0d9488' : '#dc2626',
-              fontWeight: 700,
-            }}
-          />
-          <Tag color="cyan" style={{ marginTop: 4 }}>
-            Biên LN gộp: {(th?.bienLoiNhuanGopPhanTram ?? 0).toFixed(2)}%
-          </Tag>
-        </Card>
-
-        <Card className="qt-kpi-card qt-kpi-amber" loading={loading}>
-          <Statistic
-            title="Lợi nhuận ròng (sau CK, voucher & hoàn trả)"
-            value={dinhDangTienVnd(th?.loiNhuanRong ?? 0)}
-            className="so-tien"
-            valueStyle={{
-              color: (th?.loiNhuanRong ?? 0) >= 0 ? '#0d9488' : '#dc2626',
-              fontWeight: 800,
-            }}
-          />
-          <Tag
-            color={(th?.bienLoiNhuanRongPhanTram ?? 0) >= 0 ? 'green' : 'red'}
-            style={{ marginTop: 4 }}
-          >
-            Biên LN ròng: {(th?.bienLoiNhuanRongPhanTram ?? 0).toFixed(2)}%
-          </Tag>
-        </Card>
+      {/* 4 KPI Bento trọng yếu */}
+      <div className="qt-bento-kpi-grid" style={{ marginBottom: 0 }}>
+        <TheKpiBento
+          tieuDe="Doanh thu thuần"
+          giaTri={dinhDangTienVnd(th?.doanhThuThuan ?? 0)}
+          moTaPhu={`Gộp ${dinhDangTienVnd(th?.doanhThuGop ?? 0)} · Giảm trừ -${dinhDangTienVnd(tongGiamTru)}`}
+          loading={loading}
+        />
+        <TheKpiBento
+          tieuDe="Giá vốn hàng bán (COGS)"
+          giaTri={dinhDangTienVnd(th?.giaVonHangBan ?? 0)}
+          moTaPhu={`${th?.soHoaDon ?? 0} hóa đơn hoàn tất · ${th?.soPhieuDoiTra ?? 0} đổi trả`}
+          loading={loading}
+        />
+        <TheKpiBento
+          tieuDe="Lợi nhuận gộp"
+          giaTri={dinhDangTienVnd(th?.loiNhuanGop ?? 0)}
+          moTaPhu={`Biên lợi nhuận gộp ${(th?.bienLoiNhuanGopPhanTram ?? 0).toFixed(2)}%`}
+          loading={loading}
+          nhanManh={(th?.loiNhuanGop ?? 0) >= 0 ? 'chinh' : 'loi'}
+        />
+        <TheKpiBento
+          tieuDe="Lợi nhuận ròng (tạm tính)"
+          giaTri={dinhDangTienVnd(th?.loiNhuanRong ?? 0)}
+          moTaPhu={`Biên LN ròng ${(th?.bienLoiNhuanRongPhanTram ?? 0).toFixed(2)}%`}
+          loading={loading}
+          nhanManh={(th?.loiNhuanRong ?? 0) >= 0 ? 'chinh' : 'loi'}
+        />
       </div>
 
       {/* Biểu đồ xu hướng Doanh thu - Giá vốn - Lợi nhuận theo ngày */}
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>
           <Card
-            className="qt-chart-card"
-            title="Biểu đồ Doanh thu thuần, Giá vốn & Lợi nhuận theo ngày"
+            className="qt-bento-card"
+            title="Doanh thu thuần, Giá vốn & Lợi nhuận theo ngày"
             loading={loading}
           >
             {xuHuong.length === 0 ? (
               <Empty description="Chưa có dữ liệu doanh thu - lợi nhuận trong khoảng thời gian đã chọn" />
             ) : (
               <ResponsiveContainer width="100%" height={320}>
-                <ComposedChart
-                  data={xuHuong}
-                  margin={{ top: 10, right: 16, left: 4, bottom: 8 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="ngay" tick={{ fontSize: 12 }} />
-                  <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12 }} />
+                <ComposedChart data={xuHuong} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                  <XAxis dataKey="ngay" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                   <RechartsTooltip
                     formatter={(value, name) => {
                       const num = Number(value ?? 0);
@@ -157,29 +132,30 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
                   />
                   <Bar
                     dataKey="doanhThuThuan"
-                    fill="#132238"
-                    radius={[4, 4, 0, 0]}
+                    fill={mauThan}
+                    radius={[6, 6, 0, 0]}
                     maxBarSize={26}
                   />
                   <Bar
                     dataKey="giaVonHangBan"
-                    fill="#94a3b8"
-                    radius={[4, 4, 0, 0]}
+                    fill={mauXamNhat}
+                    radius={[6, 6, 0, 0]}
                     maxBarSize={26}
                   />
                   <Line
                     type="monotone"
                     dataKey="loiNhuanGop"
-                    stroke="#0ea5e9"
+                    stroke={mauXam}
                     strokeWidth={2}
+                    strokeDasharray="4 4"
                     dot={{ r: 3 }}
                   />
                   <Line
                     type="monotone"
                     dataKey="loiNhuanRong"
-                    stroke="#0d9488"
-                    strokeWidth={3}
-                    dot={{ r: 4 }}
+                    stroke={mauNhan}
+                    strokeWidth={2.75}
+                    dot={{ r: 4, fill: mauNhan }}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -188,7 +164,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
         </Col>
 
         <Col xs={24} xl={8}>
-          <Card className="qt-chart-card" title="Bóc tách kết quả kinh doanh (P&L)" loading={loading}>
+          <Card className="qt-bento-card" title="Bóc tách kết quả kinh doanh (P&L)" loading={loading}>
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label="1. Doanh thu gộp">
                 <span className="so-tien" style={{ fontWeight: 600 }}>
@@ -196,27 +172,25 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="2. Chiết khấu, KM & Voucher">
-                <span className="so-tien" style={{ color: '#d97706' }}>
+                <span className="so-tien" style={{ color: 'var(--ds-warning)' }}>
                   -{dinhDangTienVnd(th?.tongChietKhauVaVoucher ?? 0)}
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="3. Hoàn trả khách hàng">
-                <span className="so-tien" style={{ color: '#dc2626' }}>
+                <span className="so-tien" style={{ color: 'var(--ds-danger)' }}>
                   -{dinhDangTienVnd(th?.tongHoanTra ?? 0)}
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="4. Doanh thu thuần (1 - 2 - 3)">
-                <span className="so-tien" style={{ fontWeight: 700, color: '#0b1628' }}>
+                <span className="so-tien" style={{ fontWeight: 700 }}>
                   {dinhDangTienVnd(th?.doanhThuThuan ?? 0)}
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="5. Giá vốn hàng bán (COGS)">
-                <span className="so-tien">
-                  -{dinhDangTienVnd(th?.giaVonHangBan ?? 0)}
-                </span>
+                <span className="so-tien">-{dinhDangTienVnd(th?.giaVonHangBan ?? 0)}</span>
               </Descriptions.Item>
               <Descriptions.Item label="6. Lợi nhuận gộp (1 - 5)">
-                <span className="so-tien" style={{ fontWeight: 700, color: '#0284c7' }}>
+                <span className="so-tien" style={{ fontWeight: 700, color: 'var(--ds-accent)' }}>
                   {dinhDangTienVnd(th?.loiNhuanGop ?? 0)}
                 </span>
               </Descriptions.Item>
@@ -226,7 +200,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
                   style={{
                     fontWeight: 800,
                     fontSize: 15,
-                    color: (th?.loiNhuanRong ?? 0) >= 0 ? '#0d9488' : '#dc2626',
+                    color: (th?.loiNhuanRong ?? 0) >= 0 ? 'var(--ds-accent)' : 'var(--ds-danger)',
                   }}
                 >
                   {dinhDangTienVnd(th?.loiNhuanRong ?? 0)}
@@ -238,7 +212,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
       </Row>
 
       {/* Bảng chi tiết theo ngày */}
-      <Card className="qt-chart-card" title="Bảng chi tiết Lãi / Lỗ theo ngày" loading={loading}>
+      <Card className="qt-bento-card" title="Bảng chi tiết Lãi / Lỗ theo ngày" loading={loading}>
         <Table
           size="small"
           rowKey="ngay"
@@ -261,7 +235,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
               key: 'giamTruDoanhThu',
               align: 'right',
               render: (v: number) => (
-                <span className="so-tien" style={{ color: v > 0 ? '#d97706' : undefined }}>
+                <span className="so-tien" style={{ color: v > 0 ? 'var(--ds-warning)' : undefined }}>
                   {v > 0 ? `-${dinhDangTienVnd(v)}` : '0 đ'}
                 </span>
               ),
@@ -290,7 +264,10 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
               key: 'loiNhuanGop',
               align: 'right',
               render: (v: number) => (
-                <span className="so-tien" style={{ color: v >= 0 ? '#0284c7' : '#dc2626' }}>
+                <span
+                  className="so-tien"
+                  style={{ color: v >= 0 ? 'var(--ds-accent)' : 'var(--ds-danger)' }}
+                >
                   {dinhDangTienVnd(v)}
                 </span>
               ),
@@ -301,7 +278,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
               key: 'loiNhuanRong',
               align: 'right',
               render: (v: number) => (
-                <Tag color={v >= 0 ? 'green' : 'red'} className="so-tien">
+                <Tag color={v >= 0 ? 'blue' : 'red'} className="so-tien">
                   {dinhDangTienVnd(v)}
                 </Tag>
               ),
@@ -312,4 +289,3 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({ data, loadin
     </Space>
   );
 };
-

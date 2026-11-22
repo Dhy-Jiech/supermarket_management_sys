@@ -350,47 +350,47 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
 
         <div className="pos-modal-body">
           <div
+            className="pos-checkout-modal-banner"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'baseline',
-              padding: '14px 16px',
-              background: '#0b1628',
-              color: '#f8fafc',
-              borderRadius: 8,
-              border: '1px solid #243652',
-              marginBottom: 14,
+              padding: '16px 20px',
+              background: 'var(--pos-pill-active-bg)',
+              color: 'var(--pos-pill-active-text)',
+              borderRadius: 16,
+              marginBottom: 16,
             }}
           >
-            <span style={{ fontWeight: 700, fontSize: 14, color: '#cbd5e1' }}>
+            <span style={{ fontWeight: 600, fontSize: 13.5, opacity: 0.85 }}>
               TỔNG CẦN THANH TOÁN
             </span>
-            <span className="pos-total-amount" style={{ fontSize: 30 }}>
+            <span className="so-tien" style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em' }}>
               {dinhDangTienVnd(tongPhaiTra)}
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
             <button
               type="button"
-              className={`btn ${cheDo === 'TIEN_MAT' ? 'btn-primary' : ''}`}
-              style={{ flex: 1, minHeight: 44 }}
+              className={`pos-btn-pill ${cheDo === 'TIEN_MAT' ? 'pos-btn-charcoal' : 'pos-btn-subtle'}`}
+              style={{ flex: 1, height: 42 }}
               onClick={() => setCheDo('TIEN_MAT')}
             >
               <Banknote size={16} /> Tiền mặt
             </button>
             <button
               type="button"
-              className={`btn ${cheDo === 'CHUYEN_KHOAN' ? 'btn-qr' : ''}`}
-              style={{ flex: 1, minHeight: 44 }}
+              className={`pos-btn-pill ${cheDo === 'CHUYEN_KHOAN' ? 'pos-btn-accent' : 'pos-btn-subtle'}`}
+              style={{ flex: 1, height: 42 }}
               onClick={() => setCheDo('CHUYEN_KHOAN')}
             >
               <QrCode size={16} /> QR SePay
             </button>
             <button
               type="button"
-              className={`btn ${cheDo === 'KET_HOP' ? 'btn-primary' : ''}`}
-              style={{ flex: 1, minHeight: 44 }}
+              className={`pos-btn-pill ${cheDo === 'KET_HOP' ? 'pos-btn-charcoal' : 'pos-btn-subtle'}`}
+              style={{ flex: 1, height: 42 }}
               onClick={() => setCheDo('KET_HOP')}
             >
               Kết hợp (Split)
@@ -485,51 +485,39 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
           )}
 
           {(cheDo === 'CHUYEN_KHOAN' || (cheDo === 'KET_HOP' && tienQrPhan > 0)) && (
-            <div
-              style={{
-                padding: 12,
-                border: '1px solid #cbd5e1',
-                borderRadius: 8,
-                background: '#f8fafc',
-              }}
-            >
+            <div className="pos-vietqr-card">
               {!phienQr ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                   <button
                     type="button"
-                    className="btn btn-qr"
+                    className="pos-btn-pill pos-btn-accent"
+                    style={{ height: 44, padding: '0 22px' }}
                     onClick={() => void taoMaQr()}
                     disabled={dangTaoQr || laOffline}
                   >
-                    <QrCode size={16} />{' '}
+                    <QrCode size={17} />{' '}
                     {dangTaoQr
                       ? 'Đang tạo mã QR...'
-                      : `Tạo mã QR SePay (${dinhDangTienVnd(tienQrPhan)})`}
+                      : `Tạo mã VietQR SePay (${dinhDangTienVnd(tienQrPhan)})`}
                   </button>
                   {laOffline && (
-                    <div style={{ fontSize: 12, color: '#92400e' }}>
+                    <div style={{ fontSize: 12, color: 'var(--ds-warning)', textAlign: 'center' }}>
                       Đang mất kết nối mạng. Nếu khách đã chuyển khoản qua QR tĩnh tại quầy, nhập lý do để xác nhận tay:
                     </div>
                   )}
                 </div>
               ) : (
-                <div style={{ textAlign: 'center' }}>
+                <div className="pos-vietqr-centered">
                   {phienQr.maQR && (
-                    <img
-                      src={phienQr.maQR}
-                      alt="Mã QR SePay"
-                      style={{
-                        width: 190,
-                        height: 190,
-                        objectFit: 'contain',
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 6,
-                        marginBottom: 8,
-                      }}
-                    />
+                    <div className="pos-vietqr-frame">
+                      <img
+                        src={phienQr.maQR}
+                        alt="Mã QR SePay"
+                        style={{ width: 228, height: 228, objectFit: 'contain', display: 'block' }}
+                      />
+                    </div>
                   )}
-                  <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--ds-text-secondary)', marginBottom: 4 }}>
                     Nội dung CK: <strong>{phienQr.noiDungCK}</strong>
                   </div>
                   {qrDaXacNhan ? (
@@ -545,7 +533,7 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
                       <CheckCircle2 size={16} /> Đã xác nhận thanh toán QR ({layNhanTrangThai(phienQr.trangThai).nhan})
                     </div>
                   ) : (
-                    <div style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: 'var(--ds-accent-text)', fontWeight: 600 }}>
                       Đang chờ webhook SePay tự động qua Socket.IO...
                     </div>
                   )}

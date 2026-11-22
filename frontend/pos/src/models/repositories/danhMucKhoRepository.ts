@@ -294,6 +294,40 @@ export class DanhMucPosRepository {
     return ketQua;
   }
 
+  layDanhSachSanPhamHienThi(tuKhoa = '', tenNhom?: string, gioiHan = 80): KetQuaTraMaVach[] {
+    const q = boDauTiengViet(tuKhoa);
+    const ketQua: KetQuaTraMaVach[] = [];
+    for (const sp of this.danhSachSanPham) {
+      if (tenNhom && (sp.tenNhom || '') !== tenNhom) continue;
+      if (q) {
+        const khopTen = sp.tenKhongDau.includes(q);
+        const khopMa = sp.maHang.toLowerCase().includes(q);
+        const khopVach = (sp.maVach || '').toLowerCase().includes(q);
+        if (!khopTen && !khopMa && !khopVach) continue;
+      }
+      const dvs = this.donViTheoHang.get(sp.id) || [];
+      const dvChinh = dvs.find((d) => d.laCoSo) || dvs[0];
+      if (!dvChinh) continue;
+      ketQua.push({
+        sanPham: sp,
+        donVi: dvChinh,
+        khuyenMaiList: this.layKhuyenMaiCuaHang(sp.id, sp.nhomHangId),
+      });
+      if (ketQua.length >= gioiHan) break;
+    }
+    return ketQua;
+  }
+
+  layDanhSachNhomHang(): string[] {
+    const set = new Set<string>();
+    for (const sp of this.danhSachSanPham) {
+      if (sp.tenNhom && sp.tenNhom.trim()) {
+        set.add(sp.tenNhom.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }
+
   layCauHinhSo(tenThamSo: string, macDinh: number): number {
     const val = Number(this.cauHinhMap.get(tenThamSo));
     return Number.isFinite(val) ? val : macDinh;

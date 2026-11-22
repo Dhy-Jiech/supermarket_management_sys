@@ -413,7 +413,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
                       </Tag>
                     )}
                     {r.batBuocLo && (
-                      <Tag color="blue" style={{ marginLeft: 4 }}>
+                      <Tag color="green" style={{ marginLeft: 4 }}>
                         Bắt buộc lô
                       </Tag>
                     )}
@@ -477,7 +477,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
                       onChange={(v) => capNhatDong(r.key, { slThucNhan: Number(v ?? 0) })}
                     />
                     {heSo !== 1 && (
-                      <div style={{ fontSize: 11, color: '#0284c7' }}>
+                      <div style={{ fontSize: 11, color: 'var(--ds-accent-text)' }}>
                         = {Number((r.slThucNhan * heSo).toFixed(3))} {r.donViCoSo}
                       </div>
                     )}

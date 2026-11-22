@@ -51,6 +51,7 @@ import {
   useKhuyenMaiQueries,
   useKiemKeQueries,
 } from '../../viewmodels/useQuanTriQueries';
+import { ChipTrangThai, OAnhSanPham, ONguoiPhuTrach } from '../components/BentoTableCells';
 
 export const KhuyenMaiPage: React.FC = () => {
   const [xemThungRac, setXemThungRac] = useState(false);
@@ -164,39 +165,38 @@ export const KhuyenMaiPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Khuyến mãi & Combo
-        </Typography.Title>
-        <Space wrap>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm mã hoặc tên khuyến mãi..."
-            style={{ width: 220 }}
-            value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
-          />
-          <Select
-            allowClear
-            placeholder="Lọc trạng thái"
-            style={{ width: 160 }}
-            value={locTrangThai}
-            onChange={setLocTrangThai}
-            options={[
-              { value: 'HIEU_LUC', label: layNhanTrangThai('HIEU_LUC').nhan },
-              { value: 'TAM_DUNG', label: layNhanTrangThai('TAM_DUNG').nhan },
-              { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
-            ]}
-          />
-          <Segmented
-            value={xemThungRac ? 'thung-rac' : 'dang-dung'}
-            onChange={(val) => setXemThungRac(val === 'thung-rac')}
-            options={[
-              { label: 'Đang sử dụng', value: 'dang-dung' },
-              { label: 'Thùng rác', value: 'thung-rac' },
-            ]}
-          />
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm mã hoặc tên khuyến mãi..."
+              style={{ width: 230 }}
+              value={tuKhoa}
+              onChange={(e) => setTuKhoa(e.target.value)}
+            />
+            <Select
+              allowClear
+              placeholder="Lọc trạng thái"
+              style={{ width: 160 }}
+              value={locTrangThai}
+              onChange={setLocTrangThai}
+              options={[
+                { value: 'HIEU_LUC', label: layNhanTrangThai('HIEU_LUC').nhan },
+                { value: 'TAM_DUNG', label: layNhanTrangThai('TAM_DUNG').nhan },
+                { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
+              ]}
+            />
+            <Segmented
+              value={xemThungRac ? 'thung-rac' : 'dang-dung'}
+              onChange={(val) => setXemThungRac(val === 'thung-rac')}
+              options={[
+                { label: 'Đang sử dụng', value: 'dang-dung' },
+                { label: 'Thùng rác', value: 'thung-rac' },
+              ]}
+            />
+          </Space>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -208,11 +208,8 @@ export const KhuyenMaiPage: React.FC = () => {
           >
             Thêm khuyến mãi
           </Button>
-        </Space>
-      </div>
-      <Card>
+        </div>
         <Table<KhuyenMaiQt>
-          size="small"
           rowKey="id"
           loading={khuyenMai.isLoading}
           dataSource={dsLoc}
@@ -232,7 +229,7 @@ export const KhuyenMaiPage: React.FC = () => {
                     (hangHoa.data || []).find((h) => h.id === r.hangHoaId)?.tenHang ||
                     'Sản phẩm';
                   return (
-                    <Tag color="blue" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                    <Tag color="green" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
                       SP: {tenSp}
                     </Tag>
                   );
@@ -243,22 +240,19 @@ export const KhuyenMaiPage: React.FC = () => {
                     (nhomHang.data || []).find((n) => n.id === r.nhomHangId)?.tenNhom ||
                     'Nhóm hàng';
                   return (
-                    <Tag color="cyan" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                    <Tag color="green" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
                       Nhóm: {tenNh}
                     </Tag>
                   );
                 }
-                return <Tag color="green">Toàn cửa hàng</Tag>;
+                return <ChipTrangThai ma="TAT_CA" nhanTuyChinh="Toàn cửa hàng" bienThe="accent" />;
               },
             },
             {
               title: 'Loại',
               dataIndex: 'loai',
               width: 135,
-              render: (v) => {
-                const t = layNhanTrangThai(v);
-                return <Tag color={t.mau}>{t.nhan}</Tag>;
-              },
+              render: (v) => <ChipTrangThai ma={v} bienThe="neutral" />,
             },
             {
               title: 'Mức giảm',
@@ -274,7 +268,7 @@ export const KhuyenMaiPage: React.FC = () => {
                   <div className="tabular-nums">
                     <strong>{chinh}</strong>
                     {r.mucGiamToiDa && r.mucGiamToiDa > 0 ? (
-                      <div style={{ fontSize: 11, color: '#64748b' }}>
+                      <div style={{ fontSize: 11, color: 'var(--ds-text-secondary)' }}>
                         Tối đa {dinhDangTienVnd(r.mucGiamToiDa)}
                       </div>
                     ) : null}
@@ -285,12 +279,16 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Điều kiện áp dụng',
               key: 'dieuKien',
-              width: 145,
+              width: 150,
               render: (_, r) =>
                 r.loaiDieuKien === 'DON_TOI_THIEU' && r.giaTriDonToiThieu > 0 ? (
-                  <Tag color="orange">Đơn từ {dinhDangTienVnd(r.giaTriDonToiThieu)}</Tag>
+                  <ChipTrangThai
+                    ma="DON_TOI_THIEU"
+                    nhanTuyChinh={`Đơn từ ${dinhDangTienVnd(r.giaTriDonToiThieu)}`}
+                    bienThe="warning"
+                  />
                 ) : (
-                  <Tag color="green">Áp dụng tất cả</Tag>
+                  <ChipTrangThai ma="TAT_CA" nhanTuyChinh="Áp dụng tất cả" bienThe="neutral" />
                 ),
             },
             {
@@ -306,11 +304,8 @@ export const KhuyenMaiPage: React.FC = () => {
             {
               title: 'Trạng thái',
               dataIndex: 'trangThai',
-              width: 110,
-              render: (v) => {
-                const t = layNhanTrangThai(v);
-                return <Tag color={t.mau}>{t.nhan}</Tag>;
-              },
+              width: 120,
+              render: (v) => <ChipTrangThai ma={v} />,
             },
             {
               title: 'Thao tác',
@@ -867,41 +862,38 @@ export const CaHoaDonPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Ca làm việc &amp; Hóa đơn bán hàng
-        </Typography.Title>
-        <Space wrap>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm mã ca, máy POS, thu ngân, mã HĐ..."
-            style={{ width: 250 }}
-            value={tuKhoa}
-            onChange={(e) => {
-              setTuKhoa(e.target.value);
-              setTrangHoaDon(1);
-            }}
-          />
-          <Select
-            allowClear
-            placeholder="Lọc trạng thái"
-            style={{ width: 170 }}
-            value={locTrangThai}
-            onChange={(v) => {
-              setLocTrangThai(v);
-              setTrangHoaDon(1);
-            }}
-            options={[
-              { value: 'DANG_MO', label: layNhanTrangThai('DANG_MO').nhan },
-              { value: 'CHO_XAC_NHAN', label: layNhanTrangThai('CHO_XAC_NHAN').nhan },
-              { value: 'DA_KET', label: layNhanTrangThai('DA_KET').nhan },
-              { value: 'DA_THANH_TOAN', label: layNhanTrangThai('DA_THANH_TOAN').nhan },
-            ]}
-          />
-        </Space>
-      </div>
-      <Card>
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm mã ca, máy POS, thu ngân, mã HĐ..."
+              style={{ width: 260 }}
+              value={tuKhoa}
+              onChange={(e) => {
+                setTuKhoa(e.target.value);
+                setTrangHoaDon(1);
+              }}
+            />
+            <Select
+              allowClear
+              placeholder="Lọc trạng thái"
+              style={{ width: 175 }}
+              value={locTrangThai}
+              onChange={(v) => {
+                setLocTrangThai(v);
+                setTrangHoaDon(1);
+              }}
+              options={[
+                { value: 'DANG_MO', label: layNhanTrangThai('DANG_MO').nhan },
+                { value: 'CHO_XAC_NHAN', label: layNhanTrangThai('CHO_XAC_NHAN').nhan },
+                { value: 'DA_KET', label: layNhanTrangThai('DA_KET').nhan },
+                { value: 'DA_THANH_TOAN', label: layNhanTrangThai('DA_THANH_TOAN').nhan },
+              ]}
+            />
+          </Space>
+        </div>
         <Tabs
           items={[
             {
@@ -909,15 +901,18 @@ export const CaHoaDonPage: React.FC = () => {
               label: `Ca làm việc (${dsCa.length})`,
               children: (
                 <Table<CaLamViecQt>
-                  size="small"
                   rowKey="id"
                   loading={caLamViec.isLoading}
                   dataSource={dsCa}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 860 }}
                   columns={[
                     { title: 'Mã ca', dataIndex: 'maCa', width: 135 },
-                    { title: 'Máy POS', dataIndex: 'mayId', width: 95 },
-                    { title: 'Thu ngân', dataIndex: 'tenNhanVien' },
+                    {
+                      title: 'Thu ngân',
+                      dataIndex: 'tenNhanVien',
+                      render: (v, r) => <ONguoiPhuTrach ten={v} phuDe={`Máy ${r.mayId}`} nhanManh />,
+                    },
                     { title: 'Mở ca', dataIndex: 'thoiGianMo', width: 155, render: (v) => dinhDangNgayGioVn(v) },
                     {
                       title: 'Quỹ đầu ca',
@@ -929,11 +924,8 @@ export const CaHoaDonPage: React.FC = () => {
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 135,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 145,
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',
@@ -1065,7 +1057,7 @@ export const CaHoaDonPage: React.FC = () => {
                       )}
                     </Space>
                     {giaTriLocHd && (
-                      <Tag color="cyan">
+                      <Tag color="green">
                         Đang lọc:{' '}
                         {loaiLocHd === 'NGAY'
                           ? `Ngày ${giaTriLocHd.split('-').reverse().join('/')}`
@@ -1096,7 +1088,7 @@ export const CaHoaDonPage: React.FC = () => {
                       {
                         title: 'Thu ngân',
                         dataIndex: 'tenThuNgan',
-                        render: (v) => v || '—',
+                        render: (v) => <ONguoiPhuTrach ten={v} />,
                       },
                       {
                         title: 'Tổng tiền',
@@ -1115,11 +1107,8 @@ export const CaHoaDonPage: React.FC = () => {
                       {
                         title: 'Trạng thái',
                         dataIndex: 'trangThai',
-                        width: 130,
-                        render: (v) => {
-                          const t = layNhanTrangThai(v);
-                          return <Tag color={t.mau}>{t.nhan}</Tag>;
-                        },
+                        width: 140,
+                        render: (v) => <ChipTrangThai ma={v} />,
                       },
                       {
                         title: 'Thao tác',
@@ -1173,7 +1162,7 @@ export const CaHoaDonPage: React.FC = () => {
                 <Descriptions.Item label="Phương thức thanh toán" span={2}>
                   <Space wrap size={6}>
                     {chiTietHd.thanhToan.map((tt) => (
-                      <Tag key={tt.id} color="blue" className="so-tien">
+                      <Tag key={tt.id} color="green" className="so-tien">
                         {layNhanTrangThai(tt.phuongThuc).nhan}: {dinhDangTienVnd(tt.soTien)}
                       </Tag>
                     ))}
@@ -1209,14 +1198,11 @@ export const CaHoaDonPage: React.FC = () => {
                     {
                       title: 'Sản phẩm',
                       render: (_, r) => (
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{r.tenHang}</div>
-                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                            {r.maHang}
-                            {r.maVach ? ` · ${r.maVach}` : ''}
-                            {r.tenKhuyenMai ? ` · KM: ${r.tenKhuyenMai}` : ''}
-                          </Typography.Text>
-                        </div>
+                        <OAnhSanPham
+                          ten={r.tenHang}
+                          ma={r.maHang}
+                          phuDe={`${r.maHang}${r.maVach ? ` · ${r.maVach}` : ''}${r.tenKhuyenMai ? ` · KM: ${r.tenKhuyenMai}` : ''}`}
+                        />
                       ),
                     },
                     { title: 'ĐVT', dataIndex: 'tenDonVi', width: 85 },
@@ -1336,27 +1322,26 @@ export const KhachHangPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Khách hàng thân thiết & Mức đổi Voucher
-        </Typography.Title>
-        <Space wrap>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm theo tên hoặc SĐT..."
-            style={{ width: 240 }}
-            value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
-          />
-          <Segmented
-            value={xemThungRac ? 'thung-rac' : 'dang-dung'}
-            onChange={(val) => setXemThungRac(val === 'thung-rac')}
-            options={[
-              { label: 'Đang sử dụng', value: 'dang-dung' },
-              { label: 'Thùng rác', value: 'thung-rac' },
-            ]}
-          />
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm theo tên hoặc SĐT..."
+              style={{ width: 240 }}
+              value={tuKhoa}
+              onChange={(e) => setTuKhoa(e.target.value)}
+            />
+            <Segmented
+              value={xemThungRac ? 'thung-rac' : 'dang-dung'}
+              onChange={(val) => setXemThungRac(val === 'thung-rac')}
+              options={[
+                { label: 'Đang sử dụng', value: 'dang-dung' },
+                { label: 'Thùng rác', value: 'thung-rac' },
+              ]}
+            />
+          </Space>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -1368,10 +1353,8 @@ export const KhachHangPage: React.FC = () => {
           >
             Thêm khách hàng
           </Button>
-        </Space>
-      </div>
+        </div>
 
-      <Card>
         <Tabs
           items={[
             {
@@ -1379,15 +1362,19 @@ export const KhachHangPage: React.FC = () => {
               label: `Khách hàng (${(khachHang.data || []).length})`,
               children: (
                 <Table<KhachHangQt>
-                  size="small"
                   rowKey="id"
                   loading={khachHang.isLoading}
                   dataSource={khachHang.data || []}
                   pagination={{ pageSize: 10 }}
                   columns={[
                     { title: 'Mã KH', dataIndex: 'maKh', width: 120 },
-                    { title: 'Họ tên', dataIndex: 'hoTen', render: (v) => v || '—' },
-                    { title: 'SĐT', dataIndex: 'soDienThoai', width: 130 },
+                    {
+                      title: 'Khách hàng',
+                      dataIndex: 'hoTen',
+                      render: (v, r) => (
+                        <ONguoiPhuTrach ten={v || r.soDienThoai} phuDe={r.soDienThoai} nhanManh />
+                      ),
+                    },
                     {
                       title: 'Điểm hiện có',
                       dataIndex: 'diemHienCo',
@@ -1399,11 +1386,8 @@ export const KhachHangPage: React.FC = () => {
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 135,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 140,
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',

@@ -1,0 +1,191 @@
+/**
+ * Design System dùng chung — Hệ thống Quản lý Siêu thị Mini
+ * Áp dụng đồng bộ cho frontend/quan-tri và frontend/pos
+ * Hỗ trợ Light Mode (mặc định) & Dark Mode qua thuộc tính [data-theme="sang" | "toi"]
+ */
+
+:root,
+[data-theme='sang'] {
+  /* Màu nền & Bề mặt */
+  --ds-bg-canvas: #F6F7F8;
+  --ds-bg-surface: #FFFFFF;
+  --ds-bg-subtle: #F9FAFB;
+  --ds-border: #E5E7EB;
+
+  /* Màu chữ */
+  --ds-text-primary: #111827;
+  --ds-text-secondary: #6B7280;
+
+  /* Bảng màu chủ đạo: Xanh rừng đậm + Xanh lá tươi + Xanh lá siêu nhạt */
+  --ds-accent: #0D3B2E;
+  --ds-accent-hover: #082920;
+  --ds-accent-lime: #7ED957;
+  --ds-accent-lime-strong: #59C94A;
+  --ds-accent-gradient: linear-gradient(135deg, #9BE86D 0%, #5FD14A 100%);
+  --ds-accent-soft: #ECFDF3;
+  --ds-accent-border: #BBF7D0;
+  --ds-accent-text: #15803D;
+
+  /* Màu ngữ nghĩa (chỉ dùng cho badge/cảnh báo nhỏ) */
+  --ds-success: #15803D;
+  --ds-success-soft: #ECFDF3;
+  --ds-warning: #D97706;
+  --ds-warning-soft: #FFFBEB;
+  --ds-danger: #DC2626;
+  --ds-danger-soft: #FEF2F2;
+
+  /* Bảng & Bóng đổ */
+  --ds-table-header-bg: #F9FAFB;
+  --ds-table-row-hover: #F0FDF4;
+  --ds-shadow-card: 0 1px 3px rgba(17, 24, 39, 0.04);
+
+  /* Typography */
+  --ds-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Bo góc & Kích thước chuẩn */
+  --ds-radius-pill: 9999px;
+  --ds-radius-input: 12px;
+  --ds-radius-modal: 20px;
+  --ds-radius-card: 24px;
+  --ds-control-height: 38px;
+}
+
+[data-theme='toi'] {
+  /* Màu nền & Bề mặt (Tối hài hòa tông xanh rừng sâu) */
+  --ds-bg-canvas: #0B110F;
+  --ds-bg-surface: #121A17;
+  --ds-bg-subtle: #18231E;
+  --ds-border: #23322B;
+
+  /* Màu chữ */
+  --ds-text-primary: #F3F6F4;
+  --ds-text-secondary: #9CA8A1;
+
+  /* Màu nhấn xanh lá tươi chế độ tối */
+  --ds-accent: #59C94A;
+  --ds-accent-hover: #7ED957;
+  --ds-accent-lime: #7ED957;
+  --ds-accent-lime-strong: #59C94A;
+  --ds-accent-gradient: linear-gradient(135deg, #164E3C 0%, #0D3B2E 100%);
+  --ds-accent-soft: rgba(126, 217, 87, 0.14);
+  --ds-accent-border: rgba(126, 217, 87, 0.34);
+  --ds-accent-text: #7ED957;
+
+  /* Màu ngữ nghĩa chế độ tối */
+  --ds-success: #59C94A;
+  --ds-success-soft: rgba(89, 201, 74, 0.16);
+  --ds-warning: #F59E0B;
+  --ds-warning-soft: rgba(217, 119, 6, 0.16);
+  --ds-danger: #EF4444;
+  --ds-danger-soft: rgba(220, 38, 38, 0.16);
+
+  /* Bảng & Bóng đổ */
+  --ds-table-header-bg: #18231E;
+  --ds-table-row-hover: rgba(126, 217, 87, 0.08);
+  --ds-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+
+/* Nền tảng kiểu chữ thống nhất Plus Jakarta Sans */
+html,
+body,
+#root {
+  font-family: var(--ds-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Phân cấp kiểu chữ (Typography Scale) */
+.ds-page-title {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ds-text-primary);
+}
+
+.ds-section-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ds-text-primary);
+}
+
+.ds-kpi-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ds-text-primary);
+}
+
+.ds-body {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ds-text-primary);
+}
+
+.ds-caption {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ds-text-secondary);
+}
+
+/* Tinh chỉnh nền tảng Ant Design theo Design System (không phá vỡ layout trang) */
+.ant-card {
+  border-radius: var(--ds-radius-card);
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow-card);
+}
+
+.ant-btn:not(.ant-btn-circle):not(.ant-btn-icon-only) {
+  border-radius: var(--ds-radius-pill);
+  font-weight: 500;
+}
+
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-input-number,
+.ant-picker,
+.ant-select-selector {
+  border-radius: var(--ds-radius-input) !important;
+}
+
+.ant-tag {
+  border-radius: var(--ds-radius-pill);
+  font-weight: 600;
+  padding-inline: 10px;
+}
+
+/* Ghi đè triệt để các preset Tag xanh dương mặc định của Ant Design sang Soft Green Tint đồng bộ */
+.ant-tag-blue,
+.ant-tag-cyan,
+.ant-tag-geekblue,
+.ant-tag-processing {
+  background: var(--ds-accent-soft) !important;
+  border-color: var(--ds-accent-border) !important;
+  color: var(--ds-accent-text) !important;
+}
+
+.ant-modal .ant-modal-content {
+  border-radius: var(--ds-radius-modal);
+  border: 1px solid var(--ds-border);
+}
+
+/* Bảng thoáng: bỏ kẻ ô dọc nặng nề, chỉ giữ đường ngăn dòng mảnh */
+.ant-table-wrapper .ant-table-thead > tr > th::before {
+  display: none !important;
+}
+
+.ant-table-wrapper .ant-table-cell {
+  border-inline-end: none !important;
+}
+
+/* Focus chuẩn nhấn nhẹ bằng viền xanh */
+:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+

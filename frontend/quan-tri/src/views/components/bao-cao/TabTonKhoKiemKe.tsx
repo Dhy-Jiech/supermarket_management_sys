@@ -1,5 +1,4 @@
 import React from 'react';
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { layNhanTrangThai, type BaoCaoTonKhoKiemKe } from '@sieuthi/shared';
 import {
   Alert,
@@ -8,12 +7,12 @@ import {
   Empty,
   Row,
   Space,
-  Statistic,
   Table,
   Tag,
   Tooltip,
   Typography,
 } from 'antd';
+import { Info } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -27,6 +26,9 @@ import {
   YAxis,
 } from 'recharts';
 import { dinhDangNgayVn, dinhDangSoLuong, dinhDangTienVnd } from '../../../models/utils/dinhDang';
+import { useChuDeQuanTri } from '../../../viewmodels/useChuDeQuanTri';
+import { STROKE_WIDTH_CHUAN } from '../BieuTuong';
+import { TheKpiBento } from './TheKpiBento';
 
 interface TabTonKhoKiemKeProps {
   data?: BaoCaoTonKhoKiemKe;
@@ -44,6 +46,12 @@ function rutGonTen(ten: string, max = 18): string {
 }
 
 export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading }) => {
+  const { laToi } = useChuDeQuanTri();
+  const mauNhan = laToi ? '#7ED957' : '#59C94A';
+  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
+  const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
+
   const vq = data?.vongQuayTonKho;
   const kk = data?.kiemKeHaoHut;
 
@@ -56,7 +64,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       {/* Báo cáo 8: Vòng quay tồn kho & Số ngày tồn kho */}
       <Card
-        className="qt-chart-card"
+        className="qt-bento-card"
         title={
           <Space size={6}>
             <span>Vòng quay tồn kho &amp; Số ngày tồn kho bình quân</span>
@@ -66,61 +74,46 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                 'Vòng quay = Giá vốn hàng bán / Tồn bình quân; Số ngày tồn = Số ngày trong kỳ / Vòng quay'
               }
             >
-              <InfoCircleOutlined style={{ color: '#0d9488', cursor: 'help' }} />
+              <Info
+                size={15}
+                strokeWidth={STROKE_WIDTH_CHUAN}
+                style={{ color: 'var(--ds-accent)', cursor: 'help' }}
+              />
             </Tooltip>
           </Space>
         }
-        extra={
-          vq && (
-            <Tag color="cyan">
-              Kỳ phân tích: {vq.soNgayTrongKy} ngày
-            </Tag>
-          )
-        }
+        extra={vq && <Tag color="green">Kỳ phân tích: {vq.soNgayTrongKy} ngày</Tag>}
         loading={loading}
       >
-        <div className="qt-kpi-grid" style={{ marginBottom: 16 }}>
-          <Card size="small" className="qt-kpi-card qt-kpi-teal">
-            <Statistic
-              title="Vòng quay tồn kho"
-              value={vq ? `${vq.vongQuay.toFixed(2)} vòng` : '0,00 vòng'}
-              className="so-tien"
-              valueStyle={{ color: '#0d9488', fontWeight: 700 }}
-            />
-          </Card>
-          <Card size="small" className="qt-kpi-card qt-kpi-navy">
-            <Statistic
-              title="Số ngày tồn kho bình quân"
-              value={
-                vq?.soNgayTonKho !== null && vq?.soNgayTonKho !== undefined
-                  ? `${vq.soNgayTonKho.toFixed(1)} ngày`
-                  : '—'
-              }
-              className="so-tien"
-              valueStyle={{ color: '#0b1628', fontWeight: 700 }}
-            />
-          </Card>
-          <Card size="small" className="qt-kpi-card">
-            <Statistic
-              title="Giá vốn hàng bán (COGS)"
-              value={dinhDangTienVnd(vq?.giaVonHangBan ?? 0)}
-              className="so-tien"
-            />
-          </Card>
-          <Card size="small" className="qt-kpi-card">
-            <Statistic
-              title="Giá trị tồn bình quân"
-              value={dinhDangTienVnd(vq?.giaTriTonBinhQuan ?? 0)}
-              className="so-tien"
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Đầu kỳ: {dinhDangTienVnd(vq?.giaTriTonDauKy ?? 0)} · Cuối kỳ:{' '}
-              {dinhDangTienVnd(vq?.giaTriTonCuoiKy ?? 0)}
-            </Typography.Text>
-          </Card>
+        <div className="qt-bento-kpi-grid" style={{ marginBottom: 18 }}>
+          <TheKpiBento
+            tieuDe="Vòng quay tồn kho"
+            giaTri={vq ? `${vq.vongQuay.toFixed(2)} vòng` : '0,00 vòng'}
+            moTaPhu="COGS / Tồn kho bình quân"
+            nhanManh="chinh"
+          />
+          <TheKpiBento
+            tieuDe="Số ngày tồn kho bình quân"
+            giaTri={
+              vq?.soNgayTonKho !== null && vq?.soNgayTonKho !== undefined
+                ? `${vq.soNgayTonKho.toFixed(1)} ngày`
+                : '—'
+            }
+            moTaPhu="Thời gian luân chuyển 1 vòng"
+          />
+          <TheKpiBento
+            tieuDe="Giá vốn hàng bán (COGS)"
+            giaTri={dinhDangTienVnd(vq?.giaVonHangBan ?? 0)}
+            moTaPhu="Tính từ phân bổ lô FEFO"
+          />
+          <TheKpiBento
+            tieuDe="Giá trị tồn bình quân"
+            giaTri={dinhDangTienVnd(vq?.giaTriTonBinhQuan ?? 0)}
+            moTaPhu={`Đầu kỳ ${dinhDangTienVnd(vq?.giaTriTonDauKy ?? 0)} · Cuối kỳ ${dinhDangTienVnd(vq?.giaTriTonCuoiKy ?? 0)}`}
+          />
         </div>
 
-        <Row gutter={[16, 16]}>
+        <Row gutter={[20, 16]}>
           <Col xs={24} xl={12}>
             <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
               Vòng quay tồn kho theo nhóm hàng
@@ -136,9 +129,9 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                   }))}
                   margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="tenNgan" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                  <XAxis dataKey="tenNgan" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                   <RechartsTooltip
                     formatter={(value, name) => {
                       const num = Number(value ?? 0);
@@ -154,7 +147,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                   <Legend
                     formatter={(val) => (val === 'vongQuay' ? 'Vòng quay tồn kho (vòng)' : val)}
                   />
-                  <Bar dataKey="vongQuay" fill="#0d9488" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                  <Bar dataKey="vongQuay" fill={mauNhan} radius={[8, 8, 0, 0]} maxBarSize={42} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -173,12 +166,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
               locale={{ emptyText: 'Chưa có dữ liệu sản phẩm trong kỳ' }}
               columns={[
                 { title: 'Mã', dataIndex: 'maHang', key: 'maHang', width: 92 },
-                {
-                  title: 'Sản phẩm',
-                  dataIndex: 'tenHang',
-                  key: 'tenHang',
-                  ellipsis: true,
-                },
+                { title: 'Sản phẩm', dataIndex: 'tenHang', key: 'tenHang', ellipsis: true },
                 {
                   title: 'COGS',
                   dataIndex: 'giaVonHangBan',
@@ -225,10 +213,10 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
 
       {/* Báo cáo 9: Chênh lệch & Hao hụt kiểm kê */}
       <Card
-        className="qt-chart-card"
+        className="qt-bento-card"
         title="Chênh lệch & Hao hụt kiểm kê"
         extra={
-          <Tag color={(kk?.tyLeHaoHutPhanTram ?? 0) > 2 ? 'red' : 'geekblue'}>
+          <Tag color={(kk?.tyLeHaoHutPhanTram ?? 0) > 2 ? 'red' : 'blue'}>
             Tỷ lệ hao hụt: {(kk?.tyLeHaoHutPhanTram ?? 0).toFixed(2)}%
           </Tag>
         }
@@ -242,44 +230,33 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
           />
         ) : (
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <div className="qt-kpi-grid" style={{ marginBottom: 0 }}>
-              <Card size="small" className="qt-kpi-card">
-                <Statistic
-                  title="Số đợt kiểm kê"
-                  value={kk?.tongDotKiemKe ?? 0}
-                  className="so-tien"
-                />
-              </Card>
-              <Card size="small" className="qt-kpi-card">
-                <Statistic
-                  title="Giá trị thừa"
-                  value={dinhDangTienVnd(kk?.giaTriThua ?? 0)}
-                  className="so-tien"
-                  valueStyle={{ color: '#0d9488' }}
-                />
-              </Card>
-              <Card size="small" className="qt-kpi-card qt-kpi-danger">
-                <Statistic
-                  title="Giá trị thiếu (hao hụt)"
-                  value={dinhDangTienVnd(kk?.giaTriThieu ?? 0)}
-                  className="so-tien"
-                  valueStyle={{ color: '#dc2626', fontWeight: 700 }}
-                />
-              </Card>
-              <Card size="small" className="qt-kpi-card qt-kpi-amber">
-                <Statistic
-                  title="Chênh lệch ròng (Thừa - Thiếu)"
-                  value={dinhDangTienVnd(kk?.giaTriChenhLechRong ?? 0)}
-                  className="so-tien"
-                  valueStyle={{
-                    color: (kk?.giaTriChenhLechRong ?? 0) < 0 ? '#dc2626' : '#0d9488',
-                    fontWeight: 700,
-                  }}
-                />
-              </Card>
+            <div className="qt-bento-kpi-grid" style={{ marginBottom: 0 }}>
+              <TheKpiBento
+                tieuDe="Số đợt kiểm kê"
+                giaTri={`${kk?.tongDotKiemKe ?? 0} đợt`}
+                moTaPhu="Đã thực hiện trong kỳ"
+              />
+              <TheKpiBento
+                tieuDe="Giá trị thừa"
+                giaTri={dinhDangTienVnd(kk?.giaTriThua ?? 0)}
+                moTaPhu="Chênh lệch dương"
+                nhanManh="chinh"
+              />
+              <TheKpiBento
+                tieuDe="Giá trị thiếu (hao hụt)"
+                giaTri={dinhDangTienVnd(kk?.giaTriThieu ?? 0)}
+                moTaPhu={`Tỷ lệ ${(kk?.tyLeHaoHutPhanTram ?? 0).toFixed(2)}%`}
+                nhanManh={(kk?.giaTriThieu ?? 0) > 0 ? 'loi' : 'mac-dinh'}
+              />
+              <TheKpiBento
+                tieuDe="Chênh lệch ròng (Thừa - Thiếu)"
+                giaTri={dinhDangTienVnd(kk?.giaTriChenhLechRong ?? 0)}
+                moTaPhu="Ảnh hưởng trực tiếp giá trị tồn"
+                nhanManh={(kk?.giaTriChenhLechRong ?? 0) < 0 ? 'loi' : 'chinh'}
+              />
             </div>
 
-            <Row gutter={[16, 16]}>
+            <Row gutter={[20, 16]}>
               <Col xs={24} xl={13}>
                 <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
                   Giá trị thừa / thiếu &amp; tỷ lệ hao hụt theo đợt kiểm kê
@@ -292,18 +269,22 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                     }))}
                     margin={{ top: 8, right: 16, left: 4, bottom: 8 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="nhanDot" tick={{ fontSize: 12 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                    <XAxis dataKey="nhanDot" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                     <YAxis
                       yAxisId="left"
                       tickFormatter={dinhDangTrucTien}
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: mauXam }}
+                      axisLine={false}
+                      tickLine={false}
                     />
                     <YAxis
                       yAxisId="right"
                       orientation="right"
                       unit="%"
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: mauXam }}
+                      axisLine={false}
+                      tickLine={false}
                     />
                     <RechartsTooltip
                       formatter={(value, name) => {
@@ -326,23 +307,23 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                     <Bar
                       yAxisId="left"
                       dataKey="giaTriThua"
-                      fill="#0d9488"
-                      radius={[4, 4, 0, 0]}
+                      fill={mauNhan}
+                      radius={[6, 6, 0, 0]}
                       maxBarSize={28}
                     />
                     <Bar
                       yAxisId="left"
                       dataKey="giaTriThieu"
-                      fill="#dc2626"
-                      radius={[4, 4, 0, 0]}
+                      fill={mauThan}
+                      radius={[6, 6, 0, 0]}
                       maxBarSize={28}
                     />
                     <Line
                       yAxisId="right"
                       type="monotone"
                       dataKey="tyLeHaoHutPhanTram"
-                      stroke="#d97706"
-                      strokeWidth={2.5}
+                      stroke={mauXam}
+                      strokeWidth={2.25}
                       dot={{ r: 4 }}
                     />
                   </ComposedChart>
@@ -362,20 +343,14 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                   locale={{ emptyText: 'Chưa có dữ liệu nhóm hàng' }}
                   columns={[
                     { title: 'Nhóm hàng', dataIndex: 'tenNhom', key: 'tenNhom' },
-                    {
-                      title: 'Số đợt',
-                      dataIndex: 'soDot',
-                      key: 'soDot',
-                      align: 'right',
-                      width: 68,
-                    },
+                    { title: 'Số đợt', dataIndex: 'soDot', key: 'soDot', align: 'right', width: 68 },
                     {
                       title: 'Giá trị thiếu',
                       dataIndex: 'giaTriThieu',
                       key: 'giaTriThieu',
                       align: 'right',
                       render: (v: number) => (
-                        <span className="so-tien" style={{ color: v > 0 ? '#dc2626' : undefined }}>
+                        <span className="so-tien" style={{ color: v > 0 ? 'var(--ds-danger)' : undefined }}>
                           {dinhDangTienVnd(v)}
                         </span>
                       ),
@@ -445,7 +420,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                   render: (v: number) => (
                     <span
                       className="so-tien"
-                      style={{ color: v < 0 ? '#dc2626' : v > 0 ? '#0d9488' : undefined }}
+                      style={{ color: v < 0 ? 'var(--ds-danger)' : v > 0 ? 'var(--ds-accent)' : undefined }}
                     >
                       {v > 0 ? `+${dinhDangSoLuong(v)}` : dinhDangSoLuong(v)}
                     </span>
@@ -461,7 +436,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                       className="so-tien"
                       style={{
                         fontWeight: 600,
-                        color: v < 0 ? '#dc2626' : v > 0 ? '#0d9488' : undefined,
+                        color: v < 0 ? 'var(--ds-danger)' : v > 0 ? 'var(--ds-accent)' : undefined,
                       }}
                     >
                       {dinhDangTienVnd(v)}
@@ -487,4 +462,3 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
     </Space>
   );
 };
-

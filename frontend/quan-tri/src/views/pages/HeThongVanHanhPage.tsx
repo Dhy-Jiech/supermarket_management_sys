@@ -33,6 +33,7 @@ import {
 import type { CauHinhQt, LanChayJobQt, NhatKyHeThongQt, TaiKhoanQt } from '../../models/types';
 import { dinhDangNgayGioVn } from '../../models/utils/dinhDang';
 import { useHeThongVanHanhQueries } from '../../viewmodels/useQuanTriQueries';
+import { ChipTrangThai, ONguoiPhuTrach } from '../components/BentoTableCells';
 
 interface ThongTinNhomCauHinh {
   tieuDe: string;
@@ -363,19 +364,14 @@ export const HeThongVanHanhPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Hệ thống, Tài khoản & Cấu hình Cửa hàng
-        </Typography.Title>
-      </div>
-
+      <Card className="qt-bento-table-card" bordered={false}>
       <Tabs
         items={[
           {
             key: 'tai-khoan',
             label: `Tài khoản (${(taiKhoan.data || []).length})`,
             children: (
-              <Card>
+              <div>
                 <Space wrap style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
                   <Space wrap>
                     <Input
@@ -439,8 +435,18 @@ export const HeThongVanHanhPage: React.FC = () => {
                   }}
                   columns={[
                     { title: 'Mã NV', dataIndex: 'maTk', width: 100 },
-                    { title: 'Họ tên', dataIndex: 'hoTen', width: 180 },
-                    { title: 'Tên đăng nhập', dataIndex: 'tenDangNhap', width: 140 },
+                    {
+                      title: 'Nhân sự',
+                      dataIndex: 'hoTen',
+                      width: 220,
+                      render: (v: string, r) => (
+                        <ONguoiPhuTrach
+                          ten={v}
+                          phuDe={`@${r.tenDangNhap}`}
+                          nhanManh={r.vaiTroMa === 'QUAN_LY'}
+                        />
+                      ),
+                    },
                     {
                       title: 'Số điện thoại',
                       dataIndex: 'soDienThoai',
@@ -450,20 +456,20 @@ export const HeThongVanHanhPage: React.FC = () => {
                     {
                       title: 'Vai trò',
                       dataIndex: 'vaiTroMa',
-                      width: 140,
-                      render: (v: string, r) => {
-                        const info = layNhanTrangThai(v);
-                        return <Tag color={info.mau}>{r.vaiTroTen || info.nhan}</Tag>;
-                      },
+                      width: 145,
+                      render: (v: string, r) => (
+                        <ChipTrangThai
+                          ma={v}
+                          nhanTuyChinh={r.vaiTroTen || layNhanTrangThai(v).nhan}
+                          bienThe={v === 'QUAN_LY' ? 'charcoal' : 'accent'}
+                        />
+                      ),
                     },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 130,
-                      render: (v: string) => {
-                        const info = layNhanTrangThai(v);
-                        return <Tag color={info.mau}>{info.nhan}</Tag>;
-                      },
+                      width: 140,
+                      render: (v: string) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Ngày tạo',
@@ -535,7 +541,7 @@ export const HeThongVanHanhPage: React.FC = () => {
                     },
                   ]}
                 />
-              </Card>
+              </div>
             ),
           },
           {
@@ -807,7 +813,7 @@ export const HeThongVanHanhPage: React.FC = () => {
             key: 'nhat-ky',
             label: `Nhật ký hệ thống (${(nhatKy.data || []).length})`,
             children: (
-              <Card>
+              <div>
                 <Space style={{ marginBottom: 16 }}>
                   <Input
                     allowClear
@@ -858,11 +864,12 @@ export const HeThongVanHanhPage: React.FC = () => {
                     },
                   ]}
                 />
-              </Card>
+              </div>
             ),
           },
         ]}
       />
+      </Card>
 
       <Modal
         open={moModalTk}

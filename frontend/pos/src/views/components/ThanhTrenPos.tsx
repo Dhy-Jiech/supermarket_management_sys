@@ -1,11 +1,13 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
   ClipboardCheck,
   ClipboardList,
-  Cpu,
   Inbox,
   Loader2,
   LogOut,
+  MoreHorizontal,
   PackageSearch,
   Percent,
   RefreshCw,
@@ -13,12 +15,15 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import logoIcon from '@sieuthi/shared/logo/logo1.png';
+import logoChu from '@sieuthi/shared/logo/logo2.png';
 import type {
   CaLamViecPos,
   HangDoiHoaDon,
   ThongTinNguoiDungPos,
   TrangThaiDichVuAi,
 } from '../../models/types';
+import { NutChuyenChuDePos, STROKE_WIDTH_POS } from './BieuTuongPos';
 
 interface ThanhTrenPosProps {
   nguoiDung: ThongTinNguoiDungPos;
@@ -40,6 +45,13 @@ interface ThanhTrenPosProps {
   onDangXuat: () => void;
 }
 
+function layChuCaiDau(hoTen?: string | null): string {
+  if (!hoTen) return 'TN';
+  const parts = hoTen.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
 export function ThanhTrenPos({
   nguoiDung,
   mayId,
@@ -59,196 +71,229 @@ export function ThanhTrenPos({
   onDongBoDanhMuc,
   onDangXuat,
 }: ThanhTrenPosProps) {
+  const [moMenuTacVu, setMoMenuTacVu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moMenuTacVu) return;
+    const dongKhiClickNgoai = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMoMenuTacVu(false);
+      }
+    };
+    document.addEventListener('mousedown', dongKhiClickNgoai);
+    return () => document.removeEventListener('mousedown', dongKhiClickNgoai);
+  }, [moMenuTacVu]);
+
   const soHoaDonCho = danhSachChoDongBo.length;
   const coLoi = danhSachChoDongBo.some((h) => h.trangThai === 'LOI');
   const coQuyenNhanHang = nguoiDung.quyen?.includes('nhan_hang.ghi') ?? false;
 
-  const hienThiTrangThaiAi = () => {
-    if (trangThaiDichVuAi === 'SAN_SANG' || trangThaiAi === 'TRUC_TUYEN') {
-      return {
-        lop: 'pos-badge-ai-ready',
-        nhan: 'AI Camera: Sẵn sàng',
-        dangTai: false,
-      };
-    }
-    if (trangThaiDichVuAi === 'DANG_KHOI_DONG' || trangThaiDichVuAi === 'DANG_WARMUP') {
-      return {
-        lop: 'pos-badge-ai-loading',
-        nhan:
-          trangThaiDichVuAi === 'DANG_WARMUP'
-            ? 'AI Camera: Đang nạp mô hình...'
-            : 'AI Camera: Đang khởi động...',
-        dangTai: true,
-      };
-    }
-    if (trangThaiDichVuAi === 'KHONG_KHA_DUNG') {
-      return {
-        lop: 'pos-badge-ai-error',
-        nhan: 'AI Camera: Chế độ dự phòng',
-        dangTai: false,
-      };
-    }
-    return {
-      lop: 'pos-badge-neutral',
-      nhan: 'AI Camera: Chờ khởi động',
-      dangTai: false,
-    };
-  };
-
-  const aiMeta = hienThiTrangThaiAi();
+  const aiDangTai =
+    trangThaiDichVuAi === 'DANG_KHOI_DONG' || trangThaiDichVuAi === 'DANG_WARMUP';
+  const aiSanSang =
+    trangThaiDichVuAi === 'SAN_SANG' || trangThaiAi === 'TRUC_TUYEN';
 
   return (
     <header className="pos-topbar">
+      {/* Trái: Brand pill + 4 Pill điều hướng chính đồng bộ Cổng Quản trị */}
       <div className="pos-topbar-left">
-        <div className="pos-brand-wrap">
-          <span className="pos-brand-mark" aria-hidden="true">
-            BA
-          </span>
-          <span className="pos-brand">Siêu Thị Bình An</span>
+        <div className="pos-brand-pill" title={`KeyMart POS · Máy ${mayId} · Kho cache ${tongSanPhamCache} mã`}>
+          <img src={logoIcon} alt="KeyMart" className="pos-brand-logo-icon" />
+          <img src={logoChu} alt="KeyMart" className="pos-brand-logo-wordmark" />
         </div>
 
-        <div className="pos-tab-switch" role="tablist" aria-label="Chuyển màn hình POS">
+        <nav className="pos-pill-nav" role="tablist" aria-label="Điều hướng POS">
           <button
             type="button"
             role="tab"
             aria-selected={tabHienTai === 'BAN_HANG'}
-            className={`pos-tab-btn ${tabHienTai === 'BAN_HANG' ? 'active' : ''}`}
+            className={`pos-pill-item ${tabHienTai === 'BAN_HANG' ? 'is-active' : ''}`}
             onClick={() => onChuyenTab('BAN_HANG')}
           >
-            <ShoppingCart size={14} />
-            Bán hàng
+            <ShoppingCart size={16} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Bán hàng</span>
           </button>
+
           <button
             type="button"
             role="tab"
             aria-selected={tabHienTai === 'TRA_CUU'}
-            className={`pos-tab-btn ${tabHienTai === 'TRA_CUU' ? 'active' : ''}`}
+            className={`pos-pill-item ${tabHienTai === 'TRA_CUU' ? 'is-active' : ''}`}
             onClick={() => onChuyenTab('TRA_CUU')}
-            title="Tra cứu danh mục hàng hóa & số lượng tồn kho (Ctrl+K)"
+            title="Tra cứu hàng hóa & số lượng tồn kho (Ctrl+K)"
           >
-            <PackageSearch size={14} />
-            Tra cứu kho
-            <kbd className="btn-kbd">Ctrl+K</kbd>
+            <PackageSearch size={16} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Tra cứu hàng hóa</span>
           </button>
+
           <button
             type="button"
             role="tab"
             aria-selected={tabHienTai === 'KHUYEN_MAI'}
-            className={`pos-tab-btn ${tabHienTai === 'KHUYEN_MAI' ? 'active' : ''}`}
+            className={`pos-pill-item ${tabHienTai === 'KHUYEN_MAI' ? 'is-active' : ''}`}
             onClick={() => onChuyenTab('KHUYEN_MAI')}
             title="Xem chương trình khuyến mãi đang chạy (Ctrl+M)"
           >
-            <Percent size={14} />
-            Khuyến mãi
-            <kbd className="btn-kbd">Ctrl+M</kbd>
+            <Percent size={16} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Khuyến mãi</span>
           </button>
-        </div>
 
-        <span className="pos-badge pos-badge-neutral">Máy: {mayId}</span>
-        <span className="pos-badge pos-badge-neutral">Thu ngân: {nguoiDung.hoTen}</span>
-        <span className="pos-badge pos-badge-neutral tabular-nums">
-          Kho cache: {tongSanPhamCache.toLocaleString('vi-VN')} mã
-        </span>
+          <button
+            type="button"
+            className="pos-pill-item pos-pill-ai"
+            onClick={onMoKiemThu}
+            title="Mở Camera AI kiểm thử sản phẩm (F8)"
+          >
+            {aiDangTai ? (
+              <Loader2 size={15} strokeWidth={STROKE_WIDTH_POS} className="spin-animate" />
+            ) : (
+              <Camera size={16} strokeWidth={STROKE_WIDTH_POS} />
+            )}
+            <span>Camera AI</span>
+            <span
+              className={`pos-ai-dot ${aiSanSang ? 'is-ready' : aiDangTai ? 'is-loading' : 'is-idle'}`}
+              aria-hidden="true"
+            />
+          </button>
+        </nav>
       </div>
 
+      {/* Phải: Trạng thái mạng + Hàng đợi (nếu có) + Ca & Avatar thu ngân + Sáng/Tối + Tác vụ khác */}
       <div className="pos-topbar-right">
         <span
-          className={`pos-badge ${aiMeta.lop}`}
+          className={`pos-status-pill ${laOffline ? 'is-offline' : 'is-online'}`}
           role="status"
           aria-live="polite"
-          title="Trạng thái tiến trình AI Camera đã được tự động nạp sẵn"
+          title={`Kho cache offline: ${tongSanPhamCache.toLocaleString('vi-VN')} mã`}
         >
-          {aiMeta.dangTai ? (
-            <Loader2 size={14} className="spin-animate" />
+          {laOffline ? (
+            <WifiOff size={14} strokeWidth={STROKE_WIDTH_POS} />
           ) : (
-            <Cpu size={14} />
+            <Wifi size={14} strokeWidth={STROKE_WIDTH_POS} />
           )}
-          {aiMeta.nhan}
-        </span>
-
-        <span
-          className={`pos-badge ${laOffline ? 'pos-badge-offline' : 'pos-badge-online'}`}
-          role="status"
-          aria-live="polite"
-        >
-          {laOffline ? <WifiOff size={14} /> : <Wifi size={14} />}
-          {laOffline ? 'Ngoại tuyến (Offline)' : 'Trực tuyến'}
+          <span>{laOffline ? 'Ngoại tuyến' : 'Trực tuyến'}</span>
         </span>
 
         {soHoaDonCho > 0 && (
           <button
             type="button"
-            className={`btn ${coLoi ? 'btn-danger' : 'btn-ghost-dark'}`}
+            className={`pos-pill-item ${coLoi ? 'is-danger' : ''}`}
             onClick={onMoHangDoi}
           >
-            Hàng đợi: {soHoaDonCho} đơn
+            Hàng đợi: {soHoaDonCho}
           </button>
         )}
 
         <button
           type="button"
-          className="btn btn-ghost-dark"
-          onClick={onDongBoDanhMuc}
-          disabled={laOffline}
-          title="Cập nhật danh mục & giá từ máy chủ"
+          className="pos-cashier-pill"
+          onClick={onMoCaHoacKetCa}
+          title={caHienTai ? 'Ca đang mở — Bấm để kết ca' : 'Bấm để mở ca làm việc'}
         >
-          <RefreshCw size={15} />
-          Tải giá
+          <span className="pos-cashier-avatar" aria-hidden="true">
+            {layChuCaiDau(nguoiDung.hoTen)}
+          </span>
+          <span className="pos-cashier-meta">
+            <span className="pos-cashier-name">{nguoiDung.hoTen}</span>
+            <span className="pos-cashier-sub">
+              {mayId} · {caHienTai ? 'Đang mở ca' : 'Chưa mở ca'}
+            </span>
+          </span>
         </button>
 
-        {coQuyenNhanHang && (
+        <NutChuyenChuDePos className="pos-circle-btn" />
+
+        <div className="pos-dropdown-wrap" ref={menuRef}>
           <button
             type="button"
-            className="btn btn-ghost-dark"
-            onClick={onMoNhanHang}
-            disabled={laOffline}
-            title="Nhận hàng từ nhà cung cấp & nhập kho FEFO"
+            className="pos-pill-item"
+            onClick={() => setMoMenuTacVu((v) => !v)}
+            aria-expanded={moMenuTacVu}
+            aria-haspopup="menu"
+            title="Các tác vụ vận hành khác"
           >
-            <Inbox size={15} />
-            Nhận hàng
+            <MoreHorizontal size={16} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Tác vụ khác</span>
+            <ChevronDown size={14} strokeWidth={STROKE_WIDTH_POS} />
           </button>
-        )}
 
-        <button
-          type="button"
-          className="btn btn-ghost-dark"
-          onClick={onMoKiemKe}
-          disabled={laOffline}
-          title="Kiểm kê tồn kho & quét mã đếm thực tế"
-        >
-          <ClipboardList size={15} />
-          Kiểm kê
-        </button>
+          {moMenuTacVu && (
+            <div className="pos-dropdown-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item"
+                disabled={laOffline}
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onDongBoDanhMuc();
+                }}
+              >
+                <RefreshCw size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Tải lại giá &amp; danh mục</span>
+              </button>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onMoKiemThu}
-          title="Mở Camera AI kiểm thử sản phẩm (Phím tắt F8)"
-        >
-          <Camera size={15} />
-          Camera AI
-          <kbd className="btn-kbd">F8</kbd>
-        </button>
+              {coQuyenNhanHang && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pos-dropdown-item"
+                  disabled={laOffline}
+                  onClick={() => {
+                    setMoMenuTacVu(false);
+                    onMoNhanHang();
+                  }}
+                >
+                  <Inbox size={15} strokeWidth={STROKE_WIDTH_POS} />
+                  <span>Nhận hàng NCC</span>
+                </button>
+              )}
 
-        <button
-          type="button"
-          className="btn btn-ghost-dark"
-          onClick={onMoCaHoacKetCa}
-        >
-          <ClipboardCheck size={15} />
-          {caHienTai ? 'Kết ca' : 'Mở ca'}
-        </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item"
+                disabled={laOffline}
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onMoKiemKe();
+                }}
+              >
+                <ClipboardList size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Kiểm kê tồn kho</span>
+              </button>
 
-        <button
-          type="button"
-          className="btn btn-ghost-dark"
-          onClick={onDangXuat}
-          aria-label="Đăng xuất"
-        >
-          <LogOut size={15} />
-          Thoát
-        </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item"
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onMoCaHoacKetCa();
+                }}
+              >
+                <ClipboardCheck size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>{caHienTai ? 'Kết ca làm việc' : 'Mở ca làm việc'}</span>
+              </button>
+
+              <div className="pos-dropdown-divider" />
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item is-danger"
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onDangXuat();
+                }}
+              >
+                <LogOut size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

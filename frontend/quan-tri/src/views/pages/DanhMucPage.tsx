@@ -27,13 +27,13 @@ import {
   Tabs,
   Table,
   Tag,
-  Typography,
   message,
 } from 'antd';
 import type { DonViQuyDoiQt, HangHoaQt, NhomHangQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { quanTriApi } from '../../models/services/quanTriApi';
 import { useDanhMucQueries } from '../../viewmodels/useQuanTriQueries';
+import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
 
 export const DanhMucPage: React.FC = () => {
   const [tuKhoa, setTuKhoa] = useState('');
@@ -266,61 +266,57 @@ export const DanhMucPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Danh mục Hàng hóa, Nhóm hàng & Bảng giá
-        </Typography.Title>
-        <Space wrap>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm mã, tên, mã vạch..."
-            style={{ width: 240 }}
-            value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
-          />
-          <Select
-            allowClear
-            placeholder="Lọc nhóm hàng"
-            style={{ width: 180 }}
-            value={locNhom}
-            onChange={setLocNhom}
-            options={(nhomHang.data || []).map((n) => ({ value: n.id, label: n.tenNhom }))}
-          />
-          <Select
-            allowClear
-            placeholder="Trạng thái"
-            style={{ width: 150 }}
-            value={locTrangThai}
-            onChange={setLocTrangThai}
-            options={[
-              { value: 'DANG_BAN', label: layNhanTrangThai('DANG_BAN').nhan },
-              { value: 'NGUNG_BAN', label: layNhanTrangThai('NGUNG_BAN').nhan },
-            ]}
-          />
-          {(tuKhoa || locNhom || locTrangThai) && (
-            <Button
-              onClick={() => {
-                setTuKhoa('');
-                setLocNhom(undefined);
-                setLocTrangThai(undefined);
-              }}
-            >
-              Xóa lọc
-            </Button>
-          )}
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm mã, tên, mã vạch..."
+              style={{ width: 240 }}
+              value={tuKhoa}
+              onChange={(e) => setTuKhoa(e.target.value)}
+            />
+            <Select
+              allowClear
+              placeholder="Lọc nhóm hàng"
+              style={{ width: 180 }}
+              value={locNhom}
+              onChange={setLocNhom}
+              options={(nhomHang.data || []).map((n) => ({ value: n.id, label: n.tenNhom }))}
+            />
+            <Select
+              allowClear
+              placeholder="Trạng thái"
+              style={{ width: 150 }}
+              value={locTrangThai}
+              onChange={setLocTrangThai}
+              options={[
+                { value: 'DANG_BAN', label: layNhanTrangThai('DANG_BAN').nhan },
+                { value: 'NGUNG_BAN', label: layNhanTrangThai('NGUNG_BAN').nhan },
+              ]}
+            />
+            {(tuKhoa || locNhom || locTrangThai) && (
+              <Button
+                onClick={() => {
+                  setTuKhoa('');
+                  setLocNhom(undefined);
+                  setLocTrangThai(undefined);
+                }}
+              >
+                Xóa lọc
+              </Button>
+            )}
+          </Space>
           <Segmented
             value={xemThungRac ? 'thung-rac' : 'dang-dung'}
             onChange={(val) => setXemThungRac(val === 'thung-rac')}
             options={[
               { label: 'Đang sử dụng', value: 'dang-dung' },
-              { label: 'Thùng rác (Đã xóa gần đây)', value: 'thung-rac' },
+              { label: 'Thùng rác', value: 'thung-rac' },
             ]}
           />
-        </Space>
-      </div>
-
-      <Card>
+        </div>
         <Tabs
           items={[
             {
@@ -343,24 +339,29 @@ export const DanhMucPage: React.FC = () => {
                     </Button>
                   </div>
                   <Table<HangHoaQt>
-                    size="small"
                     rowKey="id"
                     loading={hangHoa.isLoading}
                     dataSource={dsHangLoc}
                     pagination={{ pageSize: 10 }}
+                    scroll={{ x: 980 }}
                     columns={[
-                      { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
-                      { title: 'Tên hàng hóa', dataIndex: 'tenHang' },
-                      { title: 'Nhóm', dataIndex: 'tenNhom', width: 140, render: (v) => v || '—' },
-                      { title: 'Mã vạch', dataIndex: 'maVach', width: 130, render: (v) => v || '—' },
+                      {
+                        title: 'Sản phẩm',
+                        dataIndex: 'tenHang',
+                        width: 290,
+                        render: (_, r) => (
+                          <OAnhSanPham
+                            ten={r.tenHang}
+                            ma={r.maHang}
+                            phuDe={`${r.maHang}${r.tenNhom ? ` · ${r.tenNhom}` : ''}${r.maVach ? ` · ${r.maVach}` : ''}`}
+                          />
+                        ),
+                      },
                       {
                         title: 'Loại',
                         dataIndex: 'loaiHang',
-                        width: 120,
-                        render: (v) => {
-                          const t = layNhanTrangThai(v);
-                          return <Tag color={t.mau}>{t.nhan}</Tag>;
-                        },
+                        width: 125,
+                        render: (v) => <ChipTrangThai ma={v} bienThe="neutral" />,
                       },
                       {
                         title: 'Đơn vị & Giá bán',
@@ -370,7 +371,7 @@ export const DanhMucPage: React.FC = () => {
                             {r.donViQuyDoi.map((dv) => (
                               <Space key={dv.id} size={6}>
                                 <span className="so-tien">
-                                  {dv.tenDV} (x{dv.heSoQuyDoi}):{' '}
+                                  {dv.tenDV} (×{dv.heSoQuyDoi}):{' '}
                                   <strong>{dinhDangTienVnd(dv.giaBan)}</strong>
                                 </span>
                                 <Button
@@ -395,12 +396,11 @@ export const DanhMucPage: React.FC = () => {
                         width: 155,
                         render: (v: string, r) => {
                           if (xemThungRac) return v ? dinhDangNgayGioVn(v) : '—';
-                          const t = layNhanTrangThai(v);
                           return (
-                            <Space direction="vertical" size={2}>
-                              <Tag color={t.mau}>{t.nhan}</Tag>
+                            <Space direction="vertical" size={4}>
+                              <ChipTrangThai ma={v} />
                               {r.trangThaiNhom === 'NGUNG_BAN' && (
-                                <Tag color="error">Nhóm ngừng bán</Tag>
+                                <ChipTrangThai ma="NGUNG_BAN" nhanTuyChinh="Nhóm ngừng bán" bienThe="danger" />
                               )}
                             </Space>
                           );

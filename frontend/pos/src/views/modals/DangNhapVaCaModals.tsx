@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import logoIcon from '@sieuthi/shared/logo/logo1.png';
+import logoChu from '@sieuthi/shared/logo/logo2.png';
 import { layNhanTrangThai } from '@sieuthi/shared';
 import { AlertTriangle, CheckCircle2, Lock, LogIn, Wallet, X } from 'lucide-react';
 import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
@@ -23,7 +25,7 @@ export const DangNhapView: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#0f172a',
+        background: 'linear-gradient(135deg, #0D3B2E 0%, #14533F 100%)',
         padding: 16,
       }}
     >
@@ -34,11 +36,24 @@ export const DangNhapView: React.FC = () => {
         aria-label="Đăng nhập POS"
       >
         <div className="pos-modal-header">
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>POS Siêu Thị Mini</div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>Đăng nhập quầy thu ngân</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 10px',
+                borderRadius: 10,
+                background: '#ECFDF3',
+                border: '1px solid #BBF7D0',
+              }}
+            >
+              <img src={logoIcon} alt="KeyMart" style={{ width: 32, height: 32, objectFit: 'contain', transform: 'scale(1.18)' }} />
+              <img src={logoChu} alt="KeyMart" style={{ height: 24, width: 'auto', objectFit: 'contain' }} />
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>Đăng nhập quầy thu ngân</div>
           </div>
-          <Lock size={18} color="#0d7a5f" />
+          <Lock size={18} color="var(--ds-accent)" />
         </div>
         <div className="pos-modal-body">
           {loi && (

@@ -19,7 +19,6 @@ import {
   Space,
   Tabs,
   Table,
-  Tag,
   Typography,
 } from 'antd';
 import type { CanhBaoKhoQt, LoHangQt, PhieuHuyHangQt, TonKhoQt } from '../../models/types';
@@ -30,6 +29,7 @@ import {
   dinhDangTienVnd,
 } from '../../models/utils/dinhDang';
 import { useKhoCanDateQueries } from '../../viewmodels/useQuanTriQueries';
+import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
 
 export const KhoCanDatePage: React.FC = () => {
   const {
@@ -96,47 +96,44 @@ export const KhoCanDatePage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Kho, Lô FEFO & Cảnh báo Cận hạn
-        </Typography.Title>
-        <Space wrap>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm mã lô, tên hàng, nội dung..."
-            style={{ width: 240 }}
-            value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
-          />
-          <Select
-            allowClear
-            placeholder="Lọc trạng thái / mức độ"
-            style={{ width: 190 }}
-            value={locTrangThai}
-            onChange={setLocTrangThai}
-            options={[
-              { value: 'CON_HANG', label: layNhanTrangThai('CON_HANG').nhan },
-              { value: 'CAN_DATE', label: layNhanTrangThai('CAN_DATE').nhan },
-              { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
-              { value: 'KHAN_CAP', label: layNhanTrangThai('KHAN_CAP').nhan },
-              { value: 'CANH_BAO', label: layNhanTrangThai('CANH_BAO').nhan },
-            ]}
-          />
-          {(tuKhoa || locTrangThai) && (
-            <Button
-              onClick={() => {
-                setTuKhoa('');
-                setLocTrangThai(undefined);
-              }}
-            >
-              Xóa lọc
-            </Button>
-          )}
-        </Space>
-      </div>
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm mã lô, tên hàng, nội dung..."
+              style={{ width: 250 }}
+              value={tuKhoa}
+              onChange={(e) => setTuKhoa(e.target.value)}
+            />
+            <Select
+              allowClear
+              placeholder="Lọc trạng thái / mức độ"
+              style={{ width: 190 }}
+              value={locTrangThai}
+              onChange={setLocTrangThai}
+              options={[
+                { value: 'CON_HANG', label: layNhanTrangThai('CON_HANG').nhan },
+                { value: 'CAN_DATE', label: layNhanTrangThai('CAN_DATE').nhan },
+                { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
+                { value: 'KHAN_CAP', label: layNhanTrangThai('KHAN_CAP').nhan },
+                { value: 'CANH_BAO', label: layNhanTrangThai('CANH_BAO').nhan },
+              ]}
+            />
+            {(tuKhoa || locTrangThai) && (
+              <Button
+                onClick={() => {
+                  setTuKhoa('');
+                  setLocTrangThai(undefined);
+                }}
+              >
+                Xóa lọc
+              </Button>
+            )}
+          </Space>
+        </div>
 
-      <Card>
         <Tabs
           items={[
             {
@@ -144,18 +141,28 @@ export const KhoCanDatePage: React.FC = () => {
               label: `Lô hàng FEFO (${dsLoLoc.length})`,
               children: (
                 <Table<LoHangQt>
-                  size="small"
                   rowKey="id"
                   loading={loHang.isLoading}
                   dataSource={dsLoLoc}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 860 }}
                   columns={[
-                    { title: 'Mã lô', dataIndex: 'maLo', width: 120 },
-                    { title: 'Hàng hóa', dataIndex: 'tenHang' },
+                    {
+                      title: 'Sản phẩm & Lô',
+                      dataIndex: 'tenHang',
+                      width: 280,
+                      render: (_, r) => (
+                        <OAnhSanPham
+                          ten={r.tenHang}
+                          ma={r.maHang}
+                          phuDe={`Lô ${r.maLo} · ${r.maHang} · ${r.donViCoSo}`}
+                        />
+                      ),
+                    },
                     {
                       title: 'Hạn sử dụng',
                       dataIndex: 'hanSuDung',
-                      width: 110,
+                      width: 115,
                       render: (v) => dinhDangNgayVn(v),
                     },
                     {
@@ -164,7 +171,7 @@ export const KhoCanDatePage: React.FC = () => {
                       align: 'right',
                       render: (v, r) => (
                         <span className="so-tien">
-                          {dinhDangSoLuong(v)} {r.donViCoSo}
+                          <strong>{dinhDangSoLuong(v)}</strong> {r.donViCoSo}
                         </span>
                       ),
                     },
@@ -183,11 +190,8 @@ export const KhoCanDatePage: React.FC = () => {
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 130,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 140,
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',
@@ -217,21 +221,30 @@ export const KhoCanDatePage: React.FC = () => {
               label: `Tổng tồn theo mặt hàng (${dsTonLoc.length})`,
               children: (
                 <Table<TonKhoQt>
-                  size="small"
                   loading={tonKho.isLoading}
                   rowKey="hangHoaId"
                   dataSource={dsTonLoc}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 760 }}
                   columns={[
-                    { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
-                    { title: 'Tên hàng', dataIndex: 'tenHang' },
+                    {
+                      title: 'Sản phẩm',
+                      dataIndex: 'tenHang',
+                      render: (_, r) => (
+                        <OAnhSanPham
+                          ten={r.tenHang}
+                          ma={r.maHang}
+                          phuDe={`${r.maHang} · ĐVT: ${r.donViCoSo}`}
+                        />
+                      ),
+                    },
                     {
                       title: 'Tổng tồn',
                       dataIndex: 'tongTonCoSo',
                       align: 'right',
                       render: (v, r) => (
                         <span className="so-tien">
-                          {dinhDangSoLuong(v)} {r.donViCoSo}
+                          <strong>{dinhDangSoLuong(v)}</strong> {r.donViCoSo}
                         </span>
                       ),
                     },
@@ -240,7 +253,7 @@ export const KhoCanDatePage: React.FC = () => {
                       title: 'Giá trị tồn',
                       dataIndex: 'tongGiaTriTon',
                       align: 'right',
-                      render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                      render: (v) => <strong className="so-tien">{dinhDangTienVnd(v)}</strong>,
                     },
                   ]}
                 />
@@ -301,29 +314,23 @@ export const KhoCanDatePage: React.FC = () => {
                     </Space>
                   </div>
                   <Table<CanhBaoKhoQt>
-                    size="small"
                     rowKey="id"
                     loading={canhBao.isLoading}
                     dataSource={dsCanhBaoLoc}
                     pagination={{ pageSize: 10 }}
+                    scroll={{ x: 820 }}
                     columns={[
                       {
                         title: 'Loại',
                         dataIndex: 'loai',
-                        width: 140,
-                        render: (v) => {
-                          const t = layNhanTrangThai(v);
-                          return <Tag color={t.mau}>{t.nhan}</Tag>;
-                        },
+                        width: 145,
+                        render: (v) => <ChipTrangThai ma={v} />,
                       },
                       {
                         title: 'Mức độ',
                         dataIndex: 'mucDo',
-                        width: 115,
-                        render: (v) => {
-                          const t = layNhanTrangThai(v);
-                          return <Tag color={t.mau}>{t.nhan}</Tag>;
-                        },
+                        width: 120,
+                        render: (v) => <ChipTrangThai ma={v} />,
                       },
                       { title: 'Nội dung cảnh báo', dataIndex: 'noiDung' },
                       {
@@ -338,9 +345,7 @@ export const KhoCanDatePage: React.FC = () => {
                         render: (_, r) => (
                           <Space size={6}>
                             {r.daXem ? (
-                              <Tag color="default" style={{ marginInlineEnd: 0 }}>
-                                Đã xem
-                              </Tag>
+                              <ChipTrangThai ma="DA_XEM" nhanTuyChinh="Đã xem" bienThe="neutral" />
                             ) : (
                               <Button
                                 size="small"
@@ -378,11 +383,11 @@ export const KhoCanDatePage: React.FC = () => {
               label: `Phiếu hủy hàng (${(phieuHuy.data || []).length})`,
               children: (
                 <Table<PhieuHuyHangQt>
-                  size="small"
                   loading={phieuHuy.isLoading}
                   rowKey="id"
                   dataSource={phieuHuy.data || []}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 820 }}
                   columns={[
                     { title: 'Mã phiếu', dataIndex: 'maPhieu', width: 140 },
                     { title: 'Thời gian', dataIndex: 'thoiGian', width: 155, render: (v) => dinhDangNgayGioVn(v) },
@@ -391,16 +396,13 @@ export const KhoCanDatePage: React.FC = () => {
                       title: 'Chi phí hao hụt',
                       dataIndex: 'chiPhiHaoHut',
                       align: 'right',
-                      render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                      render: (v) => <strong className="so-tien">{dinhDangTienVnd(v)}</strong>,
                     },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 130,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 135,
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',

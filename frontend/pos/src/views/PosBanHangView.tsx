@@ -225,21 +225,20 @@ export const PosBanHangView: React.FC = () => {
           <DanhSachHangPos
             oTimRef={oTimRef}
             dongList={donHienTai?.dong ?? []}
-            ketQuaTinh={ketQuaTinh}
-            dongDangChonId={dongDangChonId}
-            timKiemHang={(tuKhoa) => danhMucPosRepo.timKiemKhongDau(tuKhoa)}
-            layDonViCuaHang={(hangHoaId) => danhMucPosRepo.layDonViCuaHang(hangHoaId)}
+            tongSanPhamCache={tongSanPhamCache}
             onQuetHoacNhapMa={(ma) => quetHoacNhapMaVach(ma)}
-            onChonTuTimKiem={(kq) => themHangTuKetQuaTraCuu(kq)}
+            onChonSanPham={(kq) => themHangTuKetQuaTraCuu(kq)}
+          />
+
+          <BangDieuKhienPos
+            sdtInputRef={sdtInputRef}
+            dongDangChonId={dongDangChonId}
+            layDonViCuaHang={(hangHoaId) => danhMucPosRepo.layDonViCuaHang(hangHoaId)}
             onChonDong={chonDong}
             onCapNhatSoLuong={(dongId, sl) => capNhatSoLuongDong(dongId, sl)}
             onDocCan={(dongId) => void docCanChoDong(dongId)}
             onDoiDonVi={(dongId, dvId) => doiDonViDong(dongId, dvId)}
             onXoaDong={(dongId) => void xoaDong(dongId, tenNhanVien, mayId, laOffline)}
-          />
-
-          <BangDieuKhienPos
-            sdtInputRef={sdtInputRef}
             onMoGiamGiaTay={() => coHang && setMoGiamGiaTay(true)}
             onMoThanhToan={(pt) => coHang && setPhuongThucThanhToanMo(pt)}
           />

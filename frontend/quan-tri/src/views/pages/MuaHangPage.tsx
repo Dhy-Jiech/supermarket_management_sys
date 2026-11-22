@@ -46,6 +46,7 @@ import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang'
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { useDanhMucQueries, useMuaHangQueries } from '../../viewmodels/useQuanTriQueries';
 import { DonDatHangModal, type DongDatHangForm } from '../components/DonDatHangModal';
+import { ChipTrangThai, OAnhSanPham, ONguoiPhuTrach } from '../components/BentoTableCells';
 import { NhanHangModal } from '../components/NhanHangModal';
 import { NhapGiaNccModal } from '../components/NhapGiaNccModal';
 import { TaoPhieuTraHangModal } from '../components/TaoPhieuTraHangModal';
@@ -359,11 +360,8 @@ export const MuaHangPage: React.FC = () => {
               {
                 title: 'Trạng thái',
                 dataIndex: 'trangThai',
-                width: 130,
-                render: (v) => {
-                  const tt = layNhanTrangThaiDonHang(v);
-                  return <Tag color={tt.mau}>{tt.nhan}</Tag>;
-                },
+                width: 135,
+                render: (v) => <ChipTrangThai ma={v} dungBangDonHang />,
               },
               {
                 title: 'Thao tác',
@@ -474,7 +472,7 @@ export const MuaHangPage: React.FC = () => {
               <Space size={6}>
                 <span>Phiếu nhận hàng ({dsPhieuNhan.length})</span>
                 {soPhieuChoNhapGia > 0 && (
-                  <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                  <Tag color="gold" style={{ marginInlineEnd: 0 }}>
                     {soPhieuChoNhapGia} chờ nhập giá
                   </Tag>
                 )}
@@ -518,24 +516,25 @@ export const MuaHangPage: React.FC = () => {
                       render: (v) => v || 'Nhận trực tiếp',
                     },
                     { title: 'Nhà cung cấp', dataIndex: 'tenNcc' },
-                    { title: 'Người nhận', dataIndex: 'nguoiNhan', width: 130 },
+                    {
+                      title: 'Người nhận',
+                      dataIndex: 'nguoiNhan',
+                      width: 165,
+                      render: (v) => <ONguoiPhuTrach ten={v} />,
+                    },
                     {
                       title: 'Kết quả kiểm',
                       dataIndex: 'ketQua',
-                      width: 120,
-                      render: (v) => {
-                        const tt = layNhanTrangThaiDonHang(v);
-                        return <Tag color={tt.mau}>{tt.nhan}</Tag>;
-                      },
+                      width: 125,
+                      render: (v) => <ChipTrangThai ma={v} dungBangDonHang />,
                     },
                     {
                       title: 'Trạng thái quy trình',
                       dataIndex: 'trangThai',
-                      width: 170,
+                      width: 175,
                       render: (v: string) => {
                         const maHienThi = v === 'HOAN_TAT' ? 'HOAN_TAT' : 'CHO_NHAP_GIA_NCC';
-                        const tt = layNhanTrangThai(maHienThi);
-                        return <Tag color={tt.mau}>{tt.nhan}</Tag>;
+                        return <ChipTrangThai ma={maHienThi} />;
                       },
                     },
                     {
@@ -545,7 +544,7 @@ export const MuaHangPage: React.FC = () => {
                       width: 135,
                       render: (v, r) =>
                         r.trangThai === 'HOAN_TAT' ? (
-                          <strong className="so-tien" style={{ color: '#0d9488' }}>
+                          <strong className="so-tien" style={{ color: 'var(--ds-accent)' }}>
                             {dinhDangTienVnd(v)}
                           </strong>
                         ) : (
@@ -567,7 +566,7 @@ export const MuaHangPage: React.FC = () => {
                               Nhập giá NCC
                             </Button>
                           ) : (
-                            <Tag color="cyan">Chờ Quản lý nhập giá</Tag>
+                            <Tag color="gold">Chờ Quản lý nhập giá</Tag>
                           );
                         }
                         return (
@@ -653,11 +652,8 @@ export const MuaHangPage: React.FC = () => {
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 120,
-                      render: (v) => {
-                        const tt = layNhanTrangThai(v);
-                        return <Tag color={tt.mau}>{tt.nhan}</Tag>;
-                      },
+                      width: 130,
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',
@@ -731,9 +727,17 @@ export const MuaHangPage: React.FC = () => {
                   dataSource={dsDeXuat}
                   pagination={{ pageSize: 10 }}
                   columns={[
-                    { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
-                    { title: 'Tên hàng', dataIndex: 'tenHang' },
-                    { title: 'Đơn vị', dataIndex: 'donViCoSo', width: 80 },
+                    {
+                      title: 'Sản phẩm',
+                      dataIndex: 'tenHang',
+                      render: (_, r) => (
+                        <OAnhSanPham
+                          ten={r.tenHang}
+                          ma={r.maHang}
+                          phuDe={`${r.maHang} · ĐVT: ${r.donViCoSo}`}
+                        />
+                      ),
+                    },
                     { title: 'Tồn hiện tại', dataIndex: 'tonHienTai', align: 'right' },
                     { title: 'Tồn tối thiểu', dataIndex: 'tonToiThieu', align: 'right' },
                     {
@@ -1009,45 +1013,41 @@ export const MuaHangPage: React.FC = () => {
 
   return (
     <div>
-      <div className="qt-page-header">
-        <Typography.Title level={4} className="qt-page-title">
-          Mua hàng & Công nợ Nhà cung cấp
-        </Typography.Title>
-        <Space wrap>
+      <Card className="qt-bento-table-card" bordered={false}>
+        <div className="qt-filter-bar">
           <Input
             allowClear
             prefix={<SearchOutlined />}
             placeholder="Tìm mã đơn, phiếu, hàng hóa, NCC..."
-            style={{ width: 260 }}
+            style={{ width: 280 }}
             value={tuKhoa}
             onChange={(e) => setTuKhoa(e.target.value)}
           />
-          {coMuaHang && (
-            <Button
-              type="primary"
-              icon={<ShoppingCartOutlined />}
-              onClick={() => {
-                setDonDangSua(null);
-                setDongKhoiTaoDon(undefined);
-                setMoDonModal(true);
-              }}
-            >
-              Mua hàng
-            </Button>
-          )}
-          {coNhanHang && (
-            <Button
-              type="primary"
-              style={{ background: '#059669' }}
-              icon={<InboxOutlined />}
-              onClick={() => {
-                setDonNhanMacDinh(null);
-                setMoNhanModal(true);
-              }}
-            >
-              Nhận hàng
-            </Button>
-          )}
+          <Space wrap>
+            {coMuaHang && (
+              <Button
+                type="primary"
+                icon={<ShoppingCartOutlined />}
+                onClick={() => {
+                  setDonDangSua(null);
+                  setDongKhoiTaoDon(undefined);
+                  setMoDonModal(true);
+                }}
+              >
+                Mua hàng
+              </Button>
+            )}
+            {coNhanHang && (
+              <Button
+                icon={<InboxOutlined />}
+                onClick={() => {
+                  setDonNhanMacDinh(null);
+                  setMoNhanModal(true);
+                }}
+              >
+                Nhận hàng
+              </Button>
+            )}
           {coMuaHang && (
             <Button
               icon={<PlusOutlined />}
@@ -1063,7 +1063,6 @@ export const MuaHangPage: React.FC = () => {
         </Space>
       </div>
 
-      <Card>
         <Tabs items={tabItems} />
       </Card>
 

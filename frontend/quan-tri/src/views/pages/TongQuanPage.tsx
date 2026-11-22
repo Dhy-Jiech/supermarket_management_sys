@@ -1,34 +1,32 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BarChartOutlined,
-  DatabaseOutlined,
-  DownloadOutlined,
-  FundOutlined,
-  ReloadOutlined,
-  ShoppingCartOutlined,
-} from '@ant-design/icons';
-import {
   Alert,
   Button,
-  Card,
   DatePicker,
   Segmented,
-  Space,
-  Statistic,
-  Tabs,
-  Tag,
   Typography,
 } from 'antd';
+import {
+  BarChart3,
+  Download,
+  Package,
+  RefreshCw,
+  ShoppingBag,
+  TrendingUp,
+} from 'lucide-react';
 import { dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import {
   useBaoCaoPhanTichQueries,
   useTongQuanQueries,
 } from '../../viewmodels/useQuanTriQueries';
+import type { MucMenu } from '../KhungQuanTriView';
+import { STROKE_WIDTH_CHUAN } from '../components/BieuTuong';
 import { TabBanHangPos } from '../components/bao-cao/TabBanHangPos';
 import { TabNhapHangNcc } from '../components/bao-cao/TabNhapHangNcc';
 import { TabTaiChinhLaiLo } from '../components/bao-cao/TabTaiChinhLaiLo';
 import { TabTonKhoKiemKe } from '../components/bao-cao/TabTonKhoKiemKe';
+import { TheKpiBento } from '../components/bao-cao/TheKpiBento';
 
 type PresetThoiGian = 'HOM_NAY' | '7_NGAY' | '30_NGAY' | 'THANG_NAY' | 'TUY_CHON';
 
@@ -64,7 +62,9 @@ function tinhKhoangNgayPreset(preset: Exclude<PresetThoiGian, 'TUY_CHON'>): [str
   return [dinhDangYmdLocal(dauThang), den];
 }
 
-export const TongQuanPage: React.FC = () => {
+export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = ({
+  onChuyenMuc,
+}) => {
   const { coQuyen } = useAuthQuanTri();
   const coQuyenBanHangKho = coQuyen('bao_cao.ban_hang_kho');
   const coQuyenTaiChinh = coQuyen('bao_cao.tai_chinh');
@@ -75,7 +75,6 @@ export const TongQuanPage: React.FC = () => {
   );
   const [rangePickerKey, setRangePickerKey] = useState(0);
 
-  // Bộ lọc chi tiết từng tab
   const [tabDangChon, setTabDangChon] = useState<string>(
     coQuyenBanHangKho ? 'ban-hang' : 'tai-chinh',
   );
@@ -147,91 +146,6 @@ export const TongQuanPage: React.FC = () => {
     }
   };
 
-  const tabItems = [
-    ...(coQuyenBanHangKho
-      ? [
-          {
-            key: 'ban-hang',
-            label: (
-              <Space size={6}>
-                <BarChartOutlined />
-                <span>Bán hàng &amp; Hiệu suất POS</span>
-              </Space>
-            ),
-            children: (
-              <TabBanHangPos
-                data={banHangHieuSuat.data}
-                loading={banHangHieuSuat.isLoading}
-                top={topN}
-                tieuChiTop={tieuChiTop}
-                onDoiTop={setTopN}
-                onDoiTieuChiTop={setTieuChiTop}
-              />
-            ),
-          },
-          {
-            key: 'nhap-hang',
-            label: (
-              <Space size={6}>
-                <ShoppingCartOutlined />
-                <span>Nhập hàng (PO) &amp; Nhà cung cấp</span>
-              </Space>
-            ),
-            children: (
-              <TabNhapHangNcc
-                nhapHang={nhapHangNcc.data}
-                loadingNhapHang={nhapHangNcc.isLoading}
-                bienDongGia={bienDongGiaNhap.data}
-                loadingBienDongGia={bienDongGiaNhap.isLoading}
-                danhSachHangHoa={danhSachHangHoa.data || []}
-                hangHoaIdChon={hangHoaIdChon}
-                donViIdChon={donViIdChon}
-                onDoiHangHoa={(id) => {
-                  setHangHoaIdChon(id);
-                  setDonViIdChon(undefined);
-                }}
-                onDoiDonVi={setDonViIdChon}
-              />
-            ),
-          },
-          {
-            key: 'ton-kho',
-            label: (
-              <Space size={6}>
-                <DatabaseOutlined />
-                <span>Tồn kho &amp; Kiểm kê</span>
-              </Space>
-            ),
-            children: (
-              <TabTonKhoKiemKe
-                data={tonKhoKiemKe.data}
-                loading={tonKhoKiemKe.isLoading}
-              />
-            ),
-          },
-        ]
-      : []),
-    ...(coQuyenTaiChinh
-      ? [
-          {
-            key: 'tai-chinh',
-            label: (
-              <Space size={6}>
-                <FundOutlined />
-                <span>Tài chính (Lãi / Lỗ)</span>
-              </Space>
-            ),
-            children: (
-              <TabTaiChinhLaiLo
-                data={taiChinhLaiLo.data}
-                loading={taiChinhLaiLo.isLoading}
-              />
-            ),
-          },
-        ]
-      : []),
-  ];
-
   const loaiXuatTheoTab: 'doanh-thu' | 'hang-ban' | 'kho' | 'tai-chinh' =
     tabDangChon === 'ton-kho'
       ? 'kho'
@@ -239,20 +153,58 @@ export const TongQuanPage: React.FC = () => {
         ? 'tai-chinh'
         : 'doanh-thu';
 
+  const tabDanhSach = [
+    ...(coQuyenBanHangKho
+      ? [
+          {
+            key: 'ban-hang',
+            label: 'Bán hàng & POS',
+            icon: <BarChart3 size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+          },
+          {
+            key: 'nhap-hang',
+            label: 'Nhập hàng & NCC',
+            icon: <ShoppingBag size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+          },
+          {
+            key: 'ton-kho',
+            label: 'Tồn kho & Kiểm kê',
+            icon: <Package size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+          },
+        ]
+      : []),
+    ...(coQuyenTaiChinh
+      ? [
+          {
+            key: 'tai-chinh',
+            label: 'Tài chính (Lãi / Lỗ)',
+            icon: <TrendingUp size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+          },
+        ]
+      : []),
+  ];
+
+  const soHoaDon = banHangHieuSuat.data?.chiSoHoaDon.soHoaDon ?? 0;
+  const aov = banHangHieuSuat.data?.chiSoHoaDon.aov ?? 0;
+  const bienLnRong = taiChinhLaiLo.data?.tongHop.bienLoiNhuanRongPhanTram ?? 0;
+  const soLoCanDate = Number(khoData.soLoCanDateHoacHetHan ?? 0);
+  const soHangThap = Number(khoData.soHangDuoiDinhMuc ?? 0);
+  const tongSoPo = nhapHangNcc.data?.tongQuanPo.tongSoDon ?? 0;
+
   return (
     <div>
-      {/* Header & Thanh bộ lọc thời gian dùng chung */}
-      <div className="qt-page-header">
+      {/* Header nội dung trang: Tiêu đề lớn hình học + mô tả xám + bộ lọc thời gian */}
+      <div className="qt-page-intro">
         <div>
-          <Typography.Title level={4} className="qt-page-title">
-            Tổng quan &amp; Báo cáo trực quan
+          <Typography.Title level={2} className="qt-page-intro-title">
+            Tổng quan &amp; Báo cáo
           </Typography.Title>
-          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            Kỳ báo cáo:{' '}
-            <Tag color="cyan" style={{ marginInlineStart: 4 }}>
+          <div className="qt-page-intro-sub">
+            Theo dõi hiệu suất bán hàng, tồn kho FEFO và tài chính · Kỳ{' '}
+            <strong>
               {dinhDangHienThiYmd(tuNgay)} – {dinhDangHienThiYmd(denNgay)}
-            </Tag>
-          </Typography.Text>
+            </strong>
+          </div>
         </div>
 
         <div className="qt-toolbar">
@@ -283,18 +235,21 @@ export const TongQuanPage: React.FC = () => {
               }
             }}
           />
-          <Button icon={<ReloadOutlined />} onClick={lamMoiTatCa}>
+          <Button
+            icon={<RefreshCw size={15} strokeWidth={STROKE_WIDTH_CHUAN} />}
+            onClick={lamMoiTatCa}
+          >
             Làm mới
           </Button>
           <Button
-            icon={<DownloadOutlined />}
+            icon={<Download size={15} strokeWidth={STROKE_WIDTH_CHUAN} />}
             onClick={() => void xuatBaoCao(loaiXuatTheoTab, 'xlsx')}
           >
-            Xuất Excel
+            Excel
           </Button>
           <Button
             type="primary"
-            icon={<DownloadOutlined />}
+            icon={<Download size={15} strokeWidth={STROKE_WIDTH_CHUAN} />}
             onClick={() => void xuatBaoCao(loaiXuatTheoTab, 'pdf')}
           >
             Xuất PDF
@@ -307,65 +262,129 @@ export const TongQuanPage: React.FC = () => {
           type="warning"
           showIcon
           message={`Không thể tải đầy đủ dữ liệu báo cáo: ${loiMsg}`}
-          style={{ marginBottom: 16 }}
+          style={{ marginBottom: 16, borderRadius: 16 }}
         />
       )}
 
-      {/* Dải KPI nhanh điều hành xuyên suốt */}
-      <div className="qt-kpi-grid">
-        <Card className="qt-kpi-card qt-kpi-navy" loading={banHangHieuSuat.isLoading}>
-          <Statistic
-            title="Doanh thu thuần trong kỳ"
-            value={dinhDangTienVnd(banHangHieuSuat.data?.chiSoHoaDon.doanhThuThuan ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0b1628', fontWeight: 700 }}
-          />
-        </Card>
-        <Card className="qt-kpi-card qt-kpi-teal" loading={taiChinhLaiLo.isLoading}>
-          <Statistic
-            title={coQuyenTaiChinh ? 'Lợi nhuận ròng trong kỳ' : 'Số hóa đơn trong kỳ'}
-            value={
-              coQuyenTaiChinh
-                ? dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.loiNhuanRong ?? 0)
-                : `${(banHangHieuSuat.data?.chiSoHoaDon.soHoaDon ?? 0).toLocaleString('vi-VN')} đơn`
-            }
-            className="so-tien"
-            valueStyle={{ color: '#0d9488', fontWeight: 700 }}
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={kho.isLoading}>
-          <Statistic
-            title="Giá trị tồn kho hiện tại"
-            value={dinhDangTienVnd(Number(khoData.tongGiaTriTon ?? 0))}
-            className="so-tien"
-          />
-        </Card>
-        <Card className="qt-kpi-card qt-kpi-amber" loading={kho.isLoading}>
-          <Statistic
-            title="Lô cận hạn / Dưới định mức"
-            value={`${Number(khoData.soLoCanDateHoacHetHan ?? 0)} / ${Number(khoData.soHangDuoiDinhMuc ?? 0)}`}
-            valueStyle={{ color: '#d97706', fontWeight: 700 }}
-          />
-        </Card>
+      {/* Bento Grid KPI tổng quan */}
+      <div className="qt-bento-kpi-grid">
+        <TheKpiBento
+          tieuDe="Doanh thu thuần trong kỳ"
+          giaTri={dinhDangTienVnd(banHangHieuSuat.data?.chiSoHoaDon.doanhThuThuan ?? 0)}
+          moTaPhu={`${soHoaDon.toLocaleString('vi-VN')} hóa đơn · TB ${dinhDangTienVnd(aov)}/đơn`}
+          loading={banHangHieuSuat.isLoading}
+          nhanManh="hero"
+          tooltipChiTiet="Xem chi tiết bán hàng POS"
+          onXemChiTiet={() => setTabDangChon('ban-hang')}
+        />
+
+        <TheKpiBento
+          tieuDe={coQuyenTaiChinh ? 'Lợi nhuận ròng trong kỳ' : 'Số hóa đơn hoàn tất'}
+          giaTri={
+            coQuyenTaiChinh
+              ? dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.loiNhuanRong ?? 0)
+              : `${soHoaDon.toLocaleString('vi-VN')} đơn`
+          }
+          moTaPhu={
+            coQuyenTaiChinh
+              ? `Biên lợi nhuận ròng ${bienLnRong.toFixed(1)}%`
+              : `UPT ${(banHangHieuSuat.data?.chiSoHoaDon.upt ?? 0).toLocaleString('vi-VN')} SP/đơn`
+          }
+          loading={coQuyenTaiChinh ? taiChinhLaiLo.isLoading : banHangHieuSuat.isLoading}
+          tooltipChiTiet="Xem phân tích tài chính Lãi/Lỗ"
+          onXemChiTiet={() => setTabDangChon(coQuyenTaiChinh ? 'tai-chinh' : 'ban-hang')}
+        />
+
+        <TheKpiBento
+          tieuDe="Giá trị tồn kho hiện tại"
+          giaTri={dinhDangTienVnd(Number(khoData.tongGiaTriTon ?? 0))}
+          moTaPhu={`Vòng quay ${(tonKhoKiemKe.data?.vongQuayTonKho.vongQuay ?? 0).toFixed(2)} vòng trong kỳ`}
+          loading={kho.isLoading}
+          tooltipChiTiet="Xem vòng quay tồn kho & kiểm kê"
+          onXemChiTiet={() => setTabDangChon('ton-kho')}
+        />
+
+        <TheKpiBento
+          tieuDe="Cảnh báo kho & Cận hạn"
+          giaTri={`${soLoCanDate} / ${soHangThap}`}
+          moTaPhu={`${soLoCanDate} lô cận hạn · ${soHangThap} SP dưới định mức`}
+          loading={kho.isLoading}
+          nhanManh={soLoCanDate > 0 || soHangThap > 0 ? 'canh-bao' : 'mac-dinh'}
+          tooltipChiTiet="Mở phân hệ Kho & Cận date"
+          onXemChiTiet={() => {
+            if (onChuyenMuc && coQuyen('kho.duyet')) onChuyenMuc('kho-can-date');
+            else setTabDangChon('ton-kho');
+          }}
+        />
+
         {coQuyenTaiChinh && (
-          <Card className="qt-kpi-card" loading={taiChinh.isLoading}>
-            <Statistic
-              title="Công nợ nhà cung cấp"
-              value={dinhDangTienVnd(Number(congNoTc.tongDuNoHienTai ?? 0))}
-              className="so-tien"
-            />
-          </Card>
+          <TheKpiBento
+            tieuDe="Công nợ nhà cung cấp"
+            giaTri={dinhDangTienVnd(Number(congNoTc.tongDuNoHienTai ?? 0))}
+            moTaPhu={`${tongSoPo} đơn đặt hàng (PO) trong kỳ`}
+            loading={taiChinh.isLoading}
+            tooltipChiTiet="Xem nhập hàng & nhà cung cấp"
+            onXemChiTiet={() => setTabDangChon('nhap-hang')}
+          />
         )}
       </div>
 
-      {/* 4 Tab Báo cáo trực quan chuyên sâu */}
-      <Tabs
-        className="qt-report-tabs"
-        type="card"
-        activeKey={tabDangChon}
-        onChange={setTabDangChon}
-        items={tabItems}
-      />
+      {/* Bộ chuyển 4 Tab Báo cáo dạng Pill */}
+      <div className="qt-report-pill-tabs" role="tablist" aria-label="Phân loại báo cáo">
+        {tabDanhSach.map((tab) => {
+          const active = tabDangChon === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`qt-report-pill-tab${active ? ' is-active' : ''}`}
+              onClick={() => setTabDangChon(tab.key)}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Nội dung Tab đang chọn */}
+      {tabDangChon === 'ban-hang' && coQuyenBanHangKho && (
+        <TabBanHangPos
+          data={banHangHieuSuat.data}
+          loading={banHangHieuSuat.isLoading}
+          top={topN}
+          tieuChiTop={tieuChiTop}
+          onDoiTop={setTopN}
+          onDoiTieuChiTop={setTieuChiTop}
+        />
+      )}
+
+      {tabDangChon === 'nhap-hang' && coQuyenBanHangKho && (
+        <TabNhapHangNcc
+          nhapHang={nhapHangNcc.data}
+          loadingNhapHang={nhapHangNcc.isLoading}
+          bienDongGia={bienDongGiaNhap.data}
+          loadingBienDongGia={bienDongGiaNhap.isLoading}
+          danhSachHangHoa={danhSachHangHoa.data || []}
+          hangHoaIdChon={hangHoaIdChon}
+          donViIdChon={donViIdChon}
+          onDoiHangHoa={(id) => {
+            setHangHoaIdChon(id);
+            setDonViIdChon(undefined);
+          }}
+          onDoiDonVi={setDonViIdChon}
+        />
+      )}
+
+      {tabDangChon === 'ton-kho' && coQuyenBanHangKho && (
+        <TabTonKhoKiemKe data={tonKhoKiemKe.data} loading={tonKhoKiemKe.isLoading} />
+      )}
+
+      {tabDangChon === 'tai-chinh' && coQuyenTaiChinh && (
+        <TabTaiChinhLaiLo data={taiChinhLaiLo.data} loading={taiChinhLaiLo.isLoading} />
+      )}
     </div>
   );
 };

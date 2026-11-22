@@ -1,30 +1,30 @@
 :root {
-  --bg-app: #f4f7fb;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
-  --navy-deep: #0b1628;
-  --navy-surface: #132238;
-  --navy-border: #243652;
-  --border-default: #cbd5e1;
-  --border-strong: #94a3b8;
-  --text-primary: #0b1628;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent-primary: #0d9488;
-  --accent-primary-hover: #0f766e;
-  --accent-primary-bright: #14b8a6;
-  --accent-primary-soft: #f0fdfa;
-  --accent-qr: #1d4ed8;
-  --accent-qr-hover: #1e40af;
-  --warn-bg: #fef3c7;
-  --warn-border: #d97706;
-  --warn-text: #92400e;
-  --danger-bg: #fef2f2;
-  --danger-border: #dc2626;
-  --danger-text: #b91c1c;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg-app: var(--ds-bg-canvas);
+  --bg-surface: var(--ds-bg-surface);
+  --bg-subtle: var(--ds-bg-subtle);
+  --navy-deep: #0D3B2E;
+  --navy-surface: #124838;
+  --navy-border: #1F5E4B;
+  --border-default: var(--ds-border);
+  --border-strong: var(--ds-accent-border);
+  --text-primary: var(--ds-text-primary);
+  --text-secondary: var(--ds-text-secondary);
+  --text-muted: var(--ds-text-secondary);
+  --accent-primary: var(--ds-accent);
+  --accent-primary-hover: var(--ds-accent-hover);
+  --accent-primary-bright: var(--ds-accent);
+  --accent-primary-soft: var(--ds-accent-soft);
+  --accent-qr: var(--ds-accent);
+  --accent-qr-hover: var(--ds-accent-hover);
+  --warn-bg: var(--ds-warning-soft);
+  --warn-border: var(--ds-warning);
+  --warn-text: var(--ds-warning);
+  --danger-bg: var(--ds-danger-soft);
+  --danger-border: var(--ds-danger);
+  --danger-text: var(--ds-danger);
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --font-sans: var(--ds-font-sans);
 }
 
 * {
@@ -262,16 +262,17 @@ select:focus-visible {
 
 .pos-search-input:focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
+  box-shadow: 0 0 0 3px var(--ds-accent-soft);
 }
 
 .pos-search-kbd {
   position: absolute;
   right: 12px;
   padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--navy-deep);
-  color: #5eead4;
+  border-radius: 7px;
+  background: var(--ds-accent-soft);
+  border: 1px solid var(--ds-accent-border);
+  color: var(--ds-accent);
   font-size: 11px;
   font-weight: 700;
   pointer-events: none;
@@ -651,10 +652,11 @@ select:focus-visible {
 }
 
 .pos-hotkey-chip kbd {
-  padding: 2px 6px;
-  background: var(--navy-deep);
-  color: #5eead4;
-  border-radius: 4px;
+  padding: 2px 7px;
+  background: var(--ds-accent-soft);
+  border: 1px solid var(--ds-accent-border);
+  color: var(--ds-accent);
+  border-radius: 6px;
   font-size: 11px;
   font-weight: 700;
   font-family: inherit;
@@ -666,8 +668,8 @@ select:focus-visible {
   justify-content: space-between;
   align-items: center;
   padding: 14px 16px;
-  background: #f0fdfa;
-  border: 2px solid #0d9488;
+  background: var(--ds-accent-soft);
+  border: 2px solid var(--ds-accent-lime-strong);
   border-radius: var(--radius-sm);
   font-weight: 700;
 }
@@ -829,13 +831,14 @@ select:focus-visible {
 .pos-lookup-title-icon {
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--navy-deep);
-  color: var(--accent-primary-bright);
+  border-radius: 14px;
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(13, 59, 46, 0.16);
 }
 
 .pos-lookup-title {
@@ -1302,7 +1305,7 @@ select:focus-visible {
 }
 
 .pos-promo-cart-pill strong {
-  color: #5eead4;
+  color: #7ED957;
 }
 
 .pos-promo-grid-wrap {
@@ -1377,7 +1380,7 @@ select:focus-visible {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--navy-deep);
-  color: #5eead4;
+  color: #7ED957;
   flex-shrink: 0;
 }
 
@@ -1447,5 +1450,1123 @@ select:focus-visible {
   }
   .spin-animate {
     animation: none;
+  }
+}
+
+
+/* ============================================================================
+   DESIGN SYSTEM & BENTO GRID POS (LIGHT / DARK MODE — ĐỒNG BỘ QUẢN TRỊ)
+   ============================================================================ */
+:root,
+[data-theme='sang'] {
+  --pos-pill-active-bg: #0D3B2E;
+  --pos-pill-active-text: #FFFFFF;
+}
+
+[data-theme='toi'] {
+  --pos-pill-active-bg: #59C94A;
+  --pos-pill-active-text: #0B110F;
+}
+
+.pos-shell {
+  background: var(--ds-bg-canvas);
+  color: var(--ds-text-primary);
+}
+
+/* Single-row Pill Topbar matching frontend/quan-tri */
+.pos-topbar {
+  background: var(--ds-bg-canvas);
+  color: var(--ds-text-primary);
+  border-bottom: 1px solid var(--ds-border);
+  padding: 10px 18px;
+  min-height: 62px;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.pos-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.pos-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.pos-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 14px 3px 8px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow-card);
+  flex-shrink: 0;
+  height: 42px;
+  overflow: hidden;
+}
+
+[data-theme='toi'] .pos-brand-pill {
+  background: #ECFDF3;
+  border-color: #BBF7D0;
+}
+
+.pos-brand-logo-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  transform: scale(1.18);
+  display: block;
+  flex-shrink: 0;
+}
+
+.pos-brand-logo-wordmark {
+  height: 24px;
+  width: auto;
+  max-width: 116px;
+  object-fit: contain;
+  display: block;
+}
+
+.pos-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  font-weight: 700;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pos-brand {
+  color: var(--ds-text-primary);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pos-pill-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.pos-pill-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-pill-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.pos-pill-item:hover {
+  color: var(--ds-text-primary);
+  border-color: var(--ds-accent-border);
+  background: var(--ds-accent-soft);
+}
+
+.pos-pill-item.is-active {
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  border-color: var(--pos-pill-active-bg);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.pos-pill-item.is-danger {
+  color: var(--ds-danger);
+  border-color: var(--ds-danger);
+  background: var(--ds-danger-soft);
+}
+
+.pos-ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--ds-text-secondary);
+}
+
+.pos-ai-dot.is-ready {
+  background: var(--ds-success);
+}
+
+.pos-ai-dot.is-loading {
+  background: var(--ds-warning);
+}
+
+.pos-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pos-status-pill.is-online {
+  background: var(--ds-success-soft);
+  color: var(--ds-success);
+}
+
+.pos-status-pill.is-offline {
+  background: var(--ds-danger-soft);
+  color: var(--ds-danger);
+}
+
+.pos-cashier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 3px 12px 3px 5px;
+  border-radius: 9999px;
+  background: var(--ds-bg-surface);
+  border: 1px solid var(--ds-border);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.pos-cashier-pill:hover {
+  border-color: var(--ds-accent);
+}
+
+.pos-cashier-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pos-cashier-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.pos-cashier-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+  white-space: nowrap;
+}
+
+.pos-cashier-sub {
+  font-size: 11px;
+  color: var(--ds-text-secondary);
+  white-space: nowrap;
+}
+
+.pos-circle-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pos-circle-btn:hover {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+}
+
+/* Topbar Dropdown Menu */
+.pos-dropdown-wrap {
+  position: relative;
+}
+
+.pos-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 215px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--ds-bg-surface);
+  border: 1px solid var(--ds-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pos-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pos-dropdown-item:hover:not(:disabled) {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+}
+
+.pos-dropdown-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pos-dropdown-item.is-danger {
+  color: var(--ds-danger);
+}
+
+.pos-dropdown-item.is-danger:hover {
+  background: var(--ds-danger-soft);
+  color: var(--ds-danger);
+}
+
+.pos-dropdown-divider {
+  height: 1px;
+  background: var(--ds-border);
+  margin: 4px 6px;
+}
+
+/* 2-Region Bento Workspace */
+.pos-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 430px;
+  gap: 16px;
+  padding: 16px 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ds-bg-canvas);
+}
+
+.pos-bento-panel {
+  background: var(--ds-bg-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: 24px;
+  box-shadow: var(--ds-shadow-card);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left Bento Panel: Search + Category Pills + Product Grid */
+.pos-catalog-header {
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--ds-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pos-search-input-box {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.pos-search-leading-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--ds-text-secondary);
+  pointer-events: none;
+}
+
+.pos-search-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 54px 0 42px;
+  border-radius: 14px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  font-size: 14px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pos-search-input:focus {
+  outline: none;
+  border-color: var(--ds-accent);
+  background: var(--ds-bg-surface);
+}
+
+.pos-cat-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pos-cat-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-cat-pill {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pos-cat-pill.is-active {
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  border-color: var(--pos-pill-active-bg);
+}
+
+.pos-catalog-grid-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+}
+
+.pos-product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 12px;
+}
+
+.pos-product-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.pos-product-card:hover {
+  border-color: var(--ds-accent-lime-strong);
+  box-shadow: 0 6px 18px rgba(13, 59, 46, 0.1);
+  transform: translateY(-1px);
+}
+
+.pos-product-card.is-in-cart {
+  border-color: var(--ds-accent-lime-strong);
+  background: var(--ds-accent-soft);
+}
+
+.pos-product-card.is-disabled {
+  opacity: 0.55;
+}
+
+.pos-product-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pos-product-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--ds-bg-subtle);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pos-product-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pos-qty-pill {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pos-promo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: var(--ds-accent-soft);
+  border: 1px solid var(--ds-accent-border);
+  color: var(--ds-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pos-stopped-pill {
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: var(--ds-danger-soft);
+  color: var(--ds-danger);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pos-product-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 36px;
+}
+
+.pos-product-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ds-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-product-card-foot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pos-product-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ds-accent);
+}
+
+.pos-product-add-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--ds-bg-subtle);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pos-product-card:hover .pos-product-add-dot {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: var(--pos-pill-active-text);
+}
+
+/* Right Bento Panel: Cart & Checkout */
+.pos-cart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.pos-cart-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pos-cart-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-order-pill {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pos-order-pill.is-active {
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  border-color: var(--pos-pill-active-bg);
+}
+
+.pos-icon-pill-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+  color: var(--ds-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pos-icon-pill-btn:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+}
+
+.pos-icon-pill-btn.is-danger:hover:not(:disabled) {
+  border-color: var(--ds-danger);
+  color: var(--ds-danger);
+  background: var(--ds-danger-soft);
+}
+
+.pos-icon-pill-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pos-customer-box {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+}
+
+.pos-quick-register {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--ds-bg-surface);
+  border: 1px solid var(--ds-border);
+}
+
+.pos-quick-register-label {
+  font-size: 11.5px;
+  color: var(--ds-text-secondary);
+  margin-bottom: 6px;
+}
+
+.pos-voucher-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--ds-accent-soft);
+  border: 1px solid var(--ds-accent-border);
+  color: var(--ds-accent);
+  font-size: 12px;
+}
+
+.pos-cart-items-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+
+.pos-cart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pos-cart-row {
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-surface);
+  transition: border-color 0.14s ease;
+}
+
+.pos-cart-row.is-selected {
+  border-color: var(--ds-accent-lime-strong);
+  background: var(--ds-accent-soft);
+}
+
+.pos-cart-row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pos-cart-row-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ds-bg-subtle);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pos-cart-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pos-cart-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+  line-height: 1.3;
+}
+
+.pos-cart-row-sub {
+  font-size: 11.5px;
+  color: var(--ds-text-secondary);
+  margin-top: 2px;
+}
+
+.pos-inline-promo-chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pos-promo-hint-chip {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pos-cart-del-btn {
+  border: none;
+  background: transparent;
+  color: var(--ds-text-secondary);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.pos-cart-del-btn:hover {
+  color: var(--ds-danger);
+  background: var(--ds-danger-soft);
+}
+
+.pos-cart-row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pos-uom-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+  color: var(--ds-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pos-cart-row-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 14px;
+  color: var(--ds-text-primary);
+}
+
+.pos-cart-row-strike {
+  font-size: 11px;
+  color: var(--ds-text-secondary);
+  text-decoration: line-through;
+}
+
+/* Checkout Footer */
+.pos-checkout-footer {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pos-summary-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ds-text-secondary);
+}
+
+.pos-link-inline {
+  border: none;
+  background: transparent;
+  color: var(--ds-danger);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pos-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 0 4px;
+  border-top: 1px dashed var(--ds-border);
+}
+
+.pos-total-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+}
+
+.pos-total-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--ds-text-primary);
+}
+
+.pos-checkout-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Pill Buttons */
+.pos-btn-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.pos-btn-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pos-btn-subtle {
+  background: var(--ds-bg-subtle);
+  border-color: var(--ds-border);
+  color: var(--ds-text-primary);
+}
+
+.pos-btn-subtle:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+}
+
+.pos-btn-accent {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: var(--pos-pill-active-text);
+}
+
+.pos-btn-accent:hover:not(:disabled) {
+  background: var(--ds-accent-hover);
+  border-color: var(--ds-accent-hover);
+}
+
+.pos-btn-charcoal {
+  background: var(--pos-pill-active-bg);
+  border-color: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+}
+
+/* Primary Charcoal Pill Checkout Button (#1F1F1F) */
+.pos-btn-checkout-primary {
+  width: 100%;
+  height: 50px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--pos-pill-active-bg);
+  color: var(--pos-pill-active-text);
+  font-family: var(--ds-font-sans);
+  font-size: 15.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.pos-btn-checkout-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.pos-btn-checkout-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.pos-checkout-kbd {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.22);
+  color: inherit;
+}
+
+/* Clean Centered VietQR SePay Card (always crisp white QR background in Dark Mode too) */
+.pos-vietqr-card {
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-bg-subtle);
+}
+
+.pos-vietqr-centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.pos-vietqr-frame {
+  padding: 14px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Empty State & Modal Polish */
+.pos-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 200px;
+  text-align: center;
+  color: var(--ds-text-secondary);
+  padding: 24px;
+}
+
+.pos-empty-state h3 {
+  margin: 10px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+}
+
+.pos-empty-state p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pos-modal {
+  border-radius: 20px;
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  border: 1px solid var(--ds-border);
+}
+
+.pos-modal-header,
+.pos-modal-footer {
+  border-color: var(--ds-border);
+  background: var(--ds-bg-surface);
+}
+
+.pos-input {
+  border-radius: 12px;
+  border-color: var(--ds-border);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+}
+
+.pos-hotkey-bar {
+  background: var(--ds-bg-surface);
+  border-top: 1px solid var(--ds-border);
+}
+
+.pos-hotkey-chip {
+  border-radius: 9999px;
+  background: var(--ds-bg-subtle);
+  border-color: var(--ds-border);
+  color: var(--ds-text-secondary);
+}
+
+.pos-hotkey-chip:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+}
+
+/* Đảm bảo bộ tăng/giảm số lượng hiển thị rõ nét ở cả Chế độ Sáng & Chế độ Tối */
+.pos-qty-stepper,
+.qty-control {
+  background: var(--ds-bg-subtle);
+  border-color: var(--ds-border);
+  color: var(--ds-text-primary);
+}
+
+.pos-qty-stepper button,
+.qty-control button,
+.qty-btn {
+  background: transparent;
+  color: var(--ds-text-primary);
+}
+
+.pos-qty-stepper input,
+.qty-control input,
+.qty-input {
+  background: transparent;
+  color: var(--ds-text-primary);
+  font-weight: 700;
+}
+
+/* Chống tràn/cắt nút trên thanh điều hướng POS ở độ phân giải laptop (1366x768) */
+@media (max-width: 1480px) {
+  .pos-topbar {
+    padding: 8px 14px;
+    gap: 8px;
+  }
+
+  .pos-topbar-left,
+  .pos-topbar-right {
+    gap: 6px;
+  }
+
+  .pos-brand-pill {
+    padding: 4px 10px 4px 5px;
+    gap: 7px;
+  }
+
+  .pos-brand {
+    font-size: 12.5px;
+  }
+
+  .pos-pill-item {
+    height: 34px;
+    padding: 0 11px;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+
+  .pos-status-pill {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .pos-cashier-pill {
+    height: 34px;
+    padding: 2px 10px 2px 4px;
+    gap: 6px;
+  }
+
+  .pos-cashier-name {
+    max-width: 138px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

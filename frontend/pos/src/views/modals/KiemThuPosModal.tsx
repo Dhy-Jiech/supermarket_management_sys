@@ -504,19 +504,19 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
               title={thongTinAi?.thongBao || ''}
               style={{
                 backgroundColor: dangNapSanAi
-                  ? '#eff6ff'
+                  ? 'var(--ds-accent-soft)'
                   : trangThaiAi === 'TRUC_TUYEN'
-                    ? '#064e3b'
+                    ? '#0D3B2E'
                     : '#fef3c7',
                 color: dangNapSanAi
-                  ? '#1d4ed8'
+                  ? 'var(--ds-accent-text)'
                   : trangThaiAi === 'TRUC_TUYEN'
                     ? '#ffffff'
                     : '#92400e',
                 border: dangNapSanAi
-                  ? '1px solid #93c5fd'
+                  ? '1px solid var(--ds-accent-border)'
                   : trangThaiAi === 'TRUC_TUYEN'
-                    ? '1px solid #065f46'
+                    ? '1px solid #082920'
                     : '1px solid #f59e0b',
               }}
             >
@@ -543,9 +543,9 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
               alignItems: 'center',
               gap: 8,
               padding: '8px 16px',
-              background: '#eff6ff',
-              borderBottom: '1px solid #bfdbfe',
-              color: '#1e40af',
+              background: 'var(--ds-accent-soft)',
+              borderBottom: '1px solid var(--ds-accent-border)',
+              color: 'var(--ds-accent-text)',
               fontSize: 12.5,
               fontWeight: 500,
             }}
@@ -1596,9 +1596,9 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
                         <div
                           style={{
                             fontSize: 11.5,
-                            color: '#1e3a8a',
-                            background: '#eff6ff',
-                            border: '1px solid #bfdbfe',
+                            color: 'var(--ds-accent-text)',
+                            background: 'var(--ds-accent-soft)',
+                            border: '1px solid var(--ds-accent-border)',
                             borderRadius: 4,
                             padding: '6px 8px',
                             whiteSpace: 'pre-line',

@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import '@sieuthi/shared/design-system.css';
 import App from './App';
 import './styles/pos.css';
 

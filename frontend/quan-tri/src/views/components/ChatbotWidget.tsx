@@ -241,7 +241,7 @@ export const ChatbotWidget: React.FC = () => {
           size="small"
           styles={{
             header: {
-              background: 'linear-gradient(135deg, #1677ff 0%, #0958d9 100%)',
+              background: 'linear-gradient(135deg, #0D3B2E 0%, #155E4B 100%)',
               color: '#fff',
               padding: '8px 12px',
             },
@@ -366,9 +366,9 @@ export const ChatbotWidget: React.FC = () => {
                       borderRadius: laUser
                         ? '12px 12px 2px 12px'
                         : '12px 12px 12px 2px',
-                      background: laUser ? '#1677ff' : '#ffffff',
-                      color: laUser ? '#ffffff' : '#0f172a',
-                      border: laUser ? 'none' : '1px solid #e2e8f0',
+                      background: laUser ? '#0D3B2E' : 'var(--ds-bg-surface)',
+                      color: laUser ? '#ffffff' : 'var(--ds-text-primary)',
+                      border: laUser ? 'none' : '1px solid var(--ds-border)',
                       fontSize: 13,
                       lineHeight: 1.5,
                     }}
@@ -386,7 +386,7 @@ export const ChatbotWidget: React.FC = () => {
                     {tin.taoLuc ? dinhDangNgayGioVn(tin.taoLuc) : ''}
                     {!laUser && tin.nguonXuLy === 'CACHE_NOI_BO' && (
                       <Tag
-                        color="cyan"
+                        color="green"
                         style={{ marginLeft: 6, fontSize: 10, lineHeight: '16px' }}
                       >
                         Từ Cache · 0 token
@@ -437,7 +437,7 @@ export const ChatbotWidget: React.FC = () => {
             {GOI_Y_NHANH.map((goiY) => (
               <Tag
                 key={goiY}
-                color="blue"
+                color="green"
                 icon={<ThunderboltOutlined />}
                 style={{ cursor: 'pointer', margin: 0, flexShrink: 0 }}
                 onClick={() => void xuLyGui(goiY)}
@@ -483,7 +483,7 @@ export const ChatbotWidget: React.FC = () => {
               style={{
                 width: 54,
                 height: 54,
-                boxShadow: '0 8px 24px rgba(22, 119, 255, 0.35)',
+                boxShadow: '0 8px 24px rgba(13, 59, 46, 0.34)',
               }}
               onClick={() => setDangMo(true)}
             />

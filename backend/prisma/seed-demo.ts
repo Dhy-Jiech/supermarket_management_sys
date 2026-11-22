@@ -1001,6 +1001,108 @@ async function main() {
         { maHang: 'SP-DEMO-02', slDeXuat: 20, slDat: 20, donGia: 20500 },
       ],
     },
+    // --- Lịch sử 2 tháng hoạt động (ngày -58 đến -18) ---
+    {
+      maDon: 'PO-DEMO-2M-01',
+      nccMa: 'NCC-VINAMILK',
+      ngayOffset: -58,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập sữa tươi & sữa chua khai trương tháng 1',
+      chiTiets: [
+        { maHang: 'SP-DEMO-01', slDeXuat: 120, slDat: 120, donGia: 6800 },
+        { maHang: 'SP-DEMO-02', slDeXuat: 24, slDat: 24, donGia: 19500 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-02',
+      nccMa: 'NCC-ACECOOK',
+      ngayOffset: -54,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập mì gói, phở & bánh kẹo đợt tháng 1',
+      chiTiets: [
+        { maHang: 'SP-DEMO-06', slDeXuat: 150, slDat: 150, donGia: 3300 },
+        { maHang: 'SP-DEMO-07', slDeXuat: 60, slDat: 60, donGia: 6100 },
+        { maHang: 'SP-DEMO-08', slDeXuat: 24, slDat: 24, donGia: 46500 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-03',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -48,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.PDF,
+      ghiChu: 'Nhập nước giải khát, dầu ăn & hóa mỹ phẩm tháng 1',
+      chiTiets: [
+        { maHang: 'SP-DEMO-03', slDeXuat: 144, slDat: 144, donGia: 3800 },
+        { maHang: 'SP-DEMO-05', slDeXuat: 96, slDat: 96, donGia: 7900 },
+        { maHang: 'SP-DEMO-10', slDeXuat: 24, slDat: 24, donGia: 44000 },
+        { maHang: 'SP-DEMO-14', slDeXuat: 18, slDat: 18, donGia: 27000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-04',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -43,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập rau củ quả tươi tuần 3 tháng 1',
+      chiTiets: [
+        { maHang: 'SP-DEMO-12', slDeXuat: 25, slDat: 25, donGia: 49000 },
+        { maHang: 'SP-DEMO-13', slDeXuat: 20, slDat: 20, donGia: 17500 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-05',
+      nccMa: 'NCC-VINAMILK',
+      ngayOffset: -36,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập bổ sung sữa cuối tháng 1 (giá tăng nhẹ)',
+      chiTiets: [
+        { maHang: 'SP-DEMO-01', slDeXuat: 108, slDat: 108, donGia: 7000 },
+        { maHang: 'SP-DEMO-02', slDeXuat: 24, slDat: 24, donGia: 20000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-06',
+      nccMa: 'NCC-ACECOOK',
+      ngayOffset: -30,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập mì gói, gia vị & trà đóng chai đầu tháng 2',
+      chiTiets: [
+        { maHang: 'SP-DEMO-04', slDeXuat: 96, slDat: 96, donGia: 7200 },
+        { maHang: 'SP-DEMO-06', slDeXuat: 150, slDat: 150, donGia: 3400 },
+        { maHang: 'SP-DEMO-11', slDeXuat: 30, slDat: 30, donGia: 24000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-07',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -24,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.PDF,
+      ghiChu: 'Nhập nước ngọt, dầu ăn & bột giặt tháng 2',
+      chiTiets: [
+        { maHang: 'SP-DEMO-05', slDeXuat: 96, slDat: 96, donGia: 8000 },
+        { maHang: 'SP-DEMO-10', slDeXuat: 24, slDat: 24, donGia: 45500 },
+        { maHang: 'SP-DEMO-15', slDeXuat: 12, slDat: 12, donGia: 112000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-2M-08',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -18,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập trái cây & rau củ tươi giữa tháng 2',
+      chiTiets: [
+        { maHang: 'SP-DEMO-12', slDeXuat: 22, slDat: 22, donGia: 51000 },
+        { maHang: 'SP-DEMO-13', slDeXuat: 18, slDat: 18, donGia: 18500 },
+      ],
+    },
   ];
 
   const poMap = new Map<string, string>();
@@ -1121,6 +1223,108 @@ async function main() {
       chiTiets: [
         { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', slDat: 12, slThucNhan: 12, giaNhap: 0, hanNgay: null },
         { maHang: 'SP-DEMO-15', maLo: 'LO-DEMO-OMO-A', slDat: 6, slThucNhan: 6, giaNhap: 0, hanNgay: null },
+      ],
+    },
+    // --- Phiếu nhận hàng lịch sử 2 tháng (ngày -57 đến -17) ---
+    {
+      maPhieu: 'PNH-DEMO-2M-01',
+      poMa: 'PO-DEMO-2M-01',
+      nccMa: 'NCC-VINAMILK',
+      ngayOffset: -57,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', slDat: 120, slThucNhan: 120, giaNhap: 6800, hanNgay: 120 },
+        { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', slDat: 24, slThucNhan: 24, giaNhap: 19500, hanNgay: 12 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-02',
+      poMa: 'PO-DEMO-2M-02',
+      nccMa: 'NCC-ACECOOK',
+      ngayOffset: -53,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', slDat: 150, slThucNhan: 150, giaNhap: 3300, hanNgay: 150 },
+        { maHang: 'SP-DEMO-07', maLo: 'LO-DEMO-PHODN-A', slDat: 60, slThucNhan: 60, giaNhap: 6100, hanNgay: 140 },
+        { maHang: 'SP-DEMO-08', maLo: 'LO-DEMO-DANISA-A', slDat: 24, slThucNhan: 24, giaNhap: 46500, hanNgay: 210 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-03',
+      poMa: 'PO-DEMO-2M-03',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -47,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-03', maLo: 'LO-DEMO-LAVIE-A', slDat: 144, slThucNhan: 144, giaNhap: 3800, hanNgay: 240 },
+        { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', slDat: 96, slThucNhan: 96, giaNhap: 7900, hanNgay: 180 },
+        { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', slDat: 24, slThucNhan: 24, giaNhap: 44000, hanNgay: 270 },
+        { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', slDat: 18, slThucNhan: 18, giaNhap: 27000, hanNgay: null },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-04',
+      poMa: 'PO-DEMO-2M-04',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -42,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', slDat: 25, slThucNhan: 25, giaNhap: 49000, hanNgay: 20 },
+        { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', slDat: 20, slThucNhan: 20, giaNhap: 17500, hanNgay: 10 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-05',
+      poMa: 'PO-DEMO-2M-05',
+      nccMa: 'NCC-VINAMILK',
+      ngayOffset: -35,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', slDat: 108, slThucNhan: 108, giaNhap: 7000, hanNgay: 120 },
+        { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', slDat: 24, slThucNhan: 24, giaNhap: 20000, hanNgay: 12 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-06',
+      poMa: 'PO-DEMO-2M-06',
+      nccMa: 'NCC-ACECOOK',
+      ngayOffset: -29,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-04', maLo: 'LO-DEMO-TRA04-A', slDat: 96, slThucNhan: 96, giaNhap: 7200, hanNgay: 180 },
+        { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', slDat: 150, slThucNhan: 150, giaNhap: 3400, hanNgay: 150 },
+        { maHang: 'SP-DEMO-11', maLo: 'LO-DEMO-NAMNGU-A', slDat: 30, slThucNhan: 30, giaNhap: 24000, hanNgay: 260 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-07',
+      poMa: 'PO-DEMO-2M-07',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -23,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', slDat: 96, slThucNhan: 96, giaNhap: 8000, hanNgay: 180 },
+        { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', slDat: 24, slThucNhan: 24, giaNhap: 45500, hanNgay: 270 },
+        { maHang: 'SP-DEMO-15', maLo: 'LO-DEMO-OMO-A', slDat: 12, slThucNhan: 12, giaNhap: 112000, hanNgay: null },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-2M-08',
+      poMa: 'PO-DEMO-2M-08',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -17,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', slDat: 22, slThucNhan: 22, giaNhap: 51000, hanNgay: 20 },
+        { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', slDat: 18, slThucNhan: 18, giaNhap: 18500, hanNgay: 10 },
       ],
     },
   ];
@@ -1292,6 +1496,15 @@ async function main() {
   }
 
   const caMauList: MauCa[] = [
+    // 15 ca lịch sử 2 tháng (ngày -59 đến -15, mỗi 3 ngày 1 ca đã kết)
+    ...Array.from({ length: 15 }, (_, idx): MauCa => ({
+      maCa: `CA-DEMO-2M-${String(idx + 1).padStart(2, '0')}`,
+      nhanVienId: idx % 4 === 2 ? admin.id : thuNgan01.id,
+      ngayOffset: -59 + idx * 3,
+      trangThai: TrangThaiCa.DA_KET,
+      quyDauCa: idx % 3 === 0 ? 1500000 : 1000000,
+      chenhLechTm: 0,
+    })),
     { maCa: 'CA-DEMO-001', nhanVienId: thuNgan01.id, ngayOffset: -12, trangThai: TrangThaiCa.DA_KET, quyDauCa: 1000000, chenhLechTm: 0 },
     { maCa: 'CA-DEMO-002', nhanVienId: thuNgan01.id, ngayOffset: -8, trangThai: TrangThaiCa.DA_KET, quyDauCa: 1000000, chenhLechTm: 0 },
     { maCa: 'CA-DEMO-003', nhanVienId: admin.id, ngayOffset: -4, trangThai: TrangThaiCa.DA_KET, quyDauCa: 1500000, chenhLechTm: 0 },
@@ -1504,6 +1717,92 @@ async function main() {
       ],
     },
   ];
+
+  // Bổ sung lịch sử bán hàng liên tục 2 tháng (ngày -59 đến -15: 2-3 đơn/ngày + tăng nhịp cuối tuần)
+  const gioHangMau2Thang: DongHdMau[][] = [
+    [
+      { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 2, maDvPhu: 'LOC4' },
+      { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 6 },
+      { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', soLuong: 1.2 },
+    ],
+    [
+      { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-11', maLo: 'LO-DEMO-NAMNGU-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 1.8 },
+    ],
+    [
+      { maHang: 'SP-DEMO-03', maLo: 'LO-DEMO-LAVIE-A', soLuong: 1, maDvPhu: 'THUNG24' },
+      { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', soLuong: 2, maDvPhu: 'LOC6' },
+      { maHang: 'SP-DEMO-08', maLo: 'LO-DEMO-DANISA-A', soLuong: 1 },
+    ],
+    [
+      { maHang: 'SP-DEMO-15', maLo: 'LO-DEMO-OMO-A', soLuong: 1 },
+      { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', soLuong: 2 },
+    ],
+    [
+      { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 1, maDvPhu: 'THUNG30' },
+      { maHang: 'SP-DEMO-07', maLo: 'LO-DEMO-PHODN-A', soLuong: 5 },
+      { maHang: 'SP-DEMO-04', maLo: 'LO-DEMO-TRA04-A', soLuong: 1, maDvPhu: 'LOC6' },
+    ],
+    [
+      { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 3, maDvPhu: 'LOC4', kmMa: 'KM-DEMO-SUA10' },
+      { maHang: 'SP-DEMO-08', maLo: 'LO-DEMO-DANISA-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 2.0 },
+    ],
+  ];
+  const dsKhachDemo = ['KH-DEMO-01', 'KH-DEMO-02', 'KH-DEMO-03', 'KH-DEMO-04'] as const;
+
+  for (let ngay = -59; ngay <= -15; ngay++) {
+    const idxNgay = ngay + 59; // 0..44
+    const caIdx = Math.min(14, Math.floor(idxNgay / 3));
+    const caMa = `CA-DEMO-2M-${String(caIdx + 1).padStart(2, '0')}`;
+    const thuTrongTuan = thoiGianVn(ngay, 12, 0).getUTCDay(); // 0=CN, 5=T6, 6=T7
+    const laCuoiTuan = thuTrongTuan === 0 || thuTrongTuan === 5 || thuTrongTuan === 6;
+    const soDonTrongNgay = laCuoiTuan ? 3 : 2;
+
+    for (let k = 0; k < soDonTrongNgay; k++) {
+      const seedIdx = idxNgay * 3 + k;
+      const pt: MauHd['pt'] =
+        seedIdx % 10 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
+      const coKhach = seedIdx % 2 === 0;
+      const dungVoucher = coKhach && seedIdx % 14 === 0;
+      const giamKmDon = seedIdx % 7 === 0 ? 15000 : 0;
+      const gioVn = k === 0 ? 9 + (seedIdx % 2) : k === 1 ? 14 + (seedIdx % 3) : 19 + (seedIdx % 2);
+
+      hoaDonMauList.push({
+        maHd: `HD-DEMO-2M-D${String(Math.abs(ngay)).padStart(2, '0')}-${k + 1}`,
+        caMa,
+        ngayOffset: ngay,
+        gioVn,
+        phutVn: (seedIdx * 11) % 55,
+        khachMa: coKhach ? dsKhachDemo[seedIdx % dsKhachDemo.length] : undefined,
+        pt,
+        tienGiam: giamKmDon > 0 ? giamKmDon : undefined,
+        voucherMa: dungVoucher ? 'VC100' : undefined,
+        diemDung: dungVoucher ? 100 : undefined,
+        dongList: gioHangMau2Thang[seedIdx % gioHangMau2Thang.length],
+      });
+    }
+  }
+
+  // Thêm 1 đơn phụ mỗi ngày trong 14 ngày gần nhất (-13..-1) để biểu đồ 30 ngày & 7 ngày đầy đặn hơn
+  for (let ngay = -13; ngay <= -1; ngay++) {
+    const idx = Math.abs(ngay);
+    const caMa =
+      ngay <= -10 ? 'CA-DEMO-001' : ngay <= -6 ? 'CA-DEMO-002' : ngay <= -3 ? 'CA-DEMO-003' : 'CA-DEMO-004';
+    hoaDonMauList.push({
+      maHd: `HD-DEMO-2M-R${String(idx).padStart(2, '0')}`,
+      caMa,
+      ngayOffset: ngay,
+      gioVn: 16 + (idx % 4),
+      phutVn: (idx * 13) % 55,
+      khachMa: idx % 2 === 0 ? dsKhachDemo[idx % dsKhachDemo.length] : undefined,
+      pt: idx % 3 === 0 ? 'CHUYEN_KHOAN' : idx % 5 === 0 ? 'SPLIT' : 'TIEN_MAT',
+      tienGiam: idx % 4 === 0 ? 10000 : undefined,
+      dongList: gioHangMau2Thang[(idx + 2) % gioHangMau2Thang.length],
+    });
+  }
 
   // Cộng dồn doanh thu theo ca để tạo DongDoiSoat & BienBanKetCa khớp 100%
   const tongCaTheoPt = new Map<string, { tm: number; ck: number }>();

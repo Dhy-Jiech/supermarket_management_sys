@@ -6,6 +6,11 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@sieuthi/shared/design-system.css': path.resolve(
+        __dirname,
+        '../../packages/shared/styles/design-system.css',
+      ),
+      '@sieuthi/shared/logo': path.resolve(__dirname, '../../packages/shared/src/logo'),
       '@sieuthi/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
     },
   },

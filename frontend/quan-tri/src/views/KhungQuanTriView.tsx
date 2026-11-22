@@ -1,36 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AppstoreOutlined,
-  AuditOutlined,
-  BarChartOutlined,
-  BellOutlined,
-  CheckOutlined,
-  ClockCircleOutlined,
-  DatabaseOutlined,
-  DeleteOutlined,
-  ExclamationCircleOutlined,
-  GiftOutlined,
-  InfoCircleOutlined,
-  KeyOutlined,
-  LogoutOutlined,
-  SettingOutlined,
-  ShoppingCartOutlined,
-  TeamOutlined,
-  UserOutlined,
-  WarningOutlined,
-} from '@ant-design/icons';
 import { layNhanTrangThai } from '@sieuthi/shared';
+import { useQuery } from '@tanstack/react-query';
 import {
   Badge,
   Button,
   Descriptions,
   Divider,
+  Dropdown,
   Empty,
   Form,
   Input,
-  Layout,
   List,
-  Menu,
   Modal,
   Popconfirm,
   Popover,
@@ -38,15 +18,48 @@ import {
   Space,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
+import type { MenuProps } from 'antd';
+import {
+  AlertCircle,
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  Check,
+  ClipboardCheck,
+  Clock,
+  Database,
+  Gift,
+  HelpCircle,
+  Info,
+  KeyRound,
+  LayoutGrid,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Share2,
+  ShoppingBag,
+  Trash2,
+  User,
+  Users,
+} from 'lucide-react';
+import logoIcon from '@sieuthi/shared/logo/logo1.png';
+import logoChu from '@sieuthi/shared/logo/logo2.png';
+import { quanTriApi } from '../models/services/quanTriApi';
 import type { MucDoNghiemTrongQt, NhomThongBaoQt } from '../models/types';
 import { dinhDangNgayGioVn } from '../models/utils/dinhDang';
 import { useAuthQuanTri } from '../viewmodels/useAuthQuanTri';
-import { useHeThongVanHanhQueries, useThongBaoHeaderQueries } from '../viewmodels/useQuanTriQueries';
-import { DanhMucPage } from './pages/DanhMucPage';
+import {
+  useHeThongVanHanhQueries,
+  useThongBaoHeaderQueries,
+} from '../viewmodels/useQuanTriQueries';
+import { BieuTuong, NutChuyenChuDe, STROKE_WIDTH_CHUAN } from './components/BieuTuong';
 import { ChatbotWidget } from './components/ChatbotWidget';
+import { DanhMucPage } from './pages/DanhMucPage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
 import { MuaHangPage } from './pages/MuaHangPage';
@@ -73,93 +86,117 @@ export interface ThietLapMucMenu {
   key: MucMenu;
   icon: React.ReactNode;
   label: string;
+  moTa: string;
   quyen: string | string[];
 }
 
 export const CAC_MUC_MENU: ThietLapMucMenu[] = [
   {
     key: 'tong-quan',
-    icon: <BarChartOutlined />,
-    label: 'Tổng quan & Báo cáo',
+    icon: <BarChart3 size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Tổng quan',
+    moTa: 'Báo cáo trực quan hiệu suất bán hàng, nhập hàng, tồn kho và tài chính',
     quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
   },
   {
     key: 'danh-muc',
-    icon: <AppstoreOutlined />,
-    label: 'Danh mục & Giá',
+    icon: <LayoutGrid size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Danh mục',
+    moTa: 'Quản lý nhóm hàng, sản phẩm, đơn vị quy đổi và lịch sử giá bán',
     quyen: ['danh_muc.ghi', 'gia.sua'],
   },
   {
     key: 'mua-hang',
-    icon: <ShoppingCartOutlined />,
-    label: 'Mua hàng & Công nợ',
+    icon: <ShoppingBag size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Mua hàng',
+    moTa: 'Đơn đặt hàng (PO), phiếu nhận hàng, trả hàng NCC và công nợ',
     quyen: ['mua_hang.ghi', 'nhan_hang.ghi'],
   },
   {
     key: 'kho-can-date',
-    icon: <DatabaseOutlined />,
+    icon: <Database size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
     label: 'Kho & Cận date',
+    moTa: 'Theo dõi lô hàng FEFO, cảnh báo hạn dùng, soát hạn và phiếu hủy hàng',
     quyen: ['kho.duyet', 'can_date.xu_ly'],
   },
   {
     key: 'khuyen-mai',
-    icon: <GiftOutlined />,
-    label: 'Khuyến mãi & Combo',
+    icon: <Gift size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Khuyến mãi',
+    moTa: 'Chương trình khuyến mãi theo đơn, nhóm hàng, sản phẩm và combo',
     quyen: ['danh_muc.ghi', 'gia.giam_tay'],
   },
   {
     key: 'kiem-ke',
-    icon: <AuditOutlined />,
-    label: 'Kiểm kê & Điều chỉnh',
+    icon: <ClipboardCheck size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Kiểm kê',
+    moTa: 'Kế hoạch kiểm kê cuốn chiếu, đối soát chênh lệch và phiếu điều chỉnh',
     quyen: ['kiem_ke.thuc_hien', 'kiem_ke.ke_hoach'],
   },
   {
     key: 'ca-hoa-don',
-    icon: <ClockCircleOutlined />,
-    label: 'Ca làm việc & Hóa đơn',
-    quyen: [
-      'ca.xac_nhan_chenh_lech',
-      'hoa_don.huy_doi_tra_duyet',
-      'ca.lap_lich',
-    ],
+    icon: <Clock size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Ca & Hóa đơn',
+    moTa: 'Quản lý ca thu ngân, đối soát kết ca và tra cứu chi tiết hóa đơn',
+    quyen: ['ca.xac_nhan_chenh_lech', 'hoa_don.huy_doi_tra_duyet', 'ca.lap_lich'],
   },
   {
     key: 'khach-hang',
-    icon: <TeamOutlined />,
-    label: 'Khách hàng & Điểm',
-    quyen: [
-      'khach_hang.quan_ly',
-      'khach_hang.dieu_chinh_diem',
-      'ban_hang.tich_diem',
-    ],
+    icon: <Users size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Khách hàng',
+    moTa: 'Hồ sơ khách hàng thân thiết, lịch sử tích điểm và đổi voucher',
+    quyen: ['khach_hang.quan_ly', 'khach_hang.dieu_chinh_diem', 'ban_hang.tich_diem'],
   },
   {
     key: 'he-thong',
-    icon: <SettingOutlined />,
-    label: 'Hệ thống & Vận hành',
+    icon: <Settings size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Hệ thống',
+    moTa: 'Tài khoản nhân sự, lịch làm việc, cấu hình vận hành và nhật ký',
     quyen: ['tai_khoan.quan_ly', 'cau_hinh.diem_voucher'],
   },
 ];
 
 export function layMucMenuMacDinh(coQuyen: (ma: string) => boolean): MucMenu {
   const allowed = CAC_MUC_MENU.find((m) =>
-    Array.isArray(m.quyen)
-      ? m.quyen.some((q) => coQuyen(q))
-      : coQuyen(m.quyen),
+    Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
   );
   return allowed ? allowed.key : 'tong-quan';
+}
+
+function layChuCaiDau(hoTen?: string | null): string {
+  if (!hoTen) return 'NV';
+  const parts = hoTen.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
 export const KhungQuanTriView: React.FC = () => {
   const { nguoiDung, dangXuat, coQuyen } = useAuthQuanTri();
   const [mucDangChon, setMucDangChon] = useState<MucMenu>(() => layMucMenuMacDinh(coQuyen));
+  const [sidebarThuGon, setSidebarThuGon] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('st_qt_sidebar_thu_gon') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const doiTrangThaiSidebar = () => {
+    setSidebarThuGon((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('st_qt_sidebar_thu_gon', next ? '1' : '0');
+      } catch {
+        // Bỏ qua nếu môi trường không có localStorage
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const hopLe = CAC_MUC_MENU.some((m) => {
       if (m.key !== mucDangChon) return false;
-      return Array.isArray(m.quyen)
-        ? m.quyen.some((q) => coQuyen(q))
-        : coQuyen(m.quyen);
+      return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
     });
     if (!hopLe) {
       setMucDangChon(layMucMenuMacDinh(coQuyen));
@@ -167,14 +204,14 @@ export const KhungQuanTriView: React.FC = () => {
   }, [coQuyen, mucDangChon]);
 
   const [moThongBao, setMoThongBao] = useState(false);
-  const [nhomThongBaoDangChon, setNhomThongBaoDangChon] = useState<
-    'TAT_CA' | NhomThongBaoQt
-  >('TAT_CA');
-  const [mucDoDangChon, setMucDoDangChon] = useState<
-    'TAT_CA' | MucDoNghiemTrongQt
-  >('TAT_CA');
+  const [nhomThongBaoDangChon, setNhomThongBaoDangChon] = useState<'TAT_CA' | NhomThongBaoQt>(
+    'TAT_CA',
+  );
+  const [mucDoDangChon, setMucDoDangChon] = useState<'TAT_CA' | MucDoNghiemTrongQt>('TAT_CA');
   const [chiChuaDoc, setChiChuaDoc] = useState(false);
   const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
+  const [moTroGiup, setMoTroGiup] = useState(false);
+  const [dangXuatFile, setDangXuatFile] = useState(false);
   const [formDoiMk] = Form.useForm();
 
   const {
@@ -191,61 +228,142 @@ export const KhungQuanTriView: React.FC = () => {
   });
   const { doiMatKhauCaNhan } = useHeThongVanHanhQueries();
 
+  // Lấy danh sách nhân sự đang hoạt động cho cụm avatar trên góc phải (chỉ gọi khi có quyền)
+  const coQuyenXemNhanSu = coQuyen('tai_khoan.quan_ly');
+  const dsNhanSuQuery = useQuery({
+    queryKey: ['header-nhan-su-trong-ca'],
+    queryFn: () => quanTriApi.layTaiKhoan(),
+    enabled: coQuyenXemNhanSu,
+    staleTime: 60_000,
+  });
+
+  const nhanSuHienThi = useMemo(() => {
+    const tuApi = (dsNhanSuQuery.data || [])
+      .filter((tk) => tk.trangThai === 'HOAT_DONG')
+      .map((tk) => ({
+        id: tk.id,
+        hoTen: tk.hoTen || tk.tenDangNhap,
+        vaiTro: layNhanTrangThai(tk.vaiTroMa).nhan,
+      }));
+    if (tuApi.length > 0) return tuApi;
+    if (nguoiDung) {
+      return [
+        {
+          id: nguoiDung.id,
+          hoTen: nguoiDung.hoTen || nguoiDung.tenDangNhap,
+          vaiTro: layNhanTrangThai(nguoiDung.vaiTroMa).nhan,
+        },
+      ];
+    }
+    return [];
+  }, [dsNhanSuQuery.data, nguoiDung]);
+
   const dsThongBao = useMemo(() => {
     const list = [...(canhBao.data || [])];
     return list.sort((a, b) => Number(a.daXem) - Number(b.daXem));
   }, [canhBao.data]);
 
   const soChuaDoc = useMemo(
-    () =>
-      thongKe.data?.tongChuaDoc ??
-      dsThongBao.filter((item) => !item.daXem).length,
+    () => thongKe.data?.tongChuaDoc ?? dsThongBao.filter((item) => !item.daXem).length,
     [thongKe.data, dsThongBao],
   );
 
-  const menuItems = useMemo(() => {
+  const danhSachMenuDuocPhep = useMemo(() => {
     const loc = CAC_MUC_MENU.filter((m) =>
-      Array.isArray(m.quyen)
-        ? m.quyen.some((q) => coQuyen(q))
-        : coQuyen(m.quyen),
+      Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
     );
-    const hopLe = loc.length > 0 ? loc : CAC_MUC_MENU;
-    const mapTheoKey = new Map(hopLe.map((m) => [m.key, m]));
-
-    const nhomCauHinh: Array<{ key: string; label: string; keys: MucMenu[] }> = [
-      { key: 'grp-bao-cao', label: 'Tổng quan & Báo cáo', keys: ['tong-quan'] },
-      { key: 'grp-ban-hang', label: 'Bán hàng', keys: ['ca-hoa-don', 'khuyen-mai', 'khach-hang'] },
-      { key: 'grp-kho', label: 'Kho & Kiểm kê', keys: ['kho-can-date', 'kiem-ke'] },
-      { key: 'grp-mua-hang', label: 'Nhập hàng & NCC', keys: ['mua-hang'] },
-      { key: 'grp-he-thong', label: 'Danh mục & Hệ thống', keys: ['danh-muc', 'he-thong'] },
-    ];
-
-    return nhomCauHinh
-      .map((nhom) => {
-        const children = nhom.keys
-          .map((k) => mapTheoKey.get(k))
-          .filter((item): item is ThietLapMucMenu => Boolean(item))
-          .map(({ key, icon, label }) => ({ key, icon, label }));
-        if (children.length === 0) return null;
-        return {
-          type: 'group' as const,
-          key: nhom.key,
-          label: nhom.label,
-          children,
-        };
-      })
-      .filter((g): g is NonNullable<typeof g> => g !== null);
+    return loc.length > 0 ? loc : CAC_MUC_MENU;
   }, [coQuyen]);
 
-  const nhanTrangHienTai = useMemo(
-    () => CAC_MUC_MENU.find((m) => m.key === mucDangChon)?.label || 'Cổng Quản Trị Vận Hành',
+  const mucCoQuyenSet = useMemo(
+    () => new Set<MucMenu>(danhSachMenuDuocPhep.map((m) => m.key)),
+    [danhSachMenuDuocPhep],
+  );
+
+  const mucHienTaiMeta = useMemo(
+    () => CAC_MUC_MENU.find((m) => m.key === mucDangChon) ?? CAC_MUC_MENU[0],
     [mucDangChon],
+  );
+
+  const xuLyXuatNhanh = async (
+    loai: 'doanh-thu' | 'kho' | 'tai-chinh',
+    dinhDang: 'xlsx' | 'pdf',
+  ) => {
+    setDangXuatFile(true);
+    try {
+      const blob = await quanTriApi.taiBaoCaoXuat(loai, dinhDang);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bao-cao-${loai}.${dinhDang}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      message.success(`Đã xuất tệp bao-cao-${loai}.${dinhDang}`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể xuất báo cáo');
+    } finally {
+      setDangXuatFile(false);
+    }
+  };
+
+  const menuChiaSeXuat: MenuProps['items'] = [
+    ...(coQuyen('bao_cao.ban_hang_kho')
+      ? [
+          {
+            key: 'xuat-dt-xlsx',
+            label: 'Xuất Doanh thu (Excel .xlsx)',
+            onClick: () => void xuLyXuatNhanh('doanh-thu', 'xlsx'),
+          },
+          {
+            key: 'xuat-dt-pdf',
+            label: 'Xuất Doanh thu (PDF)',
+            onClick: () => void xuLyXuatNhanh('doanh-thu', 'pdf'),
+          },
+          {
+            key: 'xuat-kho-xlsx',
+            label: 'Xuất Tồn kho (Excel .xlsx)',
+            onClick: () => void xuLyXuatNhanh('kho', 'xlsx'),
+          },
+        ]
+      : []),
+    ...(coQuyen('bao_cao.tai_chinh')
+      ? [
+          {
+            key: 'xuat-tc-pdf',
+            label: 'Xuất Tài chính Lãi/Lỗ (PDF)',
+            onClick: () => void xuLyXuatNhanh('tai-chinh', 'pdf'),
+          },
+        ]
+      : []),
+    { type: 'divider' as const },
+    {
+      key: 'copy-link',
+      label: 'Sao chép liên kết trang hiện tại',
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          message.success('Đã sao chép liên kết vào bộ nhớ tạm.');
+        } catch {
+          message.info(window.location.href);
+        }
+      },
+    },
+  ];
+
+  // Tách danh sách menu được phép thành 2 nhóm gọn gàng cho Sidebar dọc: MENU CHÍNH & HỆ THỐNG
+  const menuChinh = useMemo(
+    () => danhSachMenuDuocPhep.filter((m) => m.key !== 'he-thong'),
+    [danhSachMenuDuocPhep],
+  );
+  const menuHeThong = useMemo(
+    () => danhSachMenuDuocPhep.filter((m) => m.key === 'he-thong'),
+    [danhSachMenuDuocPhep],
   );
 
   const noiDungTrang = () => {
     switch (mucDangChon) {
       case 'tong-quan':
-        return <TongQuanPage />;
+        return <TongQuanPage onChuyenMuc={setMucDangChon} />;
       case 'danh-muc':
         return <DanhMucPage />;
       case 'mua-hang':
@@ -294,28 +412,18 @@ export const KhungQuanTriView: React.FC = () => {
     }
   };
 
-  const NHOM_META: Record<
-    NhomThongBaoQt,
-    { nhan: string; mau: string; icon: React.ReactNode }
-  > = {
-    TON_KHO: { nhan: 'Tồn kho/FEFO', mau: 'volcano', icon: <DatabaseOutlined /> },
-    MUA_HANG: { nhan: 'Nhập hàng', mau: 'blue', icon: <ShoppingCartOutlined /> },
-    DON_HANG: { nhan: 'Đơn hàng', mau: 'green', icon: <AuditOutlined /> },
-    KHUYEN_MAI: { nhan: 'Khuyến mãi', mau: 'purple', icon: <GiftOutlined /> },
-    HE_THONG: { nhan: 'Hệ thống', mau: 'geekblue', icon: <SettingOutlined /> },
+  const NHOM_META: Record<NhomThongBaoQt, { nhan: string; mau: string; icon: React.ReactNode }> = {
+    TON_KHO: { nhan: 'Tồn kho/FEFO', mau: 'volcano', icon: <BieuTuong icon={Database} kichThuoc={14} /> },
+    MUA_HANG: { nhan: 'Nhập hàng', mau: 'green', icon: <BieuTuong icon={ShoppingBag} kichThuoc={14} /> },
+    DON_HANG: { nhan: 'Đơn hàng', mau: 'green', icon: <BieuTuong icon={ClipboardCheck} kichThuoc={14} /> },
+    KHUYEN_MAI: { nhan: 'Khuyến mãi', mau: 'purple', icon: <BieuTuong icon={Gift} kichThuoc={14} /> },
+    HE_THONG: { nhan: 'Hệ thống', mau: 'default', icon: <BieuTuong icon={Settings} kichThuoc={14} /> },
   };
 
-  const MUC_DO_META: Record<
-    MucDoNghiemTrongQt,
-    { nhan: string; mau: string; icon: React.ReactNode }
-  > = {
-    KHAN_CAP: {
-      nhan: 'Khẩn cấp',
-      mau: 'red',
-      icon: <ExclamationCircleOutlined />,
-    },
-    CANH_BAO: { nhan: 'Cảnh báo', mau: 'orange', icon: <WarningOutlined /> },
-    THONG_TIN: { nhan: 'Thông tin', mau: 'blue', icon: <InfoCircleOutlined /> },
+  const MUC_DO_META: Record<MucDoNghiemTrongQt, { nhan: string; mau: string; icon: React.ReactNode }> = {
+    KHAN_CAP: { nhan: 'Khẩn cấp', mau: 'red', icon: <BieuTuong icon={AlertCircle} kichThuoc={14} /> },
+    CANH_BAO: { nhan: 'Cảnh báo', mau: 'orange', icon: <BieuTuong icon={AlertTriangle} kichThuoc={14} /> },
+    THONG_TIN: { nhan: 'Thông tin', mau: 'green', icon: <BieuTuong icon={Info} kichThuoc={14} /> },
   };
 
   const demTheoNhom = thongKe.data?.theoNhom;
@@ -334,22 +442,22 @@ export const KhungQuanTriView: React.FC = () => {
         </Space>
       ),
     },
-    ...(
-      ['TON_KHO', 'MUA_HANG', 'DON_HANG', 'KHUYEN_MAI', 'HE_THONG'] as NhomThongBaoQt[]
-    ).map((nhom) => {
-      const count = demTheoNhom?.[nhom] ?? 0;
-      const meta = NHOM_META[nhom];
-      return {
-        key: nhom,
-        label: (
-          <Space size={4}>
-            {meta.icon}
-            <span>{meta.nhan}</span>
-            {count > 0 && <Badge count={count} size="small" />}
-          </Space>
-        ),
-      };
-    }),
+    ...(['TON_KHO', 'MUA_HANG', 'DON_HANG', 'KHUYEN_MAI', 'HE_THONG'] as NhomThongBaoQt[]).map(
+      (nhom) => {
+        const count = demTheoNhom?.[nhom] ?? 0;
+        const meta = NHOM_META[nhom];
+        return {
+          key: nhom,
+          label: (
+            <Space size={4}>
+              {meta.icon}
+              <span>{meta.nhan}</span>
+              {count > 0 && <Badge count={count} size="small" />}
+            </Space>
+          ),
+        };
+      },
+    ),
   ];
 
   const noiDungThongBao = (
@@ -362,15 +470,13 @@ export const KhungQuanTriView: React.FC = () => {
           marginBottom: 4,
         }}
       >
-        <Typography.Text strong>
-          Thông báo & Cảnh báo ({soChuaDoc} chưa đọc)
-        </Typography.Text>
+        <Typography.Text strong>Thông báo &amp; Cảnh báo ({soChuaDoc} chưa đọc)</Typography.Text>
         <Space size={4}>
           {nhomThongBaoDangChon !== 'TAT_CA' && soChuaDocMucDangChon > 0 && (
             <Button
               type="link"
               size="small"
-              icon={<CheckOutlined />}
+              icon={<BieuTuong icon={Check} kichThuoc={14} />}
               loading={danhDauDaXemTatCa.isPending}
               onClick={() => void xuLyDocTatCa(nhomThongBaoDangChon)}
             >
@@ -381,7 +487,7 @@ export const KhungQuanTriView: React.FC = () => {
             <Button
               type="link"
               size="small"
-              icon={<CheckOutlined />}
+              icon={<BieuTuong icon={Check} kichThuoc={14} />}
               loading={danhDauDaXemTatCa.isPending}
               onClick={() => void xuLyDocTatCa()}
             >
@@ -430,34 +536,29 @@ export const KhungQuanTriView: React.FC = () => {
 
       <div style={{ maxHeight: 360, overflowY: 'auto' }}>
         {dsThongBao.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="Không có thông báo phù hợp"
-          />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có thông báo phù hợp" />
         ) : (
           <List
             size="small"
             dataSource={dsThongBao.slice(0, 25)}
             renderItem={(item) => {
-              const mucDoMeta =
-                MUC_DO_META[item.mucDoNghiemTrong] ?? MUC_DO_META.CANH_BAO;
-              const nhomMeta =
-                NHOM_META[item.nhomThongBao] ?? NHOM_META.TON_KHO;
+              const mucDoMeta = MUC_DO_META[item.mucDoNghiemTrong] ?? MUC_DO_META.CANH_BAO;
+              const nhomMeta = NHOM_META[item.nhomThongBao] ?? NHOM_META.TON_KHO;
               return (
                 <List.Item
                   style={{
-                    background: item.daXem ? 'transparent' : '#f0f9ff',
+                    background: item.daXem ? 'transparent' : 'var(--ds-accent-soft)',
                     padding: '8px 10px',
-                    borderRadius: 6,
+                    borderRadius: 12,
                     marginBottom: 4,
                     borderLeft: item.daXem
                       ? '3px solid transparent'
                       : `3px solid ${
                           item.mucDoNghiemTrong === 'KHAN_CAP'
-                            ? '#ef4444'
+                            ? 'var(--ds-danger)'
                             : item.mucDoNghiemTrong === 'CANH_BAO'
-                              ? '#f59e0b'
-                              : '#3b82f6'
+                              ? 'var(--ds-warning)'
+                              : 'var(--ds-accent)'
                         }`,
                   }}
                   actions={[
@@ -475,9 +576,7 @@ export const KhungQuanTriView: React.FC = () => {
                             await danhDauDaXem.mutateAsync(item.id);
                           } catch (err) {
                             message.error(
-                              err instanceof Error
-                                ? err.message
-                                : 'Không thể đánh dấu đã đọc',
+                              err instanceof Error ? err.message : 'Không thể đánh dấu đã đọc',
                             );
                           }
                         }}
@@ -498,7 +597,7 @@ export const KhungQuanTriView: React.FC = () => {
                         size="small"
                         danger
                         aria-label="Xóa thông báo"
-                        icon={<DeleteOutlined />}
+                        icon={<BieuTuong icon={Trash2} kichThuoc={15} />}
                       />
                     </Popconfirm>,
                   ]}
@@ -512,26 +611,18 @@ export const KhungQuanTriView: React.FC = () => {
                         <Tag color={nhomMeta.mau} icon={nhomMeta.icon}>
                           {nhomMeta.nhan}
                         </Tag>
-                        <Typography.Text
-                          strong={!item.daXem}
-                          style={{ fontSize: 13 }}
-                        >
-                          {item.tieuDe ||
-                            item.tenHang ||
-                            layNhanTrangThai(item.loai).nhan}
+                        <Typography.Text strong={!item.daXem} style={{ fontSize: 13 }}>
+                          {item.tieuDe || item.tenHang || layNhanTrangThai(item.loai).nhan}
                         </Typography.Text>
                       </Space>
                     }
                     description={
                       <div>
-                        <div style={{ fontSize: 12, color: '#334155' }}>
+                        <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
                           {item.noiDung}
                         </div>
                         {item.thoiGian && (
-                          <Typography.Text
-                            type="secondary"
-                            style={{ fontSize: 11 }}
-                          >
+                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                             {dinhDangNgayGioVn(item.thoiGian)}
                           </Typography.Text>
                         )}
@@ -553,7 +644,7 @@ export const KhungQuanTriView: React.FC = () => {
           gap: 8,
           marginTop: 8,
           paddingTop: 8,
-          borderTop: '1px solid #e2e8f0',
+          borderTop: '1px solid var(--ds-border)',
         }}
       >
         <Typography.Text type="secondary" style={{ fontSize: 11 }}>
@@ -574,7 +665,7 @@ export const KhungQuanTriView: React.FC = () => {
             <Button
               size="small"
               type="text"
-              icon={<DeleteOutlined />}
+              icon={<BieuTuong icon={Trash2} kichThuoc={14} />}
               disabled={!dsThongBao.some((i) => i.daXem)}
               loading={xoaHangLoatCanhBao.isPending}
             >
@@ -597,7 +688,7 @@ export const KhungQuanTriView: React.FC = () => {
               size="small"
               type="text"
               danger
-              icon={<DeleteOutlined />}
+              icon={<BieuTuong icon={Trash2} kichThuoc={14} />}
               disabled={dsThongBao.length === 0}
               loading={xoaHangLoatCanhBao.isPending}
             >
@@ -610,47 +701,187 @@ export const KhungQuanTriView: React.FC = () => {
   );
 
   const vaiTroNhan = layNhanTrangThai(nguoiDung?.vaiTroMa || 'QUAN_LY');
+  const avatarToiDa = 3;
+  const nhanSuHienThiCat = nhanSuHienThi.slice(0, avatarToiDa);
+  const soNhanSuDu = Math.max(0, nhanSuHienThi.length - avatarToiDa);
+
+  const renderMucSidebar = (
+    key: string,
+    icon: React.ReactNode,
+    label: string,
+    active: boolean,
+    onClick: () => void,
+  ) => {
+    const button = (
+      <button
+        key={key}
+        type="button"
+        className={`qt-sidebar-item${active ? ' is-active' : ''}`}
+        onClick={onClick}
+        aria-current={active ? 'page' : undefined}
+        aria-label={label}
+      >
+        <span className="qt-sidebar-item-icon" aria-hidden="true">
+          {icon}
+        </span>
+        {!sidebarThuGon && <span className="qt-sidebar-item-label">{label}</span>}
+      </button>
+    );
+
+    if (sidebarThuGon) {
+      return (
+        <Tooltip key={key} title={label} placement="right">
+          {button}
+        </Tooltip>
+      );
+    }
+    return button;
+  };
 
   return (
-    <Layout className="qt-shell-layout">
-      <Layout.Sider
-        breakpoint="lg"
-        collapsedWidth={68}
-        width={256}
-        className="qt-shell-sider"
+    <div className="qt-desktop-shell">
+      {/* 1. Thanh Sidebar dọc cố định bên trái (236px, có nút Thu gọn/Mở rộng còn 72px) */}
+      <aside
+        className={`qt-sidebar${sidebarThuGon ? ' is-collapsed' : ''}`}
+        aria-label="Điều hướng quản trị"
       >
-        <div className="qt-sider-brand">
-          <span className="qt-sider-logo-mark" aria-hidden="true">
-            BA
-          </span>
-          <div style={{ lineHeight: 1.25, overflow: 'hidden' }}>
-            <div style={{ fontWeight: 700, fontSize: 14, color: '#f8fafc', whiteSpace: 'nowrap' }}>
-              Siêu Thị Bình An
-            </div>
-            <div style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>
-              Quản Trị Vận Hành
+        <div className="qt-sidebar-header">
+          <button
+            type="button"
+            className="qt-sidebar-brand"
+            onClick={() => setMucDangChon(layMucMenuMacDinh(coQuyen))}
+            title="KeyMart — Về trang chính"
+          >
+            <span className="qt-brand-logo-wrap" aria-hidden="true">
+              <img src={logoIcon} alt="KeyMart" className="qt-brand-logo-icon" />
+            </span>
+            {!sidebarThuGon && (
+              <span className="qt-sidebar-brand-text">
+                <img src={logoChu} alt="KeyMart" className="qt-brand-logo-wordmark" />
+                <span className="qt-brand-sub">Cổng Quản trị</span>
+              </span>
+            )}
+          </button>
+
+          <Tooltip title={sidebarThuGon ? 'Mở rộng menu' : 'Thu gọn menu'} placement="right">
+            <button
+              type="button"
+              className="qt-sidebar-toggle"
+              onClick={doiTrangThaiSidebar}
+              aria-label={sidebarThuGon ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+              aria-expanded={!sidebarThuGon}
+            >
+              {sidebarThuGon ? (
+                <PanelLeftOpen size={17} strokeWidth={STROKE_WIDTH_CHUAN} />
+              ) : (
+                <PanelLeftClose size={17} strokeWidth={STROKE_WIDTH_CHUAN} />
+              )}
+            </button>
+          </Tooltip>
+        </div>
+
+        <nav className="qt-sidebar-nav" aria-label="Điều hướng chính">
+          <div className="qt-sidebar-section">
+            {!sidebarThuGon && <div className="qt-sidebar-section-title">MENU CHÍNH</div>}
+            <div className="qt-sidebar-group">
+              {menuChinh.map((item) =>
+                renderMucSidebar(
+                  item.key,
+                  item.icon,
+                  item.label,
+                  item.key === mucDangChon,
+                  () => setMucDangChon(item.key),
+                ),
+              )}
             </div>
           </div>
-        </div>
-        <Menu
-          className="qt-sider-menu"
-          theme="dark"
-          mode="inline"
-          style={{ background: '#0b1628', borderInlineEnd: 0, paddingInline: 6 }}
-          selectedKeys={[mucDangChon]}
-          onClick={(e) => setMucDangChon(e.key as MucMenu)}
-          items={menuItems}
-        />
-      </Layout.Sider>
 
-      <Layout className="qt-shell-main">
-        <Layout.Header className="qt-shell-header">
-          <Space size={10}>
-            <Typography.Text strong style={{ fontSize: 16, color: '#0b1628' }}>
-              {nhanTrangHienTai}
-            </Typography.Text>
-          </Space>
-          <Space size="middle">
+          <div className="qt-sidebar-section qt-sidebar-section-bottom">
+            {!sidebarThuGon && <div className="qt-sidebar-section-title">HỆ THỐNG</div>}
+            <div className="qt-sidebar-group">
+              {menuHeThong.map((item) =>
+                renderMucSidebar(
+                  item.key,
+                  item.icon,
+                  'Hệ thống & Cài đặt',
+                  item.key === mucDangChon,
+                  () => setMucDangChon(item.key),
+                ),
+              )}
+              {renderMucSidebar(
+                'tro-giup',
+                <HelpCircle size={17} strokeWidth={STROKE_WIDTH_CHUAN} />,
+                'Trợ giúp',
+                false,
+                () => setMoTroGiup(true),
+              )}
+            </div>
+          </div>
+        </nav>
+      </aside>
+
+      {/* 2. Cột nội dung chính bên phải: Header siêu thoáng + Nội dung cuộn độc lập */}
+      <div className="qt-main-column">
+        <header className="qt-topbar">
+          <div className="qt-topbar-left">
+            <div className="qt-topbar-heading">
+              <span className="qt-topbar-title">{mucHienTaiMeta.label}</span>
+              <span className="qt-topbar-sub">{mucHienTaiMeta.moTa}</span>
+            </div>
+          </div>
+
+          {/* Góc trên bên phải: Avatar nhân sự (+N), Chia sẻ/Xuất báo cáo, Sáng/Tối, Chuông, Tài khoản */}
+          <div className="qt-topbar-right">
+            <Tooltip
+              title={
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>Nhân sự đang hoạt động</div>
+                  {nhanSuHienThi.map((ns) => (
+                    <div key={ns.id} style={{ fontSize: 12 }}>
+                      • {ns.hoTen} ({ns.vaiTro})
+                    </div>
+                  ))}
+                </div>
+              }
+            >
+              <div
+                className="qt-staff-avatars"
+                onClick={() => {
+                  if (mucCoQuyenSet.has('he-thong')) setMucDangChon('he-thong');
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && mucCoQuyenSet.has('he-thong')) setMucDangChon('he-thong');
+                }}
+              >
+                <div className="qt-avatar-stack">
+                  {nhanSuHienThiCat.map((ns, idx) => (
+                    <span
+                      key={ns.id}
+                      className={`qt-avatar-circle${idx === 0 ? ' is-dark' : ''}`}
+                    >
+                      {layChuCaiDau(ns.hoTen)}
+                    </span>
+                  ))}
+                </div>
+                {soNhanSuDu > 0 && <span className="qt-avatar-overflow">+{soNhanSuDu}</span>}
+              </div>
+            </Tooltip>
+
+            <Dropdown menu={{ items: menuChiaSeXuat }} trigger={['click']} placement="bottomRight">
+              <button
+                type="button"
+                className="qt-share-btn"
+                disabled={dangXuatFile}
+              >
+                <Share2 size={15} strokeWidth={STROKE_WIDTH_CHUAN} />
+                <span>Chia sẻ / Xuất báo cáo</span>
+              </button>
+            </Dropdown>
+
+            <NutChuyenChuDe />
+
             <Popover
               content={noiDungThongBao}
               trigger="click"
@@ -659,41 +890,50 @@ export const KhungQuanTriView: React.FC = () => {
               onOpenChange={setMoThongBao}
             >
               <Badge count={soChuaDoc} size="small" overflowCount={99}>
-                <Button
-                  type="text"
-                  icon={<BellOutlined style={{ fontSize: 18 }} />}
+                <button
+                  type="button"
+                  className="qt-circle-btn"
                   aria-label="Thông báo"
-                />
+                  title="Thông báo & Cảnh báo"
+                >
+                  <Bell size={18} strokeWidth={STROKE_WIDTH_CHUAN} />
+                </button>
               </Badge>
             </Popover>
 
-            <Button
-              type="text"
-              icon={<UserOutlined />}
-              onClick={() => {
-                formDoiMk.resetFields();
-                setMoTaiKhoanCaNhan(true);
-              }}
-            >
-              <Space size={6}>
-                <Tag color={vaiTroNhan.mau} style={{ marginInlineEnd: 0 }}>
-                  {vaiTroNhan.nhan}
-                </Tag>
-                <span>{nguoiDung?.hoTen || nguoiDung?.tenDangNhap}</span>
-              </Space>
-            </Button>
+            <Tooltip title={`${nguoiDung?.hoTen || nguoiDung?.tenDangNhap} (${vaiTroNhan.nhan})`}>
+              <button
+                type="button"
+                className="qt-circle-btn"
+                aria-label="Tài khoản cá nhân"
+                onClick={() => {
+                  formDoiMk.resetFields();
+                  setMoTaiKhoanCaNhan(true);
+                }}
+              >
+                <User size={18} strokeWidth={STROKE_WIDTH_CHUAN} />
+              </button>
+            </Tooltip>
 
-            <Button icon={<LogoutOutlined />} onClick={dangXuat}>
-              Đăng xuất
-            </Button>
-          </Space>
-        </Layout.Header>
+            <Tooltip title="Đăng xuất">
+              <button
+                type="button"
+                className="qt-circle-btn"
+                aria-label="Đăng xuất"
+                onClick={dangXuat}
+              >
+                <LogOut size={18} strokeWidth={STROKE_WIDTH_CHUAN} />
+              </button>
+            </Tooltip>
+          </div>
+        </header>
 
-        <Layout.Content className="qt-shell-content">
-          {noiDungTrang()}
-        </Layout.Content>
-      </Layout>
+        <main className="qt-shell-content">
+          <div className="qt-content-inner">{noiDungTrang()}</div>
+        </main>
+      </div>
 
+      {/* Modal Tài khoản cá nhân & Đổi mật khẩu */}
       <Modal
         open={moTaiKhoanCaNhan}
         title="Tài khoản cá nhân"
@@ -701,12 +941,8 @@ export const KhungQuanTriView: React.FC = () => {
         onCancel={() => setMoTaiKhoanCaNhan(false)}
       >
         <Descriptions bordered size="small" column={1}>
-          <Descriptions.Item label="Họ và tên">
-            {nguoiDung?.hoTen || '—'}
-          </Descriptions.Item>
-          <Descriptions.Item label="Tên đăng nhập">
-            {nguoiDung?.tenDangNhap || '—'}
-          </Descriptions.Item>
+          <Descriptions.Item label="Họ và tên">{nguoiDung?.hoTen || '—'}</Descriptions.Item>
+          <Descriptions.Item label="Tên đăng nhập">{nguoiDung?.tenDangNhap || '—'}</Descriptions.Item>
           <Descriptions.Item label="Vai trò">
             <Tag color={vaiTroNhan.mau}>{vaiTroNhan.nhan}</Tag>
           </Descriptions.Item>
@@ -720,7 +956,10 @@ export const KhungQuanTriView: React.FC = () => {
             label="Mật khẩu hiện tại"
             rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
           >
-            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập mật khẩu hiện tại" />
+            <Input.Password
+              prefix={<BieuTuong icon={KeyRound} kichThuoc={15} />}
+              placeholder="Nhập mật khẩu hiện tại"
+            />
           </Form.Item>
           <Form.Item
             name="matKhauMoi"
@@ -730,7 +969,10 @@ export const KhungQuanTriView: React.FC = () => {
               { min: 6, message: 'Mật khẩu mới phải có ít nhất 6 ký tự' },
             ]}
           >
-            <Input.Password prefix={<KeyOutlined />} placeholder="Ít nhất 6 ký tự" />
+            <Input.Password
+              prefix={<BieuTuong icon={KeyRound} kichThuoc={15} />}
+              placeholder="Ít nhất 6 ký tự"
+            />
           </Form.Item>
           <Form.Item
             name="xacNhanMatKhau"
@@ -748,7 +990,10 @@ export const KhungQuanTriView: React.FC = () => {
               }),
             ]}
           >
-            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập lại mật khẩu mới" />
+            <Input.Password
+              prefix={<BieuTuong icon={KeyRound} kichThuoc={15} />}
+              placeholder="Nhập lại mật khẩu mới"
+            />
           </Form.Item>
           <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
             <Space>
@@ -761,7 +1006,34 @@ export const KhungQuanTriView: React.FC = () => {
         </Form>
       </Modal>
 
+      {/* Modal Trợ giúp nhanh */}
+      <Modal
+        open={moTroGiup}
+        title="Trợ giúp & Hướng dẫn nhanh Cổng Quản trị"
+        footer={
+          <Button type="primary" onClick={() => setMoTroGiup(false)}>
+            Đã hiểu
+          </Button>
+        }
+        onCancel={() => setMoTroGiup(false)}
+      >
+        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+          <Typography.Paragraph style={{ marginBottom: 0 }}>
+            <strong>Thanh điều hướng phía trên:</strong> Chuyển nhanh giữa các phân hệ theo đúng quyền được cấp.
+          </Typography.Paragraph>
+          <Typography.Paragraph style={{ marginBottom: 0 }}>
+            <strong>Thanh công cụ dọc bên trái:</strong> Truy cập 1 chạm tới Nhiệm vụ/Ca, Nhập hàng, Kiểm kê, Lịch làm việc, Báo cáo và Cài đặt.
+          </Typography.Paragraph>
+          <Typography.Paragraph style={{ marginBottom: 0 }}>
+            <strong>Xuất báo cáo &amp; Chế độ Sáng/Tối:</strong> Dùng nút <em>Chia sẻ / Xuất báo cáo</em> và nút biểu tượng Mặt trời / Mặt trăng ở góc trên bên phải.
+          </Typography.Paragraph>
+          <Typography.Paragraph style={{ marginBottom: 0 }}>
+            <strong>Trợ lý AI:</strong> Bấm nút chatbot ở góc dưới bên phải để hỏi nhanh doanh thu, tồn kho FEFO, công nợ NCC hoặc khuyến mãi.
+          </Typography.Paragraph>
+        </Space>
+      </Modal>
+
       <ChatbotWidget />
-    </Layout>
+    </div>
   );
 };

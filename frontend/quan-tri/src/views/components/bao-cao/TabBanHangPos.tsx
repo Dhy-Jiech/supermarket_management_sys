@@ -8,7 +8,6 @@ import {
   Segmented,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -29,6 +28,8 @@ import {
   YAxis,
 } from 'recharts';
 import { dinhDangTienVnd } from '../../../models/utils/dinhDang';
+import { useChuDeQuanTri } from '../../../viewmodels/useChuDeQuanTri';
+import { TheKpiBento } from './TheKpiBento';
 
 interface TabBanHangPosProps {
   data?: BaoCaoBanHangHieuSuat;
@@ -39,15 +40,9 @@ interface TabBanHangPosProps {
   onDoiTieuChiTop: (tieuChi: 'soLuong' | 'doanhThu') => void;
 }
 
-const MAU_PTTT = ['#0d9488', '#1d4ed8', '#d97706', '#6366f1'];
-
 function dinhDangTrucTien(v: number): string {
-  if (Math.abs(v) >= 1_000_000) {
-    return `${(v / 1_000_000).toFixed(1)}tr`;
-  }
-  if (Math.abs(v) >= 1_000) {
-    return `${Math.round(v / 1_000)}k`;
-  }
+  if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}tr`;
+  if (Math.abs(v) >= 1_000) return `${Math.round(v / 1_000)}k`;
   return String(v);
 }
 
@@ -63,6 +58,14 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
   onDoiTop,
   onDoiTieuChiTop,
 }) => {
+  const { laToi } = useChuDeQuanTri();
+  const mauNhan = laToi ? '#7ED957' : '#59C94A';
+  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
+  const mauXamNhat = laToi ? '#2E4037' : '#D1D5DB';
+  const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
+  const mauPttt = [mauThan, '#7ED957', mauXam, mauXamNhat];
+
   const chiSo = data?.chiSoHoaDon;
   const xuHuong = data?.xuHuongTheoNgay || [];
   const pttt = data?.theoPhuongThuc || [];
@@ -71,6 +74,9 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
   const duLieuPtttCoGiaTri = pttt.filter((p) => p.tongTien > 0);
   const topChay = data?.topBanChay || [];
   const topCham = data?.topBanCham || [];
+
+  const ptttCk = pttt.find((p) => p.phuongThuc === 'CHUYEN_KHOAN');
+  const tyTrongCk = ptttCk?.tyTrongPhanTram ?? 0;
 
   const cotBangXepHang = [
     {
@@ -125,7 +131,7 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
       align: 'right' as const,
       width: 120,
       render: (v: number) => (
-        <Tag color={v >= 0 ? 'cyan' : 'red'} className="so-tien">
+        <Tag color={v >= 0 ? 'green' : 'red'} className="so-tien">
           {dinhDangTienVnd(v)}
         </Tag>
       ),
@@ -134,49 +140,46 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      {/* 1. KPI Chỉ số Hóa đơn */}
-      <div className="qt-kpi-grid">
-        <Card className="qt-kpi-card" loading={loading}>
-          <Statistic
-            title="Số hóa đơn hoàn thành"
-            value={chiSo?.soHoaDon ?? 0}
-            suffix="đơn"
-            className="so-tien"
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loading}>
-          <Statistic
-            title="Doanh thu thuần"
-            value={dinhDangTienVnd(chiSo?.doanhThuThuan ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0d9488' }}
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loading}>
-          <Statistic
-            title="Giá trị TB / hóa đơn (AOV)"
-            value={dinhDangTienVnd(chiSo?.aov ?? 0)}
-            className="so-tien"
-            valueStyle={{ color: '#0b4f6c' }}
-          />
-        </Card>
-        <Card className="qt-kpi-card" loading={loading}>
-          <Statistic
-            title="Số mặt hàng TB / hóa đơn (UPT)"
-            value={(chiSo?.upt ?? 0).toLocaleString('vi-VN')}
-            suffix="SP/đơn"
-            className="so-tien"
-          />
-        </Card>
+      {/* 1. Bento KPI Chỉ số Hóa đơn */}
+      <div className="qt-bento-kpi-grid" style={{ marginBottom: 0 }}>
+        <TheKpiBento
+          tieuDe="Số hóa đơn hoàn thành"
+          giaTri={`${(chiSo?.soHoaDon ?? 0).toLocaleString('vi-VN')} đơn`}
+          moTaPhu={`${tyTrongCk}% doanh thu qua QR chuyển khoản`}
+          loading={loading}
+        />
+        <TheKpiBento
+          tieuDe="Doanh thu thuần POS"
+          giaTri={dinhDangTienVnd(chiSo?.doanhThuThuan ?? 0)}
+          moTaPhu={`${(chiSo?.tongSoLuongBan ?? 0).toLocaleString('vi-VN')} sản phẩm đã bán`}
+          loading={loading}
+          nhanManh="chinh"
+        />
+        <TheKpiBento
+          tieuDe="Giá trị TB / hóa đơn (AOV)"
+          giaTri={dinhDangTienVnd(chiSo?.aov ?? 0)}
+          moTaPhu={
+            data?.ngayCaoDiem
+              ? `Cao điểm: ${data.ngayCaoDiem.tenThu}`
+              : 'Bình quân mỗi hóa đơn'
+          }
+          loading={loading}
+        />
+        <TheKpiBento
+          tieuDe="Số mặt hàng TB / đơn (UPT)"
+          giaTri={`${(chiSo?.upt ?? 0).toLocaleString('vi-VN')} SP`}
+          moTaPhu="Trung bình mỗi giỏ hàng POS"
+          loading={loading}
+        />
       </div>
 
-      {/* Biểu đồ Xu hướng Hóa đơn (AOV & Số đơn) + Donut Phương thức thanh toán */}
+      {/* 2. Bento Chart Row: Xu hướng AOV/UPT + Donut Phương thức thanh toán */}
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={15}>
           <Card
             title="Xu hướng hóa đơn, AOV & UPT theo ngày"
             loading={loading}
-            className="qt-chart-card"
+            className="qt-bento-card"
           >
             {xuHuong.length === 0 ? (
               <Empty description="Không có giao dịch bán hàng trong kỳ đã chọn" />
@@ -184,35 +187,29 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
               <div style={{ width: '100%', height: 300 }}>
                 <ResponsiveContainer>
                   <ComposedChart data={xuHuong}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="ngay" tick={{ fontSize: 12 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                    <XAxis dataKey="ngay" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                     <YAxis
                       yAxisId="left"
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: mauXam }}
                       allowDecimals={false}
-                      label={{
-                        value: 'Đơn / UPT',
-                        angle: -90,
-                        position: 'insideLeft',
-                        style: { fontSize: 11, fill: '#64748b' },
-                      }}
+                      axisLine={false}
+                      tickLine={false}
                     />
                     <YAxis
                       yAxisId="right"
                       orientation="right"
                       tickFormatter={dinhDangTrucTien}
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: mauXam }}
+                      axisLine={false}
+                      tickLine={false}
                     />
                     <RechartsTooltip
                       formatter={(value, name) => {
                         const num = Number(value ?? 0);
                         const nhan = String(name ?? '');
-                        if (nhan === 'AOV (VNĐ/đơn)') {
-                          return [dinhDangTienVnd(num), nhan];
-                        }
-                        if (nhan === 'UPT (SP/đơn)') {
-                          return [`${num.toLocaleString('vi-VN')} SP`, nhan];
-                        }
+                        if (nhan === 'AOV (VNĐ/đơn)') return [dinhDangTienVnd(num), nhan];
+                        if (nhan === 'UPT (SP/đơn)') return [`${num.toLocaleString('vi-VN')} SP`, nhan];
                         return [`${num.toLocaleString('vi-VN')} đơn`, nhan];
                       }}
                     />
@@ -221,28 +218,28 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                       yAxisId="left"
                       dataKey="soHoaDon"
                       name="Số hóa đơn"
-                      fill="#0d9488"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={36}
+                      fill={mauNhan}
+                      radius={[8, 8, 0, 0]}
+                      maxBarSize={32}
                     />
                     <Line
                       yAxisId="right"
                       type="monotone"
                       dataKey="aov"
                       name="AOV (VNĐ/đơn)"
-                      stroke="#1d4ed8"
-                      strokeWidth={2.5}
-                      dot={{ r: 3 }}
+                      stroke={mauThan}
+                      strokeWidth={2.25}
+                      dot={{ r: 3, fill: mauThan }}
                     />
                     <Line
                       yAxisId="left"
                       type="monotone"
                       dataKey="upt"
                       name="UPT (SP/đơn)"
-                      stroke="#d97706"
+                      stroke={mauXam}
                       strokeWidth={2}
                       strokeDasharray="4 4"
-                      dot={{ r: 3 }}
+                      dot={{ r: 3, fill: mauXam }}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -253,15 +250,15 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
 
         <Col xs={24} lg={9}>
           <Card
-            title="Doanh thu theo phương thức thanh toán"
+            title="Phương thức thanh toán"
             loading={loading}
-            className="qt-chart-card"
+            className="qt-bento-card"
           >
             {duLieuPtttCoGiaTri.length === 0 ? (
               <Empty description="Chưa có thanh toán trong kỳ" />
             ) : (
               <div>
-                <div style={{ width: '100%', height: 215 }}>
+                <div style={{ width: '100%', height: 210 }}>
                   <ResponsiveContainer>
                     <PieChart>
                       <Pie
@@ -270,20 +267,22 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                         nameKey="tenPhuongThuc"
                         cx="50%"
                         cy="50%"
-                        innerRadius={56}
+                        innerRadius={58}
                         outerRadius={84}
                         paddingAngle={3}
                       >
                         {duLieuPtttCoGiaTri.map((entry, idx) => (
                           <Cell
                             key={entry.phuongThuc}
-                            fill={MAU_PTTT[idx % MAU_PTTT.length]}
+                            fill={mauPttt[idx % mauPttt.length]}
                           />
                         ))}
                       </Pie>
                       <RechartsTooltip
                         formatter={(value, _name, props) => {
-                          const p = props?.payload as { tyTrongPhanTram?: number; tenPhuongThuc?: string } | undefined;
+                          const p = props?.payload as
+                            | { tyTrongPhanTram?: number; tenPhuongThuc?: string }
+                            | undefined;
                           return [
                             `${dinhDangTienVnd(Number(value ?? 0))} (${p?.tyTrongPhanTram ?? 0}%)`,
                             p?.tenPhuongThuc || 'Thanh toán',
@@ -294,35 +293,35 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
                   {pttt.map((item, idx) => (
-                    <div
-                      key={item.phuongThuc}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '6px 10px',
-                        background: '#f8fafc',
-                        borderRadius: 6,
-                        borderLeft: `4px solid ${MAU_PTTT[idx % MAU_PTTT.length]}`,
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>
-                          {item.tenPhuongThuc}
+                    <div key={item.phuongThuc} className="qt-pttt-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span
+                          style={{
+                            width: 10,
+                            height: 10,
+                            borderRadius: 9999,
+                            background: mauPttt[idx % mauPttt.length],
+                            flexShrink: 0,
+                          }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>
+                            {item.tenPhuongThuc}
+                          </div>
+                          <Typography.Text type="secondary" style={{ fontSize: 11.5 }}>
+                            {item.soGiaoDich.toLocaleString('vi-VN')} giao dịch
+                          </Typography.Text>
                         </div>
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                          {item.soGiaoDich.toLocaleString('vi-VN')} giao dịch
-                        </Typography.Text>
                       </div>
                       <div style={{ textAlign: 'right' }}>
-                        <div className="so-tien" style={{ fontWeight: 700 }}>
+                        <div className="so-tien" style={{ fontWeight: 700, fontSize: 13.5 }}>
                           {dinhDangTienVnd(item.tongTien)}
                         </div>
-                        <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
-                          {item.tyTrongPhanTram}%
-                        </Tag>
+                        <Typography.Text type="secondary" style={{ fontSize: 11.5 }}>
+                          {item.tyTrongPhanTram}% tổng thu
+                        </Typography.Text>
                       </div>
                     </div>
                   ))}
@@ -337,11 +336,11 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
       <Card
         title="Doanh thu theo ngày trong tuần"
         loading={loading}
-        className="qt-chart-card"
+        className="qt-bento-card"
         extra={
           data?.ngayCaoDiem ? (
-            <Tag color="blue">
-              Ngày cao điểm: <strong>{data.ngayCaoDiem.tenThu}</strong> (
+            <Tag color="green">
+              Cao điểm: <strong>{data.ngayCaoDiem.tenThu}</strong> (
               {dinhDangTienVnd(data.ngayCaoDiem.doanhThu)})
             </Tag>
           ) : null
@@ -350,12 +349,12 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
         {thuTuan.every((t) => t.doanhThu === 0) ? (
           <Empty description="Chưa có dữ liệu doanh thu theo thứ trong tuần" />
         ) : (
-          <div style={{ width: '100%', height: 250 }}>
+          <div style={{ width: '100%', height: 245 }}>
             <ResponsiveContainer>
               <BarChart data={thuTuan}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="tenThu" tick={{ fontSize: 12 }} />
-                <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                <XAxis dataKey="tenThu" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={dinhDangTrucTien} tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                 <RechartsTooltip
                   formatter={(value, _name, props) => {
                     const p = props?.payload as { soHoaDon?: number } | undefined;
@@ -365,13 +364,16 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                     ];
                   }}
                 />
-                <Bar
-                  dataKey="doanhThu"
-                  name="Doanh thu"
-                  fill="#0d9488"
-                  radius={[6, 6, 0, 0]}
-                  maxBarSize={48}
-                />
+                <Bar dataKey="doanhThu" name="Doanh thu" radius={[10, 10, 0, 0]} maxBarSize={48}>
+                  {thuTuan.map((entry) => (
+                    <Cell
+                      key={entry.thu}
+                      fill={
+                        data?.ngayCaoDiem?.thu === entry.thu ? mauNhan : mauXamNhat
+                      }
+                    />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -382,7 +384,7 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
       <Card
         title="Top sản phẩm bán chạy nhất & bán chậm nhất"
         loading={loading}
-        className="qt-chart-card"
+        className="qt-bento-card"
         extra={
           <Space wrap>
             <Segmented
@@ -406,9 +408,9 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
           </Space>
         }
       >
-        <Row gutter={[16, 16]}>
+        <Row gutter={[20, 16]}>
           <Col xs={24} xl={12}>
-            <Typography.Text strong style={{ color: '#0d9488', display: 'block', marginBottom: 8 }}>
+            <Typography.Text strong style={{ color: 'var(--ds-accent)', display: 'block', marginBottom: 10 }}>
               Top {top} bán chạy nhất
             </Typography.Text>
             {topChay.length === 0 ? (
@@ -425,19 +427,21 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                       }))}
                       margin={{ left: 10, right: 20 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} horizontal={false} />
                       <XAxis
                         type="number"
-                        tickFormatter={
-                          tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined
-                        }
-                        tick={{ fontSize: 11 }}
+                        tickFormatter={tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined}
+                        tick={{ fontSize: 11, fill: mauXam }}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <YAxis
                         type="category"
                         dataKey="tenNgan"
                         width={140}
-                        tick={{ fontSize: 11 }}
+                        tick={{ fontSize: 11, fill: mauXam }}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <RechartsTooltip
                         formatter={(value: unknown) => [
@@ -449,8 +453,8 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                       />
                       <Bar
                         dataKey={tieuChiTop === 'doanhThu' ? 'doanhThu' : 'soLuongBan'}
-                        fill="#0d9488"
-                        radius={[0, 4, 4, 0]}
+                        fill={mauNhan}
+                        radius={[0, 8, 8, 0]}
                         barSize={18}
                       />
                     </BarChart>
@@ -470,7 +474,7 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
           </Col>
 
           <Col xs={24} xl={12}>
-            <Typography.Text strong style={{ color: '#d97706', display: 'block', marginBottom: 8 }}>
+            <Typography.Text strong style={{ color: 'var(--ds-text-secondary)', display: 'block', marginBottom: 10 }}>
               Top {top} bán chậm nhất
             </Typography.Text>
             {topCham.length === 0 ? (
@@ -487,19 +491,21 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                       }))}
                       margin={{ left: 10, right: 20 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} horizontal={false} />
                       <XAxis
                         type="number"
-                        tickFormatter={
-                          tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined
-                        }
-                        tick={{ fontSize: 11 }}
+                        tickFormatter={tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined}
+                        tick={{ fontSize: 11, fill: mauXam }}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <YAxis
                         type="category"
                         dataKey="tenNgan"
                         width={140}
-                        tick={{ fontSize: 11 }}
+                        tick={{ fontSize: 11, fill: mauXam }}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <RechartsTooltip
                         formatter={(value: unknown) => [
@@ -511,8 +517,8 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
                       />
                       <Bar
                         dataKey={tieuChiTop === 'doanhThu' ? 'doanhThu' : 'soLuongBan'}
-                        fill="#d97706"
-                        radius={[0, 4, 4, 0]}
+                        fill={mauXam}
+                        radius={[0, 8, 8, 0]}
                         barSize={18}
                       />
                     </BarChart>
