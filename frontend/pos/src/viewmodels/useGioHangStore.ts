@@ -117,7 +117,17 @@ interface GioHangState {
     thanhCong: boolean;
     daChanNgungBan?: boolean;
     thongDiep?: string;
-  } & Promise<{ thanhCong: boolean; daChanNgungBan?: boolean; thongDiep?: string }>;
+    tenSanPham?: string;
+    giaBan?: number;
+    tenDonVi?: string;
+  } & Promise<{
+    thanhCong: boolean;
+    daChanNgungBan?: boolean;
+    thongDiep?: string;
+    tenSanPham?: string;
+    giaBan?: number;
+    tenDonVi?: string;
+  }>;
   capNhatSoLuongDong: (dongId: string, soLuongMoi: number) => void;
   docCanChoDong: (dongId: string) => Promise<void>;
   doiDonViDong: (dongId: string, donViId: string) => void;
@@ -406,7 +416,12 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
 
       get().themHangTuKetQuaTraCuu(kq, 1);
       set({ loiNghiepVu: null });
-      const res = { thanhCong: true as const };
+      const res = {
+        thanhCong: true as const,
+        tenSanPham: kq.sanPham.tenHang,
+        giaBan: kq.donVi.giaBan,
+        tenDonVi: kq.donVi.tenDV,
+      };
       return Object.assign(Promise.resolve(res), res);
     }
 
@@ -419,11 +434,16 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
       return Object.assign(Promise.resolve(res), res);
     }
 
-    // 3. Máy đang trực tuyến -> Gọi online fallback tới posApi.quetMaVach
+    // 3. Máy đang trực tuyến -> Gọi online fallback tới posApi.quetMaVach (chỉ nhận hàng nội bộ của cửa hàng)
     const onlinePromise = (async () => {
       try {
         const data = await posApi.quetMaVach(ma);
-        if (data && (data.hangHoaId || data.maHang)) {
+        const laHangNoiBo =
+          Boolean(data && (data.hangHoaId || data.maHang)) &&
+          (!data.nguonTraCuu || data.nguonTraCuu === 'NOI_BO') &&
+          !String(data.maHang || '').startsWith('EXT-');
+
+        if (laHangNoiBo && data) {
           const spId = data.hangHoaId || taoUuidV7();
           const dvId = data.donViId || taoUuidV7();
           const biNgungBan =
@@ -488,7 +508,12 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
           };
           get().themHangTuKetQuaTraCuu(kqOnline, 1);
           set({ loiNghiepVu: null });
-          return { thanhCong: true as const };
+          return {
+            thanhCong: true as const,
+            tenSanPham: spMoi.tenHang,
+            giaBan: dvMoi.giaBan,
+            tenDonVi: dvMoi.tenDV,
+          };
         }
 
         const msg = `Không tìm thấy sản phẩm với mã "${ma}"`;

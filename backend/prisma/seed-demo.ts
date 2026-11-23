@@ -1718,18 +1718,42 @@ async function main() {
     },
   ];
 
-  // Bổ sung lịch sử bán hàng liên tục 2 tháng (ngày -59 đến -15: 2-3 đơn/ngày + tăng nhịp cuối tuần)
+  // Bổ sung lịch sử bán hàng liên tục 2 tháng (ngày -59 đến 0: 15-20 đơn/ngày, xen kẽ vài ngày ít khách 6-9 đơn)
   const gioHangMau2Thang: DongHdMau[][] = [
+    // Giỏ nhỏ mua nhanh (đồ uống / ăn vặt)
+    [
+      { maHang: 'SP-DEMO-03', maLo: 'LO-DEMO-LAVIE-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-04', maLo: 'LO-DEMO-TRA04-A', soLuong: 2 },
+    ],
+    [
+      { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', soLuong: 3 },
+      { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 4 },
+    ],
+    [
+      { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 1, maDvPhu: 'LOC4' },
+      { maHang: 'SP-DEMO-07', maLo: 'LO-DEMO-PHODN-A', soLuong: 3 },
+    ],
+    [
+      { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', soLuong: 0.8 },
+    ],
+    // Giỏ trung bình đi chợ hằng ngày
     [
       { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 2, maDvPhu: 'LOC4' },
       { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 6 },
       { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', soLuong: 1.2 },
     ],
     [
-      { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 1 },
       { maHang: 'SP-DEMO-11', maLo: 'LO-DEMO-NAMNGU-A', soLuong: 2 },
-      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 1.8 },
+      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 1.5 },
     ],
+    [
+      { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', soLuong: 1 },
+      { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', soLuong: 1, maDvPhu: 'LOC6' },
+    ],
+    // Giỏ lớn gia đình cuối tuần
     [
       { maHang: 'SP-DEMO-03', maLo: 'LO-DEMO-LAVIE-A', soLuong: 1, maDvPhu: 'THUNG24' },
       { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', soLuong: 2, maDvPhu: 'LOC6' },
@@ -1738,44 +1762,56 @@ async function main() {
     [
       { maHang: 'SP-DEMO-15', maLo: 'LO-DEMO-OMO-A', soLuong: 1 },
       { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', soLuong: 2 },
-      { maHang: 'SP-DEMO-02', maLo: 'LO-DEMO-PROBI-A', soLuong: 2 },
+      { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 1 },
     ],
     [
       { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 1, maDvPhu: 'THUNG30' },
-      { maHang: 'SP-DEMO-07', maLo: 'LO-DEMO-PHODN-A', soLuong: 5 },
-      { maHang: 'SP-DEMO-04', maLo: 'LO-DEMO-TRA04-A', soLuong: 1, maDvPhu: 'LOC6' },
-    ],
-    [
-      { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 3, maDvPhu: 'LOC4', kmMa: 'KM-DEMO-SUA10' },
-      { maHang: 'SP-DEMO-08', maLo: 'LO-DEMO-DANISA-A', soLuong: 2 },
-      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 2.0 },
+      { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 2, maDvPhu: 'LOC4', kmMa: 'KM-DEMO-SUA10' },
+      { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 1.8 },
     ],
   ];
   const dsKhachDemo = ['KH-DEMO-01', 'KH-DEMO-02', 'KH-DEMO-03', 'KH-DEMO-04'] as const;
+
+  const tinhSoDonMucTieu = (ngay: number): number => {
+    const idxNgay = ngay + 59; // 0..59
+    const thu = thoiGianVn(ngay, 12, 0).getUTCDay(); // 0=CN, 5=T6, 6=T7
+    // Xen kẽ một số ngày mưa / giữa tuần ít khách (6-9 đơn/ngày)
+    const laNgayItKhach =
+      ngay !== 0 &&
+      thu >= 1 &&
+      thu <= 4 &&
+      (idxNgay % 9 === 2 || idxNgay % 13 === 5);
+    if (laNgayItKhach) return 6 + (idxNgay % 4); // 6..9 đơn
+    // Cuối tuần đông khách (18-21 đơn/ngày)
+    if (thu === 0 || thu === 5 || thu === 6) return 18 + (idxNgay % 4); // 18..21 đơn
+    // Ngày thường ổn định (15-17 đơn/ngày)
+    return 15 + (idxNgay % 3); // 15..17 đơn
+  };
 
   for (let ngay = -59; ngay <= -15; ngay++) {
     const idxNgay = ngay + 59; // 0..44
     const caIdx = Math.min(14, Math.floor(idxNgay / 3));
     const caMa = `CA-DEMO-2M-${String(caIdx + 1).padStart(2, '0')}`;
-    const thuTrongTuan = thoiGianVn(ngay, 12, 0).getUTCDay(); // 0=CN, 5=T6, 6=T7
-    const laCuoiTuan = thuTrongTuan === 0 || thuTrongTuan === 5 || thuTrongTuan === 6;
-    const soDonTrongNgay = laCuoiTuan ? 3 : 2;
+    const soDonTrongNgay = tinhSoDonMucTieu(ngay);
 
     for (let k = 0; k < soDonTrongNgay; k++) {
-      const seedIdx = idxNgay * 3 + k;
+      const seedIdx = idxNgay * 23 + k;
       const pt: MauHd['pt'] =
-        seedIdx % 10 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
-      const coKhach = seedIdx % 2 === 0;
-      const dungVoucher = coKhach && seedIdx % 14 === 0;
-      const giamKmDon = seedIdx % 7 === 0 ? 15000 : 0;
-      const gioVn = k === 0 ? 9 + (seedIdx % 2) : k === 1 ? 14 + (seedIdx % 3) : 19 + (seedIdx % 2);
+        seedIdx % 11 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
+      const coKhach = seedIdx % 3 !== 2;
+      const dungVoucher = coKhach && seedIdx % 19 === 0;
+      const giamKmDon = seedIdx % 9 === 0 ? 15000 : 0;
+      // Rải đều khung giờ mở cửa 07:30 -> 21:15
+      const tongPhut = 7 * 60 + 30 + Math.floor((k * (13 * 60 + 40)) / Math.max(1, soDonTrongNgay)) + (seedIdx % 17);
+      const gioVn = Math.min(21, Math.floor(tongPhut / 60));
+      const phutVn = tongPhut % 60;
 
       hoaDonMauList.push({
         maHd: `HD-DEMO-2M-D${String(Math.abs(ngay)).padStart(2, '0')}-${k + 1}`,
         caMa,
         ngayOffset: ngay,
         gioVn,
-        phutVn: (seedIdx * 11) % 55,
+        phutVn,
         khachMa: coKhach ? dsKhachDemo[seedIdx % dsKhachDemo.length] : undefined,
         pt,
         tienGiam: giamKmDon > 0 ? giamKmDon : undefined,
@@ -1786,27 +1822,68 @@ async function main() {
     }
   }
 
-  // Thêm 1 đơn phụ mỗi ngày trong 14 ngày gần nhất (-13..-1) để biểu đồ 30 ngày & 7 ngày đầy đặn hơn
-  for (let ngay = -13; ngay <= -1; ngay++) {
-    const idx = Math.abs(ngay);
+  // Bổ sung đơn cho 15 ngày gần nhất (-14..0) để đạt 15-20 đơn/ngày (vẫn có ngày ít 6-9 đơn)
+  for (let ngay = -14; ngay <= 0; ngay++) {
+    const absNgay = Math.abs(ngay);
     const caMa =
       ngay <= -10 ? 'CA-DEMO-001' : ngay <= -6 ? 'CA-DEMO-002' : ngay <= -3 ? 'CA-DEMO-003' : 'CA-DEMO-004';
-    hoaDonMauList.push({
-      maHd: `HD-DEMO-2M-R${String(idx).padStart(2, '0')}`,
-      caMa,
-      ngayOffset: ngay,
-      gioVn: 16 + (idx % 4),
-      phutVn: (idx * 13) % 55,
-      khachMa: idx % 2 === 0 ? dsKhachDemo[idx % dsKhachDemo.length] : undefined,
-      pt: idx % 3 === 0 ? 'CHUYEN_KHOAN' : idx % 5 === 0 ? 'SPLIT' : 'TIEN_MAT',
-      tienGiam: idx % 4 === 0 ? 10000 : undefined,
-      dongList: gioHangMau2Thang[(idx + 2) % gioHangMau2Thang.length],
-    });
+
+    // Giữ lại mã cũ HD-DEMO-2M-Rxx cho -13..-1 để tương thích idempotent
+    if (ngay <= -1 && ngay >= -13) {
+      hoaDonMauList.push({
+        maHd: `HD-DEMO-2M-R${String(absNgay).padStart(2, '0')}`,
+        caMa,
+        ngayOffset: ngay,
+        gioVn: 16 + (absNgay % 4),
+        phutVn: (absNgay * 13) % 55,
+        khachMa: absNgay % 2 === 0 ? dsKhachDemo[absNgay % dsKhachDemo.length] : undefined,
+        pt: absNgay % 3 === 0 ? 'CHUYEN_KHOAN' : absNgay % 5 === 0 ? 'SPLIT' : 'TIEN_MAT',
+        tienGiam: absNgay % 4 === 0 ? 10000 : undefined,
+        dongList: gioHangMau2Thang[(absNgay + 2) % gioHangMau2Thang.length],
+      });
+    }
+
+    const daCoTrongNgay = hoaDonMauList.filter(
+      (h) => h.ngayOffset === ngay && h.trangThai !== TrangThaiHoaDon.DA_HUY,
+    ).length;
+    const mucTieu = tinhSoDonMucTieu(ngay);
+    const canThem = Math.max(0, mucTieu - daCoTrongNgay);
+
+    for (let k = 0; k < canThem; k++) {
+      const seedIdx = (ngay + 59) * 29 + k;
+      const pt: MauHd['pt'] =
+        seedIdx % 11 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
+      const coKhach = seedIdx % 3 !== 2;
+      const dungVoucher = coKhach && seedIdx % 17 === 0;
+      const giamKmDon = seedIdx % 8 === 0 ? 10000 : 0;
+      const tongPhut = 8 * 60 + Math.floor((k * (12 * 60 + 45)) / Math.max(1, canThem)) + (seedIdx % 19);
+      const gioVn = Math.min(21, Math.floor(tongPhut / 60));
+      const phutVn = tongPhut % 60;
+
+      hoaDonMauList.push({
+        maHd: `HD-DEMO-2M-N${String(absNgay).padStart(2, '0')}-${k + 1}`,
+        caMa,
+        ngayOffset: ngay,
+        gioVn,
+        phutVn,
+        khachMa: coKhach ? dsKhachDemo[seedIdx % dsKhachDemo.length] : undefined,
+        pt,
+        tienGiam: giamKmDon > 0 ? giamKmDon : undefined,
+        voucherMa: dungVoucher ? 'VC100' : undefined,
+        diemDung: dungVoucher ? 100 : undefined,
+        dongList: gioHangMau2Thang[seedIdx % gioHangMau2Thang.length],
+      });
+    }
   }
 
   // Cộng dồn doanh thu theo ca để tạo DongDoiSoat & BienBanKetCa khớp 100%
   const tongCaTheoPt = new Map<string, { tm: number; ck: number }>();
   const hdMap = new Map<string, string>();
+  const dsHdDaCo = await prisma.hoaDon.findMany({
+    where: { chi_nhanh_id: cnId },
+    select: { id: true, ma_hd: true },
+  });
+  const hdDaCoMap = new Map<string, string>(dsHdDaCo.map((x) => [x.ma_hd, x.id]));
   let hdTaoMoi = 0;
 
   for (const hd of hoaDonMauList) {
@@ -1850,7 +1927,8 @@ async function main() {
       tongCaTheoPt.set(hd.caMa, acc);
     }
 
-    let rec = await prisma.hoaDon.findUnique({ where: { ma_hd: hd.maHd } });
+    const existingId = hdDaCoMap.get(hd.maHd);
+    let rec = existingId ? { id: existingId } : null;
     if (!rec) {
       const thoiGian = thoiGianVn(hd.ngayOffset, hd.gioVn, hd.phutVn);
       rec = await prisma.hoaDon.create({

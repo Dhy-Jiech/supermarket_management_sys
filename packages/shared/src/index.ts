@@ -10,4 +10,5 @@ export * from './types/bao-cao.js';
 export * from './types/mua-hang.js';
 export * from './types/tra-cuu-pos.js';
 export * from './types/khuyen-mai.js';
+export * from './types/may-quet-khong-day.js';
 export * from './design-system/tokens.js';

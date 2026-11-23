@@ -46,9 +46,70 @@ function dinhDangTrucTien(v: number): string {
   return String(v);
 }
 
-function rutGonTen(ten: string, max = 22): string {
+function rutGonTen(ten: string, max = 26): string {
   return ten.length > max ? `${ten.slice(0, max - 1)}…` : ten;
 }
+
+interface TooltipTopSpProps {
+  active?: boolean;
+  payload?: Array<{
+    payload?: {
+      tenHang?: string;
+      maHang?: string;
+      donViCoSo?: string;
+      soLuongBan?: number;
+      doanhThu?: number;
+      loiNhuanGop?: number;
+    };
+  }>;
+  laToi: boolean;
+}
+
+const TooltipTopSanPham: React.FC<TooltipTopSpProps> = ({ active, payload, laToi }) => {
+  const item = payload?.[0]?.payload;
+  if (!active || !item) return null;
+  return (
+    <div
+      style={{
+        background: laToi ? '#11221B' : '#FFFFFF',
+        color: laToi ? '#ECFDF3' : '#0D3B2E',
+        border: `1px solid ${laToi ? '#264538' : '#BBF7D0'}`,
+        borderRadius: 12,
+        padding: '10px 14px',
+        boxShadow: '0 8px 24px rgba(13, 59, 46, 0.14)',
+        maxWidth: 320,
+        whiteSpace: 'normal',
+        wordBreak: 'break-word',
+        lineHeight: 1.45,
+        fontSize: 12.5,
+      }}
+    >
+      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>{item.tenHang}</div>
+      <div style={{ fontSize: 11.5, opacity: 0.75, marginBottom: 8 }}>
+        {item.maHang}
+        {item.donViCoSo ? ` · ĐVT: ${item.donViCoSo}` : ''}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+        <span style={{ opacity: 0.8 }}>Doanh thu:</span>
+        <strong className="so-tien">{dinhDangTienVnd(Number(item.doanhThu ?? 0))}</strong>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+        <span style={{ opacity: 0.8 }}>Số lượng bán:</span>
+        <strong className="so-tien">
+          {Number(item.soLuongBan ?? 0).toLocaleString('vi-VN')} {item.donViCoSo || 'SP'}
+        </strong>
+      </div>
+      {item.loiNhuanGop !== undefined && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+          <span style={{ opacity: 0.8 }}>Lãi gộp:</span>
+          <strong className="so-tien" style={{ color: '#59C94A' }}>
+            {dinhDangTienVnd(Number(item.loiNhuanGop ?? 0))}
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
   data,
@@ -417,39 +478,36 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
               <Empty description="Chưa có dữ liệu bán chạy" />
             ) : (
               <>
-                <div style={{ width: '100%', height: Math.max(220, Math.min(topChay.length, 10) * 32) }}>
+                <div style={{ width: '100%', height: Math.max(240, Math.min(topChay.length, 10) * 36) }}>
                   <ResponsiveContainer>
                     <BarChart
                       layout="vertical"
                       data={topChay.slice(0, 10).map((x) => ({
                         ...x,
-                        tenNgan: rutGonTen(x.tenHang),
+                        tenNgan: rutGonTen(x.tenHang, 26),
                       }))}
-                      margin={{ left: 10, right: 20 }}
+                      margin={{ left: 6, right: 24, top: 4, bottom: 4 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} horizontal={false} />
                       <XAxis
                         type="number"
                         tickFormatter={tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined}
-                        tick={{ fontSize: 11, fill: mauXam }}
+                        tick={{ fontSize: 11.5, fill: mauXam }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
                         type="category"
                         dataKey="tenNgan"
-                        width={140}
-                        tick={{ fontSize: 11, fill: mauXam }}
+                        width={185}
+                        interval={0}
+                        tick={{ fontSize: 12, fill: laToi ? '#D1DDD6' : '#374151' }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <RechartsTooltip
-                        formatter={(value: unknown) => [
-                          tieuChiTop === 'doanhThu'
-                            ? dinhDangTienVnd(Number(value ?? 0))
-                            : `${Number(value ?? 0).toLocaleString('vi-VN')} SP`,
-                          tieuChiTop === 'doanhThu' ? 'Doanh thu' : 'Số lượng bán',
-                        ]}
+                        cursor={{ fill: laToi ? 'rgba(126, 217, 87, 0.08)' : 'rgba(13, 59, 46, 0.05)' }}
+                        content={<TooltipTopSanPham laToi={laToi} />}
                       />
                       <Bar
                         dataKey={tieuChiTop === 'doanhThu' ? 'doanhThu' : 'soLuongBan'}
@@ -481,39 +539,36 @@ export const TabBanHangPos: React.FC<TabBanHangPosProps> = ({
               <Empty description="Chưa có dữ liệu mặt hàng" />
             ) : (
               <>
-                <div style={{ width: '100%', height: Math.max(220, Math.min(topCham.length, 10) * 32) }}>
+                <div style={{ width: '100%', height: Math.max(240, Math.min(topCham.length, 10) * 36) }}>
                   <ResponsiveContainer>
                     <BarChart
                       layout="vertical"
                       data={topCham.slice(0, 10).map((x) => ({
                         ...x,
-                        tenNgan: rutGonTen(x.tenHang),
+                        tenNgan: rutGonTen(x.tenHang, 26),
                       }))}
-                      margin={{ left: 10, right: 20 }}
+                      margin={{ left: 6, right: 24, top: 4, bottom: 4 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} horizontal={false} />
                       <XAxis
                         type="number"
                         tickFormatter={tieuChiTop === 'doanhThu' ? dinhDangTrucTien : undefined}
-                        tick={{ fontSize: 11, fill: mauXam }}
+                        tick={{ fontSize: 11.5, fill: mauXam }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
                         type="category"
                         dataKey="tenNgan"
-                        width={140}
-                        tick={{ fontSize: 11, fill: mauXam }}
+                        width={185}
+                        interval={0}
+                        tick={{ fontSize: 12, fill: laToi ? '#D1DDD6' : '#374151' }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <RechartsTooltip
-                        formatter={(value: unknown) => [
-                          tieuChiTop === 'doanhThu'
-                            ? dinhDangTienVnd(Number(value ?? 0))
-                            : `${Number(value ?? 0).toLocaleString('vi-VN')} SP`,
-                          tieuChiTop === 'doanhThu' ? 'Doanh thu' : 'Số lượng bán',
-                        ]}
+                        cursor={{ fill: laToi ? 'rgba(126, 217, 87, 0.08)' : 'rgba(13, 59, 46, 0.05)' }}
+                        content={<TooltipTopSanPham laToi={laToi} />}
                       />
                       <Bar
                         dataKey={tieuChiTop === 'doanhThu' ? 'doanhThu' : 'soLuongBan'}

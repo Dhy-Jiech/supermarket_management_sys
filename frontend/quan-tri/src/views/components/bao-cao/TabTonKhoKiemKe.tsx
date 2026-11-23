@@ -45,6 +45,66 @@ function rutGonTen(ten: string, max = 18): string {
   return ten.length > max ? `${ten.slice(0, max - 1)}…` : ten;
 }
 
+interface TooltipVongQuayProps {
+  active?: boolean;
+  payload?: Array<{
+    payload?: {
+      tenNhom?: string;
+      vongQuay?: number;
+      soNgayTonKho?: number | null;
+      giaVonHangBan?: number;
+      giaTriTonBinhQuan?: number;
+    };
+  }>;
+  laToi: boolean;
+}
+
+const TooltipVongQuayNhom: React.FC<TooltipVongQuayProps> = ({ active, payload, laToi }) => {
+  const item = payload?.[0]?.payload;
+  if (!active || !item) return null;
+  return (
+    <div
+      style={{
+        background: laToi ? '#11221B' : '#FFFFFF',
+        color: laToi ? '#ECFDF3' : '#0D3B2E',
+        border: `1px solid ${laToi ? '#264538' : '#BBF7D0'}`,
+        borderRadius: 12,
+        padding: '10px 14px',
+        boxShadow: '0 8px 24px rgba(13, 59, 46, 0.14)',
+        maxWidth: 300,
+        whiteSpace: 'normal',
+        wordBreak: 'break-word',
+        lineHeight: 1.45,
+        fontSize: 12.5,
+      }}
+    >
+      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{item.tenNhom}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+        <span style={{ opacity: 0.8 }}>Vòng quay:</span>
+        <strong className="so-tien">{Number(item.vongQuay ?? 0).toFixed(2)} vòng</strong>
+      </div>
+      {item.soNgayTonKho !== undefined && item.soNgayTonKho !== null && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+          <span style={{ opacity: 0.8 }}>Số ngày tồn BQ:</span>
+          <strong className="so-tien">{Number(item.soNgayTonKho).toFixed(1)} ngày</strong>
+        </div>
+      )}
+      {item.giaVonHangBan !== undefined && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+          <span style={{ opacity: 0.8 }}>Giá vốn (COGS):</span>
+          <strong className="so-tien">{dinhDangTienVnd(Number(item.giaVonHangBan))}</strong>
+        </div>
+      )}
+      {item.giaTriTonBinhQuan !== undefined && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+          <span style={{ opacity: 0.8 }}>Tồn bình quân:</span>
+          <strong className="so-tien">{dinhDangTienVnd(Number(item.giaTriTonBinhQuan))}</strong>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading }) => {
   const { laToi } = useChuDeQuanTri();
   const mauNhan = laToi ? '#7ED957' : '#59C94A';
@@ -121,28 +181,29 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
             {theoNhomVq.length === 0 ? (
               <Empty description="Chưa có dữ liệu tồn kho theo nhóm hàng trong kỳ" />
             ) : (
-              <ResponsiveContainer width="100%" height={280}>
+              <ResponsiveContainer width="100%" height={300}>
                 <BarChart
                   data={theoNhomVq.map((item) => ({
                     ...item,
                     tenNgan: rutGonTen(item.tenNhom, 16),
                   }))}
-                  margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 24 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
-                  <XAxis dataKey="tenNgan" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                  <XAxis
+                    dataKey="tenNgan"
+                    interval={0}
+                    angle={theoNhomVq.length > 5 ? -18 : 0}
+                    textAnchor={theoNhomVq.length > 5 ? 'end' : 'middle'}
+                    height={theoNhomVq.length > 5 ? 52 : 30}
+                    tick={{ fontSize: 11.5, fill: laToi ? '#D1DDD6' : '#374151' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <YAxis tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                   <RechartsTooltip
-                    formatter={(value, name) => {
-                      const num = Number(value ?? 0);
-                      if (name === 'vongQuay') return [`${num.toFixed(2)} vòng`, 'Vòng quay'];
-                      return [dinhDangTienVnd(num), String(name)];
-                    }}
-                    labelFormatter={(_, payload) =>
-                      payload?.[0]?.payload?.tenNhom
-                        ? `Nhóm: ${payload[0].payload.tenNhom}`
-                        : ''
-                    }
+                    cursor={{ fill: laToi ? 'rgba(126, 217, 87, 0.08)' : 'rgba(13, 59, 46, 0.05)' }}
+                    content={<TooltipVongQuayNhom laToi={laToi} />}
                   />
                   <Legend
                     formatter={(val) => (val === 'vongQuay' ? 'Vòng quay tồn kho (vòng)' : val)}

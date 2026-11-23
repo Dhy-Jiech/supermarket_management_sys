@@ -122,13 +122,49 @@ export class KhoService {
   async layDanhSachLoHang(
     chiNhanhId: string,
     hangHoaId?: string,
-    trangThai?: TrangThaiLo,
+    trangThai?: TrangThaiLo | string,
     chiConTon?: boolean,
+    tuKhoa?: string,
   ) {
-    const where: any = { chi_nhanh_id: chiNhanhId };
+    const where: any = {
+      chi_nhanh_id: chiNhanhId,
+      hang_hoa: {
+        da_xoa_luc: null,
+        da_xoa_vinh_vien_luc: null,
+      },
+    };
     if (hangHoaId) where.hang_hoa_id = hangHoaId;
-    if (trangThai) where.trang_thai = trangThai;
-    if (chiConTon) where.so_luong_ton = { gt: 0 };
+
+    const trangThaiChuan = trangThai?.trim().toUpperCase();
+    if (trangThaiChuan) {
+      if (trangThaiChuan === 'CAN_DATE') {
+        where.trang_thai = { in: [TrangThaiLo.CAN_DATE_1, TrangThaiLo.CAN_DATE_2] };
+      } else if (trangThaiChuan === 'CON_HANG' || trangThaiChuan === 'CON_HAN') {
+        where.trang_thai = TrangThaiLo.CON_HAN;
+      } else if (trangThaiChuan === 'HET_TON') {
+        where.so_luong_ton = { lte: 0 };
+      } else if (
+        trangThaiChuan === TrangThaiLo.CAN_DATE_1 ||
+        trangThaiChuan === TrangThaiLo.CAN_DATE_2 ||
+        trangThaiChuan === TrangThaiLo.HET_HAN
+      ) {
+        where.trang_thai = trangThaiChuan as TrangThaiLo;
+      }
+    }
+
+    if (chiConTon && trangThaiChuan !== 'HET_TON') {
+      where.so_luong_ton = { gt: 0 };
+    }
+
+    const q = tuKhoa?.trim();
+    if (q) {
+      where.OR = [
+        { ma_lo: { contains: q, mode: 'insensitive' } },
+        { hang_hoa: { ma_hang: { contains: q, mode: 'insensitive' } } },
+        { hang_hoa: { ten_hang: { contains: q, mode: 'insensitive' } } },
+        { hang_hoa: { ten_khong_dau: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
 
     const loHangs = await this.prisma.loHang.findMany({
       where,

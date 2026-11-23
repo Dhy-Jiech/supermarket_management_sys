@@ -1406,7 +1406,7 @@ export class BanHangService {
         thanh_toans: true,
       },
       orderBy: { thoi_gian: 'desc' },
-      take: 200,
+      take: dieuKien.thoi_gian ? 2000 : 500,
     });
 
     return danhSach.map((hd) => ({

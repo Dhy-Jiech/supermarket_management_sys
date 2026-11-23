@@ -20,12 +20,35 @@ const KHOA_PHIEN = 'sieuthi_pos_phien';
 
 export function layBaseUrlApi(): string {
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
-  return env?.VITE_API_URL || 'http://127.0.0.1:3000/api/v1';
+  if (env?.VITE_API_URL) return env.VITE_API_URL;
+  // Khi mở POS qua trình duyệt (localhost, IP mạng LAN hoặc HTTPS Tunnel), đi qua Vite proxy /api
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+    return '/api/v1';
+  }
+  return 'http://127.0.0.1:3000/api/v1';
 }
 
 export function layBaseUrlWs(): string {
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
-  return env?.VITE_WS_URL || 'http://127.0.0.1:3000';
+  if (env?.VITE_WS_URL) return env.VITE_WS_URL;
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+    return window.location.origin;
+  }
+  return 'http://127.0.0.1:3000';
+}
+
+/**
+ * URL WebSocket cho namespace /scanner:
+ * Ưu tiên cùng origin (qua Vite proxy /socket.io) để hoạt động mượt qua LAN & HTTPS Tunnel
+ * mà không bị lỗi Mixed Content trên trình duyệt điện thoại.
+ */
+export function layBaseUrlScannerWs(): string {
+  const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+  if (env?.VITE_WS_URL) return env.VITE_WS_URL;
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+    return window.location.origin;
+  }
+  return 'http://127.0.0.1:3000';
 }
 
 export function docPhienLuu(): PhienDangNhapLuu | null {

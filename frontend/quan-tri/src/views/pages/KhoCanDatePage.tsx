@@ -45,29 +45,57 @@ export const KhoCanDatePage: React.FC = () => {
     huyPhieuHuy,
   } = useKhoCanDateQueries();
 
+  const [tabDangChon, setTabDangChon] = useState<string>('lo-hang');
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
+  const [locTon, setLocTon] = useState<'tat-ca' | 'con-ton' | 'het-ton'>('tat-ca');
+  const [trangLo, setTrangLo] = useState(1);
   const [loSuaCanhBao, setLoSuaCanhBao] = useState<LoHangQt | null>(null);
   const [formLo] = Form.useForm();
 
-  const q = tuKhoa.trim().toLowerCase();
+  const chuanHoaTim = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
+
+  const q = chuanHoaTim(tuKhoa.trim());
 
   const dsLoLoc = useMemo(() => {
     return (loHang.data || []).filter((r) => {
-      if (locTrangThai && r.trangThai !== locTrangThai) return false;
+      if (locTon === 'con-ton' && r.slTon <= 0) return false;
+      if (locTon === 'het-ton' && r.slTon > 0) return false;
+
+      if (locTrangThai) {
+        if (locTrangThai === 'CAN_DATE') {
+          if (r.trangThai !== 'CAN_DATE_1' && r.trangThai !== 'CAN_DATE_2') return false;
+        } else if (locTrangThai === 'HET_TON') {
+          if (r.slTon > 0) return false;
+        } else if (locTrangThai === 'CON_HAN' || locTrangThai === 'CON_HANG') {
+          if (r.trangThai !== 'CON_HAN') return false;
+        } else if (
+          locTrangThai === 'CAN_DATE_1' ||
+          locTrangThai === 'CAN_DATE_2' ||
+          locTrangThai === 'HET_HAN'
+        ) {
+          if (r.trangThai !== locTrangThai) return false;
+        }
+      }
       if (!q) return true;
       return (
-        r.maLo.toLowerCase().includes(q) ||
-        r.tenHang.toLowerCase().includes(q) ||
-        r.maHang.toLowerCase().includes(q)
+        chuanHoaTim(r.maLo).includes(q) ||
+        chuanHoaTim(r.tenHang).includes(q) ||
+        chuanHoaTim(r.maHang).includes(q)
       );
     });
-  }, [loHang.data, locTrangThai, q]);
+  }, [loHang.data, locTrangThai, locTon, q]);
 
   const dsTonLoc = useMemo(() => {
     return (tonKho.data || []).filter((r) => {
       if (!q) return true;
-      return r.maHang.toLowerCase().includes(q) || r.tenHang.toLowerCase().includes(q);
+      return chuanHoaTim(r.maHang).includes(q) || chuanHoaTim(r.tenHang).includes(q);
     });
   }, [tonKho.data, q]);
 
@@ -76,9 +104,9 @@ export const KhoCanDatePage: React.FC = () => {
       if (locTrangThai && r.mucDo !== locTrangThai && r.loai !== locTrangThai) return false;
       if (!q) return true;
       return (
-        r.noiDung.toLowerCase().includes(q) ||
-        (r.tenHang || '').toLowerCase().includes(q) ||
-        (r.maLo || '').toLowerCase().includes(q)
+        chuanHoaTim(r.noiDung).includes(q) ||
+        chuanHoaTim(r.tenHang || '').includes(q) ||
+        chuanHoaTim(r.maLo || '').includes(q)
       );
     });
   }, [canhBao.data, locTrangThai, q]);
@@ -102,30 +130,74 @@ export const KhoCanDatePage: React.FC = () => {
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Tìm mã lô, tên hàng, nội dung..."
-              style={{ width: 250 }}
+              placeholder="Tìm mã lô, mã hàng, tên sản phẩm..."
+              style={{ width: 260 }}
               value={tuKhoa}
-              onChange={(e) => setTuKhoa(e.target.value)}
+              onChange={(e) => {
+                setTuKhoa(e.target.value);
+                setTrangLo(1);
+              }}
             />
-            <Select
-              allowClear
-              placeholder="Lọc trạng thái / mức độ"
-              style={{ width: 190 }}
-              value={locTrangThai}
-              onChange={setLocTrangThai}
-              options={[
-                { value: 'CON_HANG', label: layNhanTrangThai('CON_HANG').nhan },
-                { value: 'CAN_DATE', label: layNhanTrangThai('CAN_DATE').nhan },
-                { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
-                { value: 'KHAN_CAP', label: layNhanTrangThai('KHAN_CAP').nhan },
-                { value: 'CANH_BAO', label: layNhanTrangThai('CANH_BAO').nhan },
-              ]}
-            />
-            {(tuKhoa || locTrangThai) && (
+            {tabDangChon === 'canh-bao' ? (
+              <Select
+                allowClear
+                placeholder="Lọc mức độ cảnh báo"
+                style={{ width: 190 }}
+                value={locTrangThai}
+                onChange={(v) => {
+                  setLocTrangThai(v);
+                  setTrangLo(1);
+                }}
+                options={[
+                  { value: 'KHAN_CAP', label: layNhanTrangThai('KHAN_CAP').nhan },
+                  { value: 'CANH_BAO', label: layNhanTrangThai('CANH_BAO').nhan },
+                  { value: 'CAN_DATE', label: layNhanTrangThai('CAN_DATE').nhan },
+                  { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
+                  { value: 'TON_THAP', label: layNhanTrangThai('TON_THAP').nhan },
+                ]}
+              />
+            ) : (
+              <>
+                <Select
+                  allowClear
+                  placeholder="Lọc trạng thái lô"
+                  style={{ width: 200 }}
+                  value={locTrangThai}
+                  onChange={(v) => {
+                    setLocTrangThai(v);
+                    setTrangLo(1);
+                  }}
+                  options={[
+                    { value: 'CON_HAN', label: layNhanTrangThai('CON_HAN').nhan },
+                    { value: 'CAN_DATE', label: 'Cận hạn (Mức 1 & 2)' },
+                    { value: 'CAN_DATE_1', label: layNhanTrangThai('CAN_DATE_1').nhan },
+                    { value: 'CAN_DATE_2', label: layNhanTrangThai('CAN_DATE_2').nhan },
+                    { value: 'HET_HAN', label: layNhanTrangThai('HET_HAN').nhan },
+                    { value: 'HET_TON', label: layNhanTrangThai('HET_TON').nhan },
+                  ]}
+                />
+                <Select
+                  style={{ width: 150 }}
+                  value={locTon}
+                  onChange={(v) => {
+                    setLocTon(v);
+                    setTrangLo(1);
+                  }}
+                  options={[
+                    { value: 'tat-ca', label: 'Tất cả tồn lô' },
+                    { value: 'con-ton', label: 'Chỉ lô còn tồn' },
+                    { value: 'het-ton', label: 'Chỉ lô hết tồn' },
+                  ]}
+                />
+              </>
+            )}
+            {(tuKhoa || locTrangThai || locTon !== 'tat-ca') && (
               <Button
                 onClick={() => {
                   setTuKhoa('');
                   setLocTrangThai(undefined);
+                  setLocTon('tat-ca');
+                  setTrangLo(1);
                 }}
               >
                 Xóa lọc
@@ -135,6 +207,12 @@ export const KhoCanDatePage: React.FC = () => {
         </div>
 
         <Tabs
+          activeKey={tabDangChon}
+          onChange={(k) => {
+            setTabDangChon(k);
+            setLocTrangThai(undefined);
+            setTrangLo(1);
+          }}
           items={[
             {
               key: 'lo-hang',
@@ -144,7 +222,11 @@ export const KhoCanDatePage: React.FC = () => {
                   rowKey="id"
                   loading={loHang.isLoading}
                   dataSource={dsLoLoc}
-                  pagination={{ pageSize: 10 }}
+                  pagination={{
+                    current: trangLo,
+                    pageSize: 10,
+                    onChange: (page) => setTrangLo(page),
+                  }}
                   scroll={{ x: 860 }}
                   columns={[
                     {

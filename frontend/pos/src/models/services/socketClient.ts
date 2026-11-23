@@ -36,7 +36,7 @@ class SocketPosClient {
     this.socket = io(`${layBaseUrlWs()}/ws`, {
       auth: { token: accessToken },
       query: { maMay },
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       reconnectionAttempts: Infinity,
       reconnectionDelay: 2000,
     });

@@ -5,8 +5,10 @@ import type { PhuongThucThanhToan } from '../models/types';
 import { useAuthCaStore } from '../viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../viewmodels/useGioHangStore';
+import { useBarcodeScanner } from '../viewmodels/useBarcodeScanner';
 import { useKiemThuStore } from '../viewmodels/useKiemThuStore';
-import { useMayQuetHid, usePhimTatPos } from '../viewmodels/usePhimTatPos';
+import { useMayQuetKhongDayStore } from '../viewmodels/useMayQuetKhongDay';
+import { usePhimTatPos } from '../viewmodels/usePhimTatPos';
 import { BangDieuKhienPos } from './components/BangDieuKhienPos';
 import { DanhSachHangPos } from './components/DanhSachHangPos';
 import { KhuyenMaiPosView } from './components/KhuyenMaiPosView';
@@ -15,6 +17,7 @@ import { TraCuuHangPosView } from './components/TraCuuHangPosView';
 import { KetCaModal, MoCaModal } from './modals/DangNhapVaCaModals';
 import { KiemKePosModal } from './modals/KiemKePosModal';
 import { KiemThuPosModal } from './modals/KiemThuPosModal';
+import { MayQuetDienThoaiModal } from './modals/MayQuetDienThoaiModal';
 import { NhanHangPosModal } from './modals/NhanHangPosModal';
 import {
   GiamGiaTayModal,
@@ -53,6 +56,9 @@ export const PosBanHangView: React.FC = () => {
 
   const trangThaiDichVuAi = useKiemThuStore((s) => s.trangThaiDichVuAi);
   const trangThaiAi = useKiemThuStore((s) => s.trangThaiAi);
+  const trangThaiMayQuetDt = useMayQuetKhongDayStore((s) => s.trangThai);
+  const xuLyMaVachHopNhat = useMayQuetKhongDayStore((s) => s.xuLyMaVachHopNhat);
+  const ngatKetNoiMayQuetDt = useMayQuetKhongDayStore((s) => s.ngatKetNoiPhien);
   const oTimRef = useRef<HTMLInputElement>(null);
   const sdtInputRef = useRef<HTMLInputElement>(null);
 
@@ -63,6 +69,7 @@ export const PosBanHangView: React.FC = () => {
   const [moNhanHang, setMoNhanHang] = useState(false);
   const [moKiemKe, setMoKiemKe] = useState(false);
   const [moKiemThu, setMoKiemThu] = useState(false);
+  const [moMayQuetDt, setMoMayQuetDt] = useState(false);
   const [phuongThucThanhToanMo, setPhuongThucThanhToanMo] =
     useState<PhuongThucThanhToan | null>(null);
 
@@ -71,8 +78,11 @@ export const PosBanHangView: React.FC = () => {
     // Pre-fetch trạng thái dịch vụ AI đã được backend preload/warmup ở chế độ nền (non-blocking)
     void useKiemThuStore.getState().kiemTraTrangThaiAi();
     const dungDongBo = khoiDongDongBo();
-    return dungDongBo;
-  }, [khoiPhucDonLuuTam, khoiDongDongBo]);
+    return () => {
+      dungDongBo();
+      ngatKetNoiMayQuetDt();
+    };
+  }, [khoiPhucDonLuuTam, khoiDongDongBo, ngatKetNoiMayQuetDt]);
 
   const tenNhanVien = nguoiDung?.tenDangNhap || nguoiDung?.hoTen || 'POS';
   const donHienTai = danhSachDon.find((d) => d.id === donDangChonId) ?? danhSachDon[0];
@@ -86,6 +96,7 @@ export const PosBanHangView: React.FC = () => {
     moNhanHang ||
     moKiemKe ||
     moKiemThu ||
+    moMayQuetDt ||
     phuongThucThanhToanMo !== null;
 
   // Phím tắt Ctrl+K (Tra cứu kho) và Ctrl+M (Khuyến mãi) giữ nguyên giỏ hàng
@@ -141,9 +152,12 @@ export const PosBanHangView: React.FC = () => {
     !dangMoModal && dangOTabBanHang,
   );
 
-  useMayQuetHid((maVach) => {
-    quetHoacNhapMaVach(maVach);
-  }, !dangMoModal && dangOTabBanHang);
+  useBarcodeScanner(
+    (maVach) => {
+      void xuLyMaVachHopNhat(maVach, { nguon: 'HID' });
+    },
+    { kichHoat: !dangMoModal && dangOTabBanHang },
+  );
 
   if (!nguoiDung) return null;
 
@@ -164,6 +178,8 @@ export const PosBanHangView: React.FC = () => {
         onMoNhanHang={() => setMoNhanHang(true)}
         onMoKiemKe={() => setMoKiemKe(true)}
         onMoKiemThu={() => setMoKiemThu(true)}
+        onMoMayQuetDt={() => setMoMayQuetDt(true)}
+        trangThaiMayQuetDt={trangThaiMayQuetDt}
         onMoCaHoacKetCa={() => setMoKetCa(true)}
         onDongBoDanhMuc={() => {
           void dongBoDanhMuc(true).then(() => {
@@ -330,6 +346,7 @@ export const PosBanHangView: React.FC = () => {
       <NhanHangPosModal mo={moNhanHang} onDong={() => setMoNhanHang(false)} />
       <KiemKePosModal mo={moKiemKe} onDong={() => setMoKiemKe(false)} />
       <KiemThuPosModal mo={moKiemThu} onDong={() => setMoKiemThu(false)} />
+      <MayQuetDienThoaiModal mo={moMayQuetDt} onDong={() => setMoMayQuetDt(false)} />
     </div>
   );
 };

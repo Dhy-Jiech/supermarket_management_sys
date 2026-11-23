@@ -4,6 +4,7 @@ import { AuthQuanTriProvider, useAuthQuanTri } from './viewmodels/useAuthQuanTri
 import { ChuDeQuanTriProvider } from './viewmodels/useChuDeQuanTri';
 import { DangNhapQuanTriView } from './views/DangNhapQuanTriView';
 import { KhungQuanTriView } from './views/KhungQuanTriView';
+import { MobileScannerQuanTriPage } from './views/MobileScannerQuanTriPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,13 @@ const NoiDungUngDung: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const laTrangQuetDiDong =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/mobile-scanner');
+
+  if (laTrangQuetDiDong) {
+    return <MobileScannerQuanTriPage />;
+  }
+
   return (
     <ChuDeQuanTriProvider>
       <QueryClientProvider client={queryClient}>

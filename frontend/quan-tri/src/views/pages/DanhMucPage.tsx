@@ -2,14 +2,17 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   BarcodeOutlined,
   DeleteOutlined,
+  DisconnectOutlined,
   EditOutlined,
+  MobileOutlined,
   PlusOutlined,
   RollbackOutlined,
+  ScanOutlined,
   SearchOutlined,
   StopOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
-import { layNhanTrangThai } from '@sieuthi/shared';
+import { layNhanTrangThai, type GoiYSanPhamTuMaVach, type SanPhamNoiBoTomTat } from '@sieuthi/shared';
 import {
   Alert,
   Button,
@@ -33,7 +36,12 @@ import type { DonViQuyDoiQt, HangHoaQt, NhomHangQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { quanTriApi } from '../../models/services/quanTriApi';
 import { useDanhMucQueries } from '../../viewmodels/useQuanTriQueries';
+import { useMayQuetDanhMuc } from '../../viewmodels/useMayQuetDanhMuc';
 import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
+import {
+  MayQuetDanhMucModal,
+  type KetQuaXuLyQuetDanhMuc,
+} from '../components/MayQuetDanhMucModal';
 
 export const DanhMucPage: React.FC = () => {
   const [tuKhoa, setTuKhoa] = useState('');
@@ -94,36 +102,147 @@ export const DanhMucPage: React.FC = () => {
   const [formGia] = Form.useForm();
   const inputTenHangRef = useRef<InputRef>(null);
   const [dangQuetMa, setDangQuetMa] = useState(false);
+  const [moModalQuetMa, setMoModalQuetMa] = useState(false);
+  const [goiYOpenFoodFacts, setGoiYOpenFoodFacts] = useState<GoiYSanPhamTuMaVach | null>(null);
+  const [canhBaoTrungMa, setCanhBaoTrungMa] = useState<SanPhamNoiBoTomTat | null>(null);
 
-  const xuLyQuetMaVachForm = async (maVachValue?: string) => {
+  const moFormSuaTuSanPhamNoiBo = (sp: SanPhamNoiBoTomTat) => {
+    const timTrongDs = (hangHoa.data || []).find((h) => h.id === sp.hangHoaId);
+    setCanhBaoTrungMa(null);
+    setGoiYOpenFoodFacts(null);
+    setMoModalQuetMa(false);
+    if (timTrongDs) {
+      setHangDangSua(timTrongDs);
+      formHang.setFieldsValue({
+        tenHang: timTrongDs.tenHang,
+        nhomHangId: timTrongDs.nhomHangId,
+        maVach: timTrongDs.maVach,
+        loaiHang: timTrongDs.loaiHang,
+        donViCoSo: timTrongDs.donViCoSo,
+        tonToiThieu: timTrongDs.tonToiThieu,
+      });
+      setDonViQuyDoiForm(
+        timTrongDs.donViQuyDoi
+          .filter((d) => !d.laCoSo)
+          .map((d) => ({
+            key: d.id,
+            id: d.id,
+            tenDv: d.tenDV,
+            heSoQuyDoi: d.heSoQuyDoi,
+            giaBan: d.giaBan,
+            giaNhap: d.giaNhap ?? 0,
+            maVach: d.maVach || '',
+          })),
+      );
+      setMoHangModal(true);
+    } else {
+      setTuKhoa(sp.maHang || sp.maVach);
+      message.info(`Đã lọc danh sách tới sản phẩm "${sp.tenHang}"`);
+    }
+  };
+
+  const xuLyQuetMaVachForm = async (
+    maVachValue?: string,
+    tuModalQuet = false,
+  ): Promise<KetQuaXuLyQuetDanhMuc> => {
     const mv = (maVachValue ?? formHang.getFieldValue('maVach'))?.toString().trim();
-    if (!mv) return;
+    if (!mv) {
+      return { thanhCong: false, thongDiep: 'Mã vạch trống.' };
+    }
     setDangQuetMa(true);
+    setCanhBaoTrungMa(null);
     try {
-      const res = await quanTriApi.quetMaVach(mv);
-      if (res) {
-        formHang.setFieldsValue({
-          tenHang: res.tenHang || formHang.getFieldValue('tenHang'),
-          nhomHangId: res.nhomHangId || formHang.getFieldValue('nhomHangId'),
-          giaBanCoSo: res.giaBan != null ? Number(res.giaBan) : formHang.getFieldValue('giaBanCoSo'),
-          donViCoSo: res.donViCoSo || res.tenDonVi || formHang.getFieldValue('donViCoSo') || 'Cái',
-          loaiHang: res.loaiHang || formHang.getFieldValue('loaiHang') || 'THUONG',
-        });
-        message.success(
-          res.nguonTraCuu === 'MO_RONG'
-            ? `Đã tìm thấy thông tin sản phẩm mở rộng cho mã "${mv}"!`
-            : `Đã tìm thấy sản phẩm "${res.tenHang}" và tự động điền danh mục, giá bán!`
-        );
+      const res = await quanTriApi.traCuuGoiYMaVach(mv);
+
+      // Trường hợp 1: Mã vạch đã tồn tại trong DB cửa hàng -> Cảnh báo tránh tạo trùng
+      if (res.nguon === 'local' && res.sanPhamNoiBo) {
+        const sp = res.sanPhamNoiBo;
+        setCanhBaoTrungMa(sp);
+        setGoiYOpenFoodFacts(null);
+        const thongDiep = `Mã vạch này đã thuộc sản phẩm "${sp.tenHang}" (${sp.maHang}).`;
+        message.warning(thongDiep);
+        return {
+          thanhCong: false,
+          tenSanPham: sp.tenHang,
+          thongDiep,
+        };
       }
-    } catch {
-      message.info(`Mã vạch "${mv}" chưa có trong hệ thống. Vui lòng nhập thông tin để tạo mới.`);
+
+      // Chuẩn bị giá trị form trước khi mở modal để tuyệt đối không bị resetFields xóa mất maVach
+      const dangMoSan = moHangModal && !hangDangSua;
+      if (!dangMoSan) {
+        setHangDangSua(null);
+        setDonViQuyDoiForm([]);
+        formHang.resetFields();
+        setMoHangModal(true);
+      }
+
+      // Trường hợp 2: Chưa có trong DB, tìm thấy trên Open Food Facts -> Điền sẵn gợi ý (không tự lưu)
+      if (res.nguon === 'open_food_facts' && res.goiY) {
+        const g = res.goiY;
+        setGoiYOpenFoodFacts(g);
+        const giaTriMoi = {
+          maVach: mv,
+          tenHang: g.tenHang || (dangMoSan ? formHang.getFieldValue('tenHang') : undefined),
+          nhomHangId: g.nhomHangId || (dangMoSan ? formHang.getFieldValue('nhomHangId') : undefined),
+          donViCoSo: g.donViCoSo || (dangMoSan ? formHang.getFieldValue('donViCoSo') : undefined) || 'Cái',
+          loaiHang: (dangMoSan ? formHang.getFieldValue('loaiHang') : undefined) || 'THUONG',
+        };
+        formHang.setFieldsValue(giaTriMoi);
+        // Đảm bảo sau khi Modal mount hoàn chỉnh vẫn giữ đúng mã vạch & gợi ý
+        setTimeout(() => formHang.setFieldsValue(giaTriMoi), 40);
+        if (tuModalQuet) {
+          setMoModalQuetMa(false);
+        }
+        const thongDiep =
+          'Đã tự động lấy thông tin từ Open Food Facts — vui lòng chọn danh mục và nhập giá bán.';
+        message.success(thongDiep);
+        return {
+          thanhCong: true,
+          tenSanPham: g.tenHang,
+          thongDiep,
+        };
+      }
+
+      // Trường hợp 3: Không có trên cả DB lẫn Open Food Facts -> Vẫn điền sẵn chính xác Mã vạch
+      setGoiYOpenFoodFacts(null);
+      formHang.setFieldsValue({ maVach: mv });
+      setTimeout(() => formHang.setFieldsValue({ maVach: mv }), 40);
+      if (tuModalQuet) {
+        setMoModalQuetMa(false);
+      }
+      const thongDiep = 'Chưa có dữ liệu tự động cho mã này, vui lòng nhập tên và giá bán.';
+      message.info(thongDiep);
       setTimeout(() => {
         inputTenHangRef.current?.focus();
-      }, 100);
+      }, 120);
+      return {
+        thanhCong: true,
+        thongDiep,
+      };
+    } catch {
+      setGoiYOpenFoodFacts(null);
+      if (!moHangModal || hangDangSua) {
+        setHangDangSua(null);
+        setDonViQuyDoiForm([]);
+        formHang.resetFields();
+        setMoHangModal(true);
+      }
+      formHang.setFieldsValue({ maVach: mv });
+      setTimeout(() => formHang.setFieldsValue({ maVach: mv }), 40);
+      const thongDiep = 'Chưa có dữ liệu tự động cho mã này, vui lòng nhập tên và giá bán.';
+      message.info(thongDiep);
+      setTimeout(() => {
+        inputTenHangRef.current?.focus();
+      }, 120);
+      return { thanhCong: true, thongDiep };
     } finally {
       setDangQuetMa(false);
     }
   };
+
+  // Nâng vòng đời WebSocket máy quét điện thoại lên mức trang Danh mục -> giữ kết nối liên tục
+  const phienMayQuet = useMayQuetDanhMuc((ma) => xuLyQuetMaVachForm(ma, true));
 
   const dsHangLoc = useMemo(() => {
     return (hangHoa.data || []).filter((h) => {
@@ -324,19 +443,92 @@ export const DanhMucPage: React.FC = () => {
               label: `Hàng hóa (${dsHangLoc.length})`,
               children: (
                 <div>
-                  <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => {
-                        setHangDangSua(null);
-                        setDonViQuyDoiForm([]);
-                        formHang.resetFields();
-                        setMoHangModal(true);
-                      }}
-                    >
-                      Thêm hàng hóa
-                    </Button>
+                  <div
+                    style={{
+                      marginBottom: 12,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 260 }}>
+                      {canhBaoTrungMa && (
+                        <Alert
+                          type="warning"
+                          showIcon
+                          closable
+                          onClose={() => setCanhBaoTrungMa(null)}
+                          message={`Mã vạch ${canhBaoTrungMa.maVach} đã thuộc sản phẩm "${canhBaoTrungMa.tenHang}" (${canhBaoTrungMa.maHang})`}
+                          action={
+                            <Button
+                              size="small"
+                              type="primary"
+                              style={{ background: '#0D3B2E', borderColor: '#0D3B2E' }}
+                              onClick={() => moFormSuaTuSanPhamNoiBo(canhBaoTrungMa)}
+                            >
+                              Mở xem / sửa
+                            </Button>
+                          }
+                        />
+                      )}
+                    </div>
+                    <Space wrap>
+                      {phienMayQuet.trangThaiDt === 'connected' && (
+                        <Space size={6}>
+                          <Tag
+                            color="green"
+                            icon={<MobileOutlined />}
+                            style={{
+                              marginInlineEnd: 0,
+                              padding: '4px 10px',
+                              borderRadius: 999,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                            onClick={() => setMoModalQuetMa(true)}
+                          >
+                            Máy quét ĐT: Đã kết nối
+                            {phienMayQuet.tenThietBi ? ` (${phienMayQuet.tenThietBi})` : ''}
+                          </Tag>
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DisconnectOutlined />}
+                            onClick={phienMayQuet.ngatKetNoi}
+                          >
+                            Ngắt kết nối
+                          </Button>
+                        </Space>
+                      )}
+                      <Button
+                        icon={<ScanOutlined />}
+                        onClick={() => setMoModalQuetMa(true)}
+                        style={{
+                          borderColor: '#0D3B2E',
+                          color: '#0D3B2E',
+                          background: '#ECFDF3',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Quét mã vạch
+                      </Button>
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          setHangDangSua(null);
+                          setDonViQuyDoiForm([]);
+                          setGoiYOpenFoodFacts(null);
+                          setCanhBaoTrungMa(null);
+                          formHang.resetFields();
+                          setMoHangModal(true);
+                        }}
+                      >
+                        Thêm hàng hóa
+                      </Button>
+                    </Space>
                   </div>
                   <Table<HangHoaQt>
                     rowKey="id"
@@ -651,16 +843,90 @@ export const DanhMucPage: React.FC = () => {
         />
       </Card>
 
+      <MayQuetDanhMucModal
+        open={moModalQuetMa}
+        onClose={() => setMoModalQuetMa(false)}
+        dangTraCuu={dangQuetMa}
+        phienMayQuet={phienMayQuet}
+        onQuetThanhCong={(ma) => xuLyQuetMaVachForm(ma, true)}
+      />
+
       <Modal
         title={hangDangSua ? `Cập nhật hàng hóa: ${hangDangSua.tenHang}` : 'Thêm hàng hóa mới'}
         open={moHangModal}
         onCancel={() => {
           setMoHangModal(false);
           setHangDangSua(null);
+          setGoiYOpenFoodFacts(null);
+          setCanhBaoTrungMa(null);
         }}
         onOk={() => void xuLyLuuHang()}
         confirmLoading={taoHangHoa.isPending || capNhatHangHoa.isPending}
       >
+        {canhBaoTrungMa && !hangDangSua && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`Mã vạch này đã thuộc sản phẩm "${canhBaoTrungMa.tenHang}"`}
+            description={`Mã hàng: ${canhBaoTrungMa.maHang} · Giá bán: ${dinhDangTienVnd(canhBaoTrungMa.giaBan)}`}
+            action={
+              <Button
+                size="small"
+                type="primary"
+                style={{ background: '#0D3B2E', borderColor: '#0D3B2E' }}
+                onClick={() => moFormSuaTuSanPhamNoiBo(canhBaoTrungMa)}
+              >
+                Mở xem / sửa
+              </Button>
+            }
+          />
+        )}
+        {goiYOpenFoodFacts && !hangDangSua && (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: 12,
+              borderRadius: 12,
+              border: '1px solid #BBF7D0',
+              background: '#ECFDF3',
+              display: 'flex',
+              gap: 12,
+              alignItems: 'center',
+            }}
+          >
+            {goiYOpenFoodFacts.anhUrl && (
+              <img
+                src={goiYOpenFoodFacts.anhUrl}
+                alt={goiYOpenFoodFacts.tenHang}
+                style={{
+                  width: 56,
+                  height: 56,
+                  objectFit: 'contain',
+                  borderRadius: 8,
+                  background: '#FFFFFF',
+                  border: '1px solid #D1FAE5',
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0D3B2E' }}>
+                Gợi ý từ Open Food Facts (chưa lưu vào kho)
+              </div>
+              {goiYOpenFoodFacts.thuongHieu && (
+                <div style={{ fontSize: 12, color: '#15803D' }}>
+                  Thương hiệu: <strong>{goiYOpenFoodFacts.thuongHieu}</strong>
+                </div>
+              )}
+              {goiYOpenFoodFacts.moTa && (
+                <div style={{ fontSize: 12, color: '#334155', marginTop: 2 }}>
+                  {goiYOpenFoodFacts.moTa}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         <Form form={formHang} layout="vertical">
           <Form.Item name="tenHang" label="Tên hàng hóa" rules={[{ required: true }]}>
             <Input ref={inputTenHangRef} placeholder="Nước suối Aquafina 500ml" />
@@ -672,19 +938,35 @@ export const DanhMucPage: React.FC = () => {
             />
           </Form.Item>
           <Form.Item
-            name="maVach"
-            label="Mã vạch (Quét hoặc nhấn Enter để tự động điền)"
-            extra="Nhấn Enter sau khi quét để tự động tra cứu danh mục & giá"
+            label="Mã vạch (Quét USB, điện thoại, camera hoặc nhấn Enter để tự điền)"
+            extra="Nhấn Enter sau khi quét hoặc bấm Quét mã để tự động lấy thông tin gợi ý"
           >
-            <Input
-              placeholder="893... (nhấn Enter để tra cứu)"
-              prefix={<BarcodeOutlined />}
-              onPressEnter={(e) => {
-                e.preventDefault();
-                void xuLyQuetMaVachForm((e.target as HTMLInputElement).value);
-              }}
-              disabled={dangQuetMa}
-            />
+            <Space.Compact style={{ width: '100%' }}>
+              <Form.Item name="maVach" noStyle>
+                <Input
+                  placeholder="893... (nhấn Enter để tra cứu)"
+                  prefix={<BarcodeOutlined />}
+                  onPressEnter={(e) => {
+                    e.preventDefault();
+                    void xuLyQuetMaVachForm((e.target as HTMLInputElement).value, false);
+                  }}
+                  disabled={dangQuetMa}
+                />
+              </Form.Item>
+              <Button
+                icon={<ScanOutlined />}
+                loading={dangQuetMa}
+                onClick={() => setMoModalQuetMa(true)}
+                style={{
+                  borderColor: '#0D3B2E',
+                  color: '#0D3B2E',
+                  background: '#ECFDF3',
+                  fontWeight: 600,
+                }}
+              >
+                Quét mã
+              </Button>
+            </Space.Compact>
           </Form.Item>
           <Form.Item name="loaiHang" label="Loại hàng" initialValue="THUONG">
             <Select

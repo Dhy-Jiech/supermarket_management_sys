@@ -238,6 +238,7 @@ export class DanhMucService {
       const hangHoas: any[] = await this.prisma.$queryRaw`
         SELECT h.id, h.ma_hang, h.ten_hang, h.ten_khong_dau, h.ma_vach, h.loai_hang, h.don_vi_co_so,
                h.ton_toi_thieu, h.trang_thai, h.nhom_hang_id, n.ten_nhom as nhom_hang_ten,
+               n.ma_nhom as nhom_hang_ma,
                n.trang_thai as nhom_hang_trang_thai,
                COALESCE(SUM(l.so_luong_ton), 0) as tong_ton
         FROM hang_hoa h
@@ -253,19 +254,59 @@ export class DanhMucService {
             OR h.ma_vach ILIKE ${'%' + keyword + '%'}
             OR EXISTS (
               SELECT 1 FROM don_vi_quy_doi d 
-              WHERE d.hang_hoa_id = h.id AND d.ma_vach ILIKE ${'%' + keyword + '%'}
+              WHERE d.hang_hoa_id = h.id AND d.da_xoa_vinh_vien_luc IS NULL AND d.ma_vach ILIKE ${'%' + keyword + '%'}
             )
           )
-        GROUP BY h.id, n.ten_nhom, n.trang_thai
+        GROUP BY h.id, n.ten_nhom, n.ma_nhom, n.trang_thai
         ORDER BY h.ten_hang ASC, h.tao_luc DESC
         OFFSET ${skip}
         LIMIT ${take};
       `;
 
-      return hangHoas.map((h) => ({
+      const filteredHangHoas = hangHoas.filter((h) => {
+        if (nhomHangId && h.nhom_hang_id !== nhomHangId) return false;
+        if (loaiHang && h.loai_hang !== loaiHang) return false;
+        return true;
+      });
+
+      const dsId = filteredHangHoas.map((h) => h.id as string);
+      const tatCaDonVi =
+        dsId.length > 0
+          ? await this.prisma.donViQuyDoi.findMany({
+              where: {
+                hang_hoa_id: { in: dsId },
+                da_xoa_vinh_vien_luc: null,
+              },
+              orderBy: [{ la_co_so: 'desc' }, { he_so_quy_doi: 'asc' }],
+            })
+          : [];
+
+      const donViTheoHang = new Map<string, any[]>();
+      for (const dv of tatCaDonVi) {
+        const list = donViTheoHang.get(dv.hang_hoa_id) || [];
+        list.push({
+          ...dv,
+          gia_ban: Number(dv.gia_ban),
+          gia_nhap: Number(dv.gia_nhap),
+          he_so_quy_doi: Number(dv.he_so_quy_doi),
+        });
+        donViTheoHang.set(dv.hang_hoa_id, list);
+      }
+
+      return filteredHangHoas.map((h) => ({
         ...h,
         ton_toi_thieu: Number(h.ton_toi_thieu),
         tong_ton: Number(h.tong_ton),
+        tongTon: Number(h.tong_ton),
+        nhom_hang: h.nhom_hang_id
+          ? {
+              id: h.nhom_hang_id,
+              ten_nhom: h.nhom_hang_ten || '',
+              ma_nhom: h.nhom_hang_ma || '',
+              trang_thai: h.nhom_hang_trang_thai || 'DANG_BAN',
+            }
+          : null,
+        don_vi_quy_dois: donViTheoHang.get(h.id) || [],
       }));
     }
 
@@ -460,21 +501,144 @@ export class DanhMucService {
       };
     }
 
-    // 3. Tra cứu mở rộng (Open Food Facts API hoặc danh mục chuẩn fallback)
-    const moRong = await this.traCuuMoRong(chiNhanhId, ma);
-    if (moRong) {
-      return moRong;
-    }
-
+    // Luồng bán hàng POS: CHỈ tìm trong CSDL nội bộ của cửa hàng.
+    // Tuyệt đối không gọi Open Food Facts và không tự tạo sản phẩm EXT-... giá 0đ.
     throw new NotFoundException({
       statusCode: 404,
       maLoi: 'KHONG_TIM_THAY',
-      thongDiep: `Không tìm thấy sản phẩm có mã vạch '${ma}'`,
+      thongDiep: `Không tìm thấy sản phẩm với mã vạch này trong cửa hàng (${ma})`,
     });
   }
 
-  private async traCuuMoRong(chiNhanhId: string, maVach: string) {
+  /**
+   * Luồng tra cứu gợi ý cho Quản trị (Lookup Preview — CHỈ ĐỌC, tuyệt đối không ghi DB).
+   * Waterfall: Local DB (hàng đang hoạt động) -> Open Food Facts -> Danh mục dự phòng ngoại tuyến -> not_found.
+   */
+  async traCuuGoiYMaVach(chiNhanhId: string, maVach: string) {
+    const ma = maVach.trim();
+    if (!ma) {
+      return {
+        nguon: 'not_found' as const,
+        maVach: '',
+      };
+    }
+
+    // 1. Kiểm tra trong CSDL nội bộ trước (chưa xóa mềm & chưa xóa vĩnh viễn)
+    const donVi = await this.prisma.donViQuyDoi.findFirst({
+      where: {
+        ma_vach: ma,
+        da_xoa_vinh_vien_luc: null,
+        hang_hoa: {
+          chi_nhanh_id: chiNhanhId,
+          da_xoa_luc: null,
+          da_xoa_vinh_vien_luc: null,
+        },
+      },
+      include: { hang_hoa: true },
+    });
+
+    if (donVi) {
+      const nhom = await this.prisma.nhomHang.findUnique({
+        where: { id: donVi.hang_hoa.nhom_hang_id },
+      });
+      const loTon = await this.prisma.loHang.aggregate({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          hang_hoa_id: donVi.hang_hoa_id,
+          so_luong_ton: { gt: 0 },
+        },
+        _sum: { so_luong_ton: true },
+      });
+      return {
+        nguon: 'local' as const,
+        maVach: ma,
+        sanPhamNoiBo: {
+          hangHoaId: donVi.hang_hoa.id,
+          donViId: donVi.id,
+          maHang: donVi.hang_hoa.ma_hang,
+          tenHang: donVi.hang_hoa.ten_hang,
+          maVach: donVi.ma_vach || ma,
+          nhomHangId: donVi.hang_hoa.nhom_hang_id,
+          tenNhom: nhom?.ten_nhom || '',
+          loaiHang: donVi.hang_hoa.loai_hang,
+          donViCoSo: donVi.hang_hoa.don_vi_co_so,
+          tenDonVi: donVi.ten_dv,
+          giaBan: Number(donVi.gia_ban),
+          tongTon: Number(loTon._sum.so_luong_ton || 0),
+          trangThai: donVi.hang_hoa.trang_thai,
+        },
+      };
+    }
+
+    const hangHoa = await this.prisma.hangHoa.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        ma_vach: ma,
+        da_xoa_luc: null,
+        da_xoa_vinh_vien_luc: null,
+      },
+      include: { don_vi_quy_dois: true },
+    });
+
+    if (hangHoa) {
+      const dvCoSo =
+        hangHoa.don_vi_quy_dois.find(
+          (d) => d.la_co_so && d.da_xoa_vinh_vien_luc === null,
+        ) || hangHoa.don_vi_quy_dois[0];
+      const nhom = await this.prisma.nhomHang.findUnique({
+        where: { id: hangHoa.nhom_hang_id },
+      });
+      const loTon = await this.prisma.loHang.aggregate({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          hang_hoa_id: hangHoa.id,
+          so_luong_ton: { gt: 0 },
+        },
+        _sum: { so_luong_ton: true },
+      });
+      return {
+        nguon: 'local' as const,
+        maVach: ma,
+        sanPhamNoiBo: {
+          hangHoaId: hangHoa.id,
+          donViId: dvCoSo?.id || '',
+          maHang: hangHoa.ma_hang,
+          tenHang: hangHoa.ten_hang,
+          maVach: hangHoa.ma_vach || ma,
+          nhomHangId: hangHoa.nhom_hang_id,
+          tenNhom: nhom?.ten_nhom || '',
+          loaiHang: hangHoa.loai_hang,
+          donViCoSo: hangHoa.don_vi_co_so,
+          tenDonVi: dvCoSo?.ten_dv || hangHoa.don_vi_co_so,
+          giaBan: dvCoSo ? Number(dvCoSo.gia_ban) : 0,
+          tongTon: Number(loTon._sum.so_luong_ton || 0),
+          trangThai: hangHoa.trang_thai,
+        },
+      };
+    }
+
+    // 2. Chưa có trong DB nội bộ -> Tra cứu gợi ý từ Open Food Facts / danh mục dự phòng (chỉ đọc)
+    const goiY = await this.traCuuOpenFoodFactsChiDoc(chiNhanhId, ma);
+    if (goiY) {
+      return {
+        nguon: 'open_food_facts' as const,
+        maVach: ma,
+        goiY,
+      };
+    }
+
+    // 3. Không có ở cả 2 nguồn
+    return {
+      nguon: 'not_found' as const,
+      maVach: ma,
+    };
+  }
+
+  private async traCuuOpenFoodFactsChiDoc(chiNhanhId: string, maVach: string) {
     let tenHangTimDuoc: string | null = null;
+    let thuongHieuTimDuoc: string | undefined;
+    let anhUrlTimDuoc: string | undefined;
+    let moTaTimDuoc: string | undefined;
     let donViGoiY = 'Cái';
     let tenNhomGoiY: string | undefined;
     let giaBanGoiY = 0;
@@ -503,6 +667,22 @@ export class DanhMucService {
           const ten = p.product_name_vi || p.product_name || p.generic_name || p.brands;
           if (ten) {
             tenHangTimDuoc = String(ten).trim();
+            if (p.brands) {
+              thuongHieuTimDuoc = String(p.brands).trim();
+            }
+            const anh =
+              p.image_front_small_url || p.image_front_url || p.image_url;
+            if (anh) {
+              anhUrlTimDuoc = String(anh).trim();
+            }
+            const phanMoTa = [
+              p.generic_name_vi || p.generic_name,
+              p.quantity ? `Quy cách: ${p.quantity}` : null,
+              p.brands ? `Thương hiệu: ${p.brands}` : null,
+            ].filter(Boolean);
+            if (phanMoTa.length > 0) {
+              moTaTimDuoc = phanMoTa.join(' · ');
+            }
             if (p.quantity || p.packaging) donViGoiY = 'Hộp';
             tenNhomGoiY = p.categories ? String(p.categories).split(',')[0].trim() : undefined;
           }
@@ -520,6 +700,7 @@ export class DanhMucService {
         donViGoiY = mockItem.donVi || 'Cái';
         tenNhomGoiY = mockItem.tenNhom;
         giaBanGoiY = mockItem.giaBan || 0;
+        moTaTimDuoc = `Gợi ý danh mục chuẩn · Nhóm: ${mockItem.tenNhom}`;
       }
     }
 
@@ -527,37 +708,24 @@ export class DanhMucService {
       return null;
     }
 
-    // Gán nhóm hàng phù hợp trong chi nhánh nếu có
+    // Gợi ý nhóm hàng phù hợp trong chi nhánh nếu có (chỉ đọc)
     const nhomList = await this.prisma.nhomHang.findMany({
       where: { chi_nhanh_id: chiNhanhId, da_xoa_luc: null, da_xoa_vinh_vien_luc: null },
       orderBy: { ma_nhom: 'asc' },
     });
-    let nhom = tenNhomGoiY
+    const nhom = tenNhomGoiY
       ? nhomList.find((n) => n.ten_nhom.toLowerCase().includes(tenNhomGoiY!.toLowerCase()))
       : undefined;
-    if (!nhom && nhomList.length > 0) {
-      nhom = nhomList[0];
-    }
-
-    const hangHoaId = randomUUID();
-    const donViId = randomUUID();
 
     return {
-      hangHoaId,
-      donViId,
-      maHang: `EXT-${maVach.slice(-6)}`,
       tenHang: tenHangTimDuoc,
-      maVach,
-      nhomHangId: nhom?.id || '',
-      tenNhom: nhom?.ten_nhom || 'Mở rộng',
-      loaiHang: 'THUONG',
+      thuongHieu: thuongHieuTimDuoc,
+      anhUrl: anhUrlTimDuoc,
+      moTa: moTaTimDuoc,
       donViCoSo: donViGoiY,
-      tenDonVi: donViGoiY,
-      heSoQuyDoi: 1,
-      giaBan: giaBanGoiY,
-      laCoSo: true,
-      tongTon: 0,
-      nguonTraCuu: 'MO_RONG' as const,
+      nhomHangId: nhom?.id,
+      tenNhom: nhom?.ten_nhom || tenNhomGoiY,
+      giaBanGoiY: giaBanGoiY > 0 ? giaBanGoiY : undefined,
     };
   }
 

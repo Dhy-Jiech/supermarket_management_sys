@@ -133,6 +133,15 @@ export class DanhMucController {
     return this.danhMucService.quetMaVach(nguoiDung.chiNhanhId, maVach);
   }
 
+  @Get('hang-hoa/tra-cuu-goi-y/:maVach')
+  @Quyen('danh_muc.ghi')
+  traCuuGoiYMaVach(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('maVach') maVach: string,
+  ) {
+    return this.danhMucService.traCuuGoiYMaVach(nguoiDung.chiNhanhId, maVach);
+  }
+
   @Get('hang-hoa/:id')
   layChiTietHang(@Param('id') id: string) {
     return this.danhMucService.layChiTietHang(id);

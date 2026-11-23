@@ -65,8 +65,9 @@ export class KhoController {
   layDanhSachLoHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('hangHoaId') hangHoaId?: string,
-    @Query('trangThai') trangThai?: TrangThaiLo,
+    @Query('trangThai') trangThai?: string,
     @Query('chiConTon') chiConTon?: string,
+    @Query('tuKhoa') tuKhoa?: string,
   ) {
     const chiConTonBool = chiConTon === 'true' || chiConTon === '1';
     return this.khoService.layDanhSachLoHang(
@@ -74,6 +75,7 @@ export class KhoController {
       hangHoaId,
       trangThai,
       chiConTonBool,
+      tuKhoa,
     );
   }
 

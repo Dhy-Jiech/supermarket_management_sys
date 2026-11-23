@@ -247,6 +247,12 @@ export const quanTriApi = {
     const res = await httpClient.get<RawObj>(`/hang-hoa/quet-ma-vach/${encodeURIComponent(maVach)}`);
     return res.data;
   },
+  async traCuuGoiYMaVach(maVach: string) {
+    const res = await httpClient.get<import('@sieuthi/shared').KetQuaTraCuuGoiYMaVach>(
+      `/hang-hoa/tra-cuu-goi-y/${encodeURIComponent(maVach)}`,
+    );
+    return res.data;
+  },
   async taoHangHoa(body: RawObj) {
     const res = await httpClient.post('/hang-hoa', body);
     return res.data;

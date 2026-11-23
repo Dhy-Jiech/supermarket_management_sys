@@ -12,6 +12,7 @@ import {
   Percent,
   RefreshCw,
   ShoppingCart,
+  Smartphone,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -40,6 +41,8 @@ interface ThanhTrenPosProps {
   onMoNhanHang: () => void;
   onMoKiemKe: () => void;
   onMoKiemThu: () => void;
+  onMoMayQuetDt: () => void;
+  trangThaiMayQuetDt: 'idle' | 'waiting' | 'connected' | 'disconnected';
   onMoCaHoacKetCa: () => void;
   onDongBoDanhMuc: () => void;
   onDangXuat: () => void;
@@ -67,6 +70,8 @@ export function ThanhTrenPos({
   onMoNhanHang,
   onMoKiemKe,
   onMoKiemThu,
+  onMoMayQuetDt,
+  trangThaiMayQuetDt,
   onMoCaHoacKetCa,
   onDongBoDanhMuc,
   onDangXuat,
@@ -153,6 +158,30 @@ export function ThanhTrenPos({
             <span>Camera AI</span>
             <span
               className={`pos-ai-dot ${aiSanSang ? 'is-ready' : aiDangTai ? 'is-loading' : 'is-idle'}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            className={`pos-pill-item${trangThaiMayQuetDt === 'connected' ? ' is-scanner-connected' : ''}`}
+            onClick={onMoMayQuetDt}
+            title={
+              trangThaiMayQuetDt === 'connected'
+                ? 'Điện thoại đang kết nối làm máy quét mã vạch'
+                : 'Kết nối điện thoại làm máy quét mã vạch không dây'
+            }
+          >
+            <Smartphone size={16} strokeWidth={STROKE_WIDTH_POS} />
+            <span>Máy quét ĐT</span>
+            <span
+              className={`pos-ai-dot ${
+                trangThaiMayQuetDt === 'connected'
+                  ? 'is-ready'
+                  : trangThaiMayQuetDt === 'waiting'
+                    ? 'is-loading'
+                    : 'is-idle'
+              }`}
               aria-hidden="true"
             />
           </button>

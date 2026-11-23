@@ -37,6 +37,10 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   GIAM_THEO_HOA_DON: { nhan: 'Giảm theo hóa đơn', mau: 'purple' },
 
   // Kho, Lô hàng, Cảnh báo
+  CON_HAN: { nhan: 'Còn hạn', mau: 'green' },
+  CAN_DATE_2: { nhan: 'Cận hạn (Mức 2)', mau: 'orange' },
+  CAN_DATE_1: { nhan: 'Sát hạn (Mức 1)', mau: 'red' },
+  HET_TON: { nhan: 'Hết tồn', mau: 'default' },
   CON_HANG: { nhan: 'Còn hàng', mau: 'green' },
   HET_HANG: { nhan: 'Hết hàng', mau: 'default' },
   CAN_DATE: { nhan: 'Cận hạn sử dụng', mau: 'orange' },
