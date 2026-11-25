@@ -67,6 +67,8 @@ export class RealtimeGateway
       soTien: number;
       maGiaoDich: string | null;
       tuDong: boolean;
+      hoaDonId?: string | null;
+      maHoaDon?: string | null;
     },
   ) {
     this.server?.to(`may:${maMay}`).emit('thanh-toan.qr.xac-nhan', payload);
@@ -79,6 +81,8 @@ export class RealtimeGateway
       soTien: number;
       maGiaoDich: string | null;
       tuDong: boolean;
+      hoaDonId?: string | null;
+      maHoaDon?: string | null;
     },
   ) {
     this.phatSuKienThanhToanQr(maMay, payload);

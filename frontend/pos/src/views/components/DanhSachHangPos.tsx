@@ -50,6 +50,15 @@ export function DanhSachHangPos({
     );
   }, [tuKhoa, nhomDangChon, tongSanPhamCache]);
 
+  const soLuongCoSoTrongGioTheoHang = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const d of dongList) {
+      const slCoSo = d.soLuong * (d.heSoQuyDoi || 1);
+      map.set(d.hangHoaId, Number(((map.get(d.hangHoaId) ?? 0) + slCoSo).toFixed(3)));
+    }
+    return map;
+  }, [dongList]);
+
   const soLuongTrongGioTheoHang = useMemo(() => {
     const map = new Map<string, number>();
     for (const d of dongList) {
@@ -166,12 +175,20 @@ export function DanhSachHangPos({
                 sp.trangThaiNhom === 'NGUNG_BAN';
               const coKm = item.khuyenMaiList.length > 0;
               const slTrongGio = soLuongTrongGioTheoHang.get(sp.id) ?? 0;
+              const slCoSoTrongGio = soLuongCoSoTrongGioTheoHang.get(sp.id) ?? 0;
+              const coQuanLyTon = sp.loaiHang !== 'DICH_VU' && typeof sp.tonKhaDung === 'number';
+              const hetHang = coQuanLyTon && (sp.tonKhaDung ?? 0) <= 0;
+              const daChamTranTon =
+                coQuanLyTon &&
+                !hetHang &&
+                slCoSoTrongGio + (dv.heSoQuyDoi || 1) > (sp.tonKhaDung ?? 0);
 
               return (
                 <button
                   key={`${sp.id}-${dv.id}`}
                   type="button"
-                  className={`pos-product-card ${daNgungBan ? 'is-disabled' : ''} ${slTrongGio > 0 ? 'is-in-cart' : ''}`}
+                  className={`pos-product-card ${daNgungBan || hetHang ? 'is-disabled' : ''} ${slTrongGio > 0 ? 'is-in-cart' : ''}`}
+                  style={hetHang ? { opacity: 0.58 } : undefined}
                   onClick={() => {
                     onChonSanPham(item);
                     oTimRef.current?.focus();
@@ -192,15 +209,17 @@ export function DanhSachHangPos({
                           ×{slTrongGio}
                         </span>
                       )}
-                      {coKm && !daNgungBan && (
+                      {coKm && !daNgungBan && !hetHang && (
                         <span className="pos-promo-pill" title="Có khuyến mãi áp dụng">
                           <Tag size={11} strokeWidth={STROKE_WIDTH_POS} />
                           KM
                         </span>
                       )}
-                      {daNgungBan && (
+                      {daNgungBan ? (
                         <span className="pos-stopped-pill">Ngừng bán</span>
-                      )}
+                      ) : hetHang ? (
+                        <span className="pos-stopped-pill">Hết hàng</span>
+                      ) : null}
                     </div>
                   </div>
 
@@ -209,14 +228,22 @@ export function DanhSachHangPos({
                   </div>
                   <div className="pos-product-sub">
                     {sp.maHang} · {dv.tenDV}
-                    {sp.tenNhom ? ` · ${sp.tenNhom}` : ''}
+                    {coQuanLyTon ? ` · Tồn: ${sp.tonKhaDung} ${sp.donViCoSo}` : ''}
                   </div>
 
                   <div className="pos-product-card-foot">
                     <span className="pos-product-price so-tien">
                       {dinhDangTienVnd(dv.giaBan)}
                     </span>
-                    <span className="pos-product-add-dot" aria-hidden="true">
+                    <span
+                      className="pos-product-add-dot"
+                      aria-hidden="true"
+                      style={
+                        hetHang || daChamTranTon || daNgungBan
+                          ? { opacity: 0.35, cursor: 'not-allowed' }
+                          : undefined
+                      }
+                    >
                       <Plus size={14} strokeWidth={2} />
                     </span>
                   </div>

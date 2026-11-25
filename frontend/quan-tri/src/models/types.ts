@@ -332,6 +332,22 @@ export interface PhieuDieuChinhQt {
   taoLuc: string;
 }
 
+export interface DongDoiSoatCaQt {
+  id: string;
+  phuongThuc: string;
+  soTienHeThong: number;
+  soTienThucTe: number;
+  chenhLech: number;
+  lyDoGiaiTrinh: string | null;
+  daXacNhan: boolean;
+}
+
+export type TrangThaiXuLyChenhLechQt =
+  | 'KHONG_CHENH_LECH'
+  | 'CHUA_XU_LY'
+  | 'DA_TIM_DU'
+  | 'DA_XAC_NHAN_CHENH_LECH';
+
 export interface CaLamViecQt {
   id: string;
   maCa: string;
@@ -340,8 +356,25 @@ export interface CaLamViecQt {
   thoiGianMo: string;
   thoiGianKet: string | null;
   quyDauCa: number;
+  doanhThuTienMat: number;
+  doanhThuChuyenKhoan: number;
+  tongDoanhThuCa: number;
   tienMatDemDuoc: number | null;
+  tienDuKien: number | null;
+  tienThucTe: number | null;
+  chenhLech: number | null;
+  lyDoChenhLech: string | null;
+  trangThaiXuLyChenhLech: TrangThaiXuLyChenhLechQt;
+  ghiChuXuLyChenhLech: string | null;
+  thoiGianXacNhan: string | null;
   trangThai: string;
+  dongDoiSoat?: DongDoiSoatCaQt[];
+  bienBanKetCa?: {
+    maBb: string;
+    tongDoanhThu: number;
+    tongChenhLech: number;
+    ghiChu: string | null;
+  } | null;
 }
 
 export interface HoaDonQt {

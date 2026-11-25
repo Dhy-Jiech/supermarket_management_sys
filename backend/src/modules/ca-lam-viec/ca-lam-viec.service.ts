@@ -13,9 +13,11 @@ import {
   KetCaDto,
   GiaiTrinhCaDto,
   XacNhanChenhLechDto,
+  XuLyChenhLechCaDto,
 } from './dto/ca-lam-viec.dto';
 import {
   TrangThaiCa,
+  TrangThaiXuLyChenhLech,
   PhuongThucTT,
   TrangThaiHoaDon,
   HinhThucDoiTra,
@@ -62,6 +64,16 @@ export class CaLamViecService {
       },
     });
 
+    const caCho = await this.prisma.caLamViec.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        nhan_vien_id: nhanVienId,
+        trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+        da_xoa_luc: null,
+      },
+      orderBy: { thoi_gian_mo: 'desc' },
+    });
+
     return {
       id: caMoi.id,
       maCa: caMoi.ma_ca,
@@ -70,18 +82,23 @@ export class CaLamViecService {
       thoiGianMo: caMoi.thoi_gian_mo.toISOString(),
       quyDauCa: Number(caMoi.quy_dau_ca),
       trangThai: caMoi.trang_thai,
+      caChoXacNhan: caCho
+        ? { id: caCho.id, maCa: caCho.ma_ca, thoiGianMo: caCho.thoi_gian_mo.toISOString() }
+        : null,
     };
   }
 
   /**
-   * Lấy ca đang mở của nhân viên hiện tại (Blind Close: tuyệt đối KHÔNG trả soTienHeThong khi ca còn DANG_MO)
+   * Lấy ca đang mở của nhân viên hiện tại (Blind Close: tuyệt đối KHÔNG trả soTienHeThong khi ca còn DANG_MO).
+   * Tác vụ 3: Ưu tiên trả về ca DANG_MO kèm thông tin caChoXacNhan (nếu ca trước đang chờ Quản lý xác nhận).
    */
   async layCaHienTai(chiNhanhId: string, nhanVienId: string) {
-    const ca = await this.prisma.caLamViec.findFirst({
+    const caDangMo = await this.prisma.caLamViec.findFirst({
       where: {
         chi_nhanh_id: chiNhanhId,
         nhan_vien_id: nhanVienId,
-        trang_thai: { in: [TrangThaiCa.DANG_MO, TrangThaiCa.CHO_XAC_NHAN] },
+        trang_thai: TrangThaiCa.DANG_MO,
+        da_xoa_luc: null,
       },
       include: {
         dong_doi_soats: true,
@@ -90,6 +107,21 @@ export class CaLamViecService {
       orderBy: { thoi_gian_mo: 'desc' },
     });
 
+    const caCho = await this.prisma.caLamViec.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        nhan_vien_id: nhanVienId,
+        trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+        da_xoa_luc: null,
+      },
+      include: {
+        dong_doi_soats: true,
+        bien_ban_ket_ca: true,
+      },
+      orderBy: { thoi_gian_mo: 'desc' },
+    });
+
+    const ca = caDangMo ?? caCho;
     if (!ca) {
       return null;
     }
@@ -107,6 +139,15 @@ export class CaLamViecService {
       quyDauCa: Number(ca.quy_dau_ca),
       tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
       trangThai: ca.trang_thai,
+      lyDoChenhLech: ca.ly_do_chenh_lech ?? null,
+      trangThaiXuLyChenhLech: ca.trang_thai_xu_ly_chenh_lech,
+      caChoXacNhan: caCho
+        ? {
+            id: caCho.id,
+            maCa: caCho.ma_ca,
+            thoiGianMo: caCho.thoi_gian_mo.toISOString(),
+          }
+        : null,
       dongDoiSoat: daDemTien
         ? ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d))
         : [],
@@ -282,9 +323,13 @@ export class CaLamViecService {
 
       const khongChenhLech =
         chenhLechTienMat === 0n && chenhLechChuyenKhoan === 0n;
+      const lyDoNhap = dto.lyDoChenhLech?.trim() || null;
 
       let bienBan = null;
       let trangThaiMoi: TrangThaiCa = TrangThaiCa.DANG_MO;
+      let trangThaiXuLyMoi: TrangThaiXuLyChenhLech = khongChenhLech
+        ? TrangThaiXuLyChenhLech.KHONG_CHENH_LECH
+        : TrangThaiXuLyChenhLech.CHUA_XU_LY;
       let thoiGianKet: Date | null = null;
 
       if (khongChenhLech) {
@@ -296,6 +341,7 @@ export class CaLamViecService {
           data: {
             trang_thai: TrangThaiCa.DA_KET,
             thoi_gian_ket: thoiGianKet,
+            trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.KHONG_CHENH_LECH,
             phien_ban: { increment: 1 },
           },
         });
@@ -315,14 +361,47 @@ export class CaLamViecService {
             tao_boi: nguoiThucHienId,
           },
         });
+      } else if (lyDoNhap) {
+        // Nếu thu ngân đã truyền kèm lý do chênh lệch ngay lúc kết ca -> chuyển CHO_XAC_NHAN ngay
+        trangThaiMoi = TrangThaiCa.CHO_XAC_NHAN;
+        trangThaiXuLyMoi = TrangThaiXuLyChenhLech.CHUA_XU_LY;
+        thoiGianKet = new Date();
+
+        await tx.dongDoiSoat.updateMany({
+          where: { ca_id: ca.id, chenh_lech: { not: 0n } },
+          data: { ly_do_giai_trinh: lyDoNhap },
+        });
+
+        await tx.caLamViec.update({
+          where: { id: ca.id },
+          data: {
+            trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+            thoi_gian_ket: thoiGianKet,
+            ly_do_chenh_lech: lyDoNhap,
+            trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.CHUA_XU_LY,
+            phien_ban: { increment: 1 },
+          },
+        });
       }
+
+      const tongDoanhThuCa = thuTienMat + thuChuyenKhoan;
 
       return {
         id: ca.id,
         maCa: ca.ma_ca,
+        ca: { id: ca.id, maCa: ca.ma_ca, trangThai: trangThaiMoi },
         trangThai: trangThaiMoi,
-        yeuCauGiaiTrinh: !khongChenhLech,
+        yeuCauGiaiTrinh: !khongChenhLech && !lyDoNhap,
         thoiGianKet: thoiGianKet?.toISOString() ?? null,
+        quyDauCa: Number(ca.quy_dau_ca),
+        doanhThuTienMat: Number(thuTienMat),
+        doanhThuChuyenKhoan: Number(thuChuyenKhoan),
+        tongDoanhThuCa: Number(tongDoanhThuCa),
+        tienMatDuKien: Number(heThongTienMat),
+        tienMatThucTe: Number(tienMatThucTe),
+        chenhLech: Number(chenhLechTienMat + chenhLechChuyenKhoan),
+        lyDoChenhLech: lyDoNhap,
+        trangThaiXuLyChenhLech: trangThaiXuLyMoi,
         dongDoiSoat: [
           this.chuanHoaDongDoiSoat(dongTienMat),
           this.chuanHoaDongDoiSoat(dongChuyenKhoan),
@@ -330,6 +409,13 @@ export class CaLamViecService {
         bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
       };
     });
+
+    if (ketQua.trangThai === TrangThaiCa.CHO_XAC_NHAN) {
+      this.realtimeGateway.phatCaChoXacNhan({
+        caId: ketQua.id,
+        tongChenhLech: ketQua.chenhLech,
+      });
+    }
 
     return ketQua;
   }
@@ -441,11 +527,19 @@ export class CaLamViecService {
         dongCapNhat.push(capNhat);
       }
 
+      const lyDoTongHop = dongCapNhat
+        .map((d) => d.ly_do_giai_trinh)
+        .filter((x): x is string => Boolean(x && x.trim()))
+        .join(' | ');
+
       if (coVuotNguong) {
         const caCho = await tx.caLamViec.update({
           where: { id: ca.id },
           data: {
             trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+            thoi_gian_ket: ca.thoi_gian_ket ?? new Date(),
+            ly_do_chenh_lech: lyDoTongHop || ca.ly_do_chenh_lech,
+            trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.CHUA_XU_LY,
             phien_ban: { increment: 1 },
           },
         });
@@ -465,15 +559,28 @@ export class CaLamViecService {
         return {
           id: caCho.id,
           maCa: caCho.ma_ca,
+          ca: { id: caCho.id, maCa: caCho.ma_ca, trangThai: caCho.trang_thai },
           trangThai: caCho.trang_thai,
           coVuotNguong: true,
           tongChenhLech: Number(tongChenhLech),
+          lyDoChenhLech: caCho.ly_do_chenh_lech,
+          trangThaiXuLyChenhLech: caCho.trang_thai_xu_ly_chenh_lech,
           dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
           bienBanKetCa: null,
         };
       }
 
       // Trong ngưỡng cho phép -> tự lập biên bản kết ca và đặt DA_KET
+      await tx.caLamViec.update({
+        where: { id: ca.id },
+        data: {
+          ly_do_chenh_lech: lyDoTongHop || ca.ly_do_chenh_lech,
+          trang_thai_xu_ly_chenh_lech:
+            tongChenhLech === 0n
+              ? TrangThaiXuLyChenhLech.KHONG_CHENH_LECH
+              : TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH,
+        },
+      });
       const bienBan = await this.lapBienBanVaDongCa(
         tx,
         ca.id,
@@ -485,9 +592,15 @@ export class CaLamViecService {
       return {
         id: ca.id,
         maCa: ca.ma_ca,
+        ca: { id: ca.id, maCa: ca.ma_ca, trangThai: TrangThaiCa.DA_KET },
         trangThai: TrangThaiCa.DA_KET,
         coVuotNguong: false,
         tongChenhLech: Number(tongChenhLech),
+        lyDoChenhLech: lyDoTongHop || ca.ly_do_chenh_lech,
+        trangThaiXuLyChenhLech:
+          tongChenhLech === 0n
+            ? TrangThaiXuLyChenhLech.KHONG_CHENH_LECH
+            : TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH,
         dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
         bienBanKetCa: this.chuanHoaBienBan(bienBan),
       };
@@ -567,6 +680,15 @@ export class CaLamViecService {
 
       if (daXacNhanHet) {
         trangThaiMoi = TrangThaiCa.DA_KET;
+        await tx.caLamViec.update({
+          where: { id: ca.id },
+          data: {
+            trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH,
+            ghi_chu_xu_ly_chenh_lech: dto.ghiChu ?? 'Quản lý đã xác nhận chênh lệch kết ca',
+            nguoi_xac_nhan_id: nguoiXacNhanId,
+            thoi_gian_xac_nhan: new Date(),
+          },
+        });
         bienBan = await this.lapBienBanVaDongCa(
           tx,
           ca.id,
@@ -594,6 +716,110 @@ export class CaLamViecService {
         maCa: ca.ma_ca,
         trangThai: trangThaiMoi,
         dongDoiSoat: tatCaDong.map((d) => this.chuanHoaDongDoiSoat(d)),
+        bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
+      };
+    });
+  }
+
+  /**
+   * Tác vụ 4: Quản lý cập nhật trạng thái xử lý chênh lệch (DA_TIM_DU / DA_XAC_NHAN_CHENH_LECH / CHUA_XU_LY)
+   * Cho phép cập nhật kể cả khi ca đang CHO_XAC_NHAN hoặc đã DA_KET (VD: sau đó tìm thấy đủ tiền).
+   */
+  async xuLyChenhLech(
+    chiNhanhId: string,
+    nguoiXacNhanId: string,
+    caId: string,
+    dto: XuLyChenhLechCaDto,
+  ) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
+      include: { dong_doi_soats: true, bien_ban_ket_ca: true },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+
+    if (ca.trang_thai === TrangThaiCa.DANG_MO) {
+      throw new ConflictException({
+        maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+        thongDiep: 'Ca làm việc đang mở, chưa kết ca để xử lý chênh lệch',
+      });
+    }
+
+    const ghiChu = dto.ghiChuXuLyChenhLech?.trim() || null;
+    const thoiGianXacNhan = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      let trangThaiMoi = ca.trang_thai;
+      let bienBan = ca.bien_ban_ket_ca;
+
+      if (
+        dto.trangThaiXuLyChenhLech === TrangThaiXuLyChenhLech.DA_TIM_DU ||
+        dto.trangThaiXuLyChenhLech === TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH
+      ) {
+        await tx.dongDoiSoat.updateMany({
+          where: { ca_id: ca.id },
+          data: {
+            da_xac_nhan: true,
+            nguoi_xac_nhan_id: nguoiXacNhanId,
+          },
+        });
+        trangThaiMoi = TrangThaiCa.DA_KET;
+        bienBan = await this.lapBienBanVaDongCa(
+          tx,
+          ca.id,
+          ca.ma_ca,
+          nguoiXacNhanId,
+          ghiChu ??
+            (dto.trangThaiXuLyChenhLech === TrangThaiXuLyChenhLech.DA_TIM_DU
+              ? 'Đã tìm đủ tiền chênh lệch'
+              : 'Quản lý đã xác nhận chênh lệch'),
+        );
+      }
+
+      const caCapNhat = await tx.caLamViec.update({
+        where: { id: ca.id },
+        data: {
+          trang_thai: trangThaiMoi,
+          trang_thai_xu_ly_chenh_lech: dto.trangThaiXuLyChenhLech,
+          ghi_chu_xu_ly_chenh_lech: ghiChu,
+          nguoi_xac_nhan_id: nguoiXacNhanId,
+          thoi_gian_xac_nhan: thoiGianXacNhan,
+          phien_ban: { increment: 1 },
+        },
+      });
+
+      await tx.nhatKyHeThong.create({
+        data: {
+          chi_nhanh_id: chiNhanhId,
+          tai_khoan_id: nguoiXacNhanId,
+          hanh_dong: 'XU_LY_CHENH_LECH_CA',
+          doi_tuong: 'ca_lam_viec',
+          doi_tuong_id: ca.id,
+          gia_tri_truoc: {
+            trangThai: ca.trang_thai,
+            trangThaiXuLyChenhLech: ca.trang_thai_xu_ly_chenh_lech,
+          },
+          gia_tri_sau: {
+            trangThai: trangThaiMoi,
+            trangThaiXuLyChenhLech: dto.trangThaiXuLyChenhLech,
+            ghiChuXuLyChenhLech: ghiChu,
+          },
+          ly_do: ghiChu ?? dto.trangThaiXuLyChenhLech,
+        },
+      });
+
+      return {
+        id: caCapNhat.id,
+        maCa: caCapNhat.ma_ca,
+        trangThai: caCapNhat.trang_thai,
+        trangThaiXuLyChenhLech: caCapNhat.trang_thai_xu_ly_chenh_lech,
+        ghiChuXuLyChenhLech: caCapNhat.ghi_chu_xu_ly_chenh_lech,
+        nguoiXacNhanId: caCapNhat.nguoi_xac_nhan_id,
+        thoiGianXacNhan: caCapNhat.thoi_gian_xac_nhan?.toISOString() ?? null,
         bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
       };
     });
@@ -676,27 +902,93 @@ export class CaLamViecService {
         nhan_vien: { select: { id: true, ho_ten: true, ma_tk: true } },
         dong_doi_soats: true,
         bien_ban_ket_ca: true,
+        hoa_dons: {
+          where: { trang_thai: TrangThaiHoaDon.DA_THANH_TOAN },
+          include: { thanh_toans: true },
+        },
       },
       orderBy: { thoi_gian_mo: 'desc' },
     });
 
-    return danhSach.map((ca) => ({
-      id: ca.id,
-      maCa: ca.ma_ca,
-      mayId: ca.may_id,
-      nhanVien: {
-        id: ca.nhan_vien.id,
-        hoTen: ca.nhan_vien.ho_ten,
-        maTk: ca.nhan_vien.ma_tk,
-      },
-      thoiGianMo: ca.thoi_gian_mo.toISOString(),
-      thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
-      quyDauCa: Number(ca.quy_dau_ca),
-      tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
-      trangThai: ca.trang_thai,
-      dongDoiSoat: ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d)),
-      bienBanKetCa: ca.bien_ban_ket_ca ? this.chuanHoaBienBan(ca.bien_ban_ket_ca) : null,
-    }));
+    return danhSach.map((ca) => {
+      const dongDoiSoat = ca.dong_doi_soats.map((d) => this.chuanHoaDongDoiSoat(d));
+      const bienBanKetCa = ca.bien_ban_ket_ca ? this.chuanHoaBienBan(ca.bien_ban_ket_ca) : null;
+      const dangMo = ca.trang_thai === TrangThaiCa.DANG_MO;
+      const dongTienMat = dongDoiSoat.find((d) => d.phuongThuc === PhuongThucTT.TIEN_MAT);
+
+      // Tác vụ 2: Tổng hợp đầy đủ Doanh thu tiền mặt, Doanh thu chuyển khoản QR & Tổng doanh thu ca
+      let doanhThuTienMat = 0;
+      let doanhThuChuyenKhoan = 0;
+      for (const hd of ca.hoa_dons) {
+        for (const tt of hd.thanh_toans) {
+          if (tt.trang_thai === 'THANH_CONG') {
+            if (tt.phuong_thuc === PhuongThucTT.TIEN_MAT) {
+              doanhThuTienMat += Number(tt.so_tien);
+            } else if (tt.phuong_thuc === PhuongThucTT.CHUYEN_KHOAN) {
+              doanhThuChuyenKhoan += Number(tt.so_tien);
+            }
+          }
+        }
+      }
+      const tongDoanhThuCa = doanhThuTienMat + doanhThuChuyenKhoan;
+
+      const tienDuKien = dangMo
+        ? Number(ca.quy_dau_ca) + doanhThuTienMat
+        : dongTienMat
+          ? dongTienMat.soTienHeThong
+          : dongDoiSoat.length > 0
+            ? dongDoiSoat.reduce((s, d) => s + d.soTienHeThong, 0)
+            : Number(ca.quy_dau_ca) + doanhThuTienMat;
+
+      const tienThucTe = dangMo
+        ? null
+        : ca.tien_mat_dem_duoc !== null
+          ? Number(ca.tien_mat_dem_duoc)
+          : dongTienMat
+            ? dongTienMat.soTienThucTe
+            : dongDoiSoat.length > 0
+              ? dongDoiSoat.reduce((s, d) => s + d.soTienThucTe, 0)
+              : null;
+
+      const chenhLech = dangMo
+        ? null
+        : bienBanKetCa !== null
+          ? bienBanKetCa.tongChenhLech
+          : dongDoiSoat.length > 0
+            ? dongDoiSoat.reduce((s, d) => s + d.chenhLech, 0)
+            : tienThucTe !== null && tienDuKien !== null
+              ? tienThucTe - tienDuKien
+              : 0;
+
+      return {
+        id: ca.id,
+        maCa: ca.ma_ca,
+        mayId: ca.may_id,
+        nhanVien: {
+          id: ca.nhan_vien.id,
+          hoTen: ca.nhan_vien.ho_ten,
+          maTk: ca.nhan_vien.ma_tk,
+        },
+        thoiGianMo: ca.thoi_gian_mo.toISOString(),
+        thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
+        quyDauCa: Number(ca.quy_dau_ca),
+        doanhThuTienMat,
+        doanhThuChuyenKhoan,
+        tongDoanhThuCa,
+        tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
+        tienDuKien,
+        tienThucTe,
+        chenhLech,
+        lyDoChenhLech: ca.ly_do_chenh_lech ?? null,
+        trangThaiXuLyChenhLech: ca.trang_thai_xu_ly_chenh_lech,
+        ghiChuXuLyChenhLech: ca.ghi_chu_xu_ly_chenh_lech ?? null,
+        nguoiXacNhanId: ca.nguoi_xac_nhan_id ?? null,
+        thoiGianXacNhan: ca.thoi_gian_xac_nhan?.toISOString() ?? null,
+        trangThai: ca.trang_thai,
+        dongDoiSoat,
+        bienBanKetCa,
+      };
+    });
   }
 
   async layBaoCaoDoiSoatCa(chiNhanhId: string, caId: string) {
@@ -886,9 +1178,12 @@ export class CaLamViecService {
       phuongThuc: d.phuong_thuc,
       soTienHeThong: Number(d.so_tien_he_thong),
       soTienThucTe: Number(d.so_tien_thuc_te),
+      tienHeThong: Number(d.so_tien_he_thong),
+      tienThucTe: Number(d.so_tien_thuc_te),
       chenhLech: Number(d.chenh_lech),
       lyDoGiaiTrinh: d.ly_do_giai_trinh,
       daXacNhan: d.da_xac_nhan,
+      vuotNguong: d.chenh_lech !== 0n && !d.da_xac_nhan,
       nguoiXacNhanId: d.nguoi_xac_nhan_id,
     };
   }

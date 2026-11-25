@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   ConflictException,
   Param,
@@ -21,6 +22,7 @@ import {
   KetCaDto,
   GiaiTrinhCaDto,
   XacNhanChenhLechDto,
+  XuLyChenhLechCaDto,
 } from './dto/ca-lam-viec.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
@@ -110,6 +112,28 @@ export class CaLamViecController {
   ) {
     const nguoiXacNhanId = req.nguoiDuyetId || nguoiDung.id;
     return this.caLamViecService.xacNhanChenhLech(
+      nguoiDung.chiNhanhId,
+      nguoiXacNhanId,
+      id,
+      dto,
+    );
+  }
+
+  @Patch(':id/xu-ly-chenh-lech')
+  @HttpCode(HttpStatus.OK)
+  @Quyen('ca.xac_nhan_chenh_lech')
+  @ApiOperation({
+    summary:
+      'Quản lý cập nhật trạng thái xử lý chênh lệch ca (DA_TIM_DU / DA_XAC_NHAN_CHENH_LECH / CHUA_XU_LY)',
+  })
+  xuLyChenhLech(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Req() req: Request & { nguoiDuyetId?: string },
+    @Param('id') id: string,
+    @Body() dto: XuLyChenhLechCaDto,
+  ) {
+    const nguoiXacNhanId = req.nguoiDuyetId || nguoiDung.id;
+    return this.caLamViecService.xuLyChenhLech(
       nguoiDung.chiNhanhId,
       nguoiXacNhanId,
       id,

@@ -25,6 +25,8 @@ export interface SanPhamPos {
   trangThaiNhom?: string;
   daXoa: boolean;
   daXoaMem?: boolean;
+  /** Tồn khả dụng còn hạn theo đơn vị cơ sở (null nếu hàng DICH_VU không quản lý tồn) */
+  tonKhaDung?: number | null;
   giaCombo: number | null;
   capNhatLuc: string;
 }
@@ -78,6 +80,7 @@ export interface MucVoucherPos {
 
 export interface BanChupDanhMucPos {
   capNhatDen: string;
+  tonKhoMap?: Record<string, number>;
   hangHoa: SanPhamPos[];
   donVi: DonViPos[];
   khuyenMai: KhuyenMaiPos[];
@@ -158,6 +161,7 @@ export interface TaoHoaDonPayload {
     khuyenMaiId?: string;
   }>;
   giamTay?: GiamGiaTayInput[];
+  khuyenMaiHoaDonId?: string;
   mucVoucherId?: string;
   giuDiemId?: string;
   thanhToan: ThanhToanItemPayload[];
@@ -211,10 +215,16 @@ export interface ThongTinNguoiDungPos {
 
 export interface CaLamViecPos {
   id: string;
+  maCa?: string;
   mayId: string;
   thoiGianMo: string;
   quyDauCa: number;
   trangThai: 'DANG_MO' | 'CHO_XAC_NHAN' | 'DA_KET';
+  caChoXacNhan?: {
+    id: string;
+    maCa: string;
+    thoiGianMo: string;
+  } | null;
 }
 
 export interface KetQuaQrPos {
@@ -226,6 +236,8 @@ export interface KetQuaQrPos {
   thoiGianHetHan: string;
   maGiaoDich?: string | null;
   tuDong?: boolean;
+  hoaDonId?: string | null;
+  maHoaDon?: string | null;
 }
 
 export interface DuLieuInHoaDon {

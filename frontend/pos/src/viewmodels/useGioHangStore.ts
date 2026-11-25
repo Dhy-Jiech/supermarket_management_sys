@@ -93,6 +93,34 @@ export function tinhToanKetQuaDon(don: DonLuuTam | undefined): TinhTienHoaDonKet
   });
 }
 
+function kiemTraDuTonChoGioHang(
+  hangHoaId: string,
+  tenHang: string,
+  donViCoSo: string,
+  loaiHang: LoaiHangPos | string | undefined,
+  tongCoSoMoi: number,
+  tonFallback?: number | null,
+): string | null {
+  if (loaiHang === 'DICH_VU') return null;
+  const tonTuRepo = danhMucPosRepo.layTonKhaDungCoSo(hangHoaId);
+  const ton =
+    tonTuRepo !== null
+      ? tonTuRepo
+      : typeof tonFallback === 'number' && Number.isFinite(tonFallback)
+        ? tonFallback
+        : null;
+  if (ton === null) return null;
+  if (ton <= 0) {
+    return `Sản phẩm "${tenHang}" đã hết hàng`;
+  }
+  const slChuan = Number(tongCoSoMoi.toFixed(3));
+  const tonChuan = Number(ton.toFixed(3));
+  if (slChuan > tonChuan) {
+    return `Không đủ tồn kho cho "${tenHang}" (tối đa còn ${tonChuan} ${donViCoSo || 'đv'})`;
+  }
+  return null;
+}
+
 interface GioHangState {
   danhSachDon: DonLuuTam[];
   donDangChonId: string;
@@ -101,6 +129,7 @@ interface GioHangState {
   hoaDonIdGanNhat: string | null;
   thongBaoTrangThai: string | null;
   loiNghiepVu: string | null;
+  thoiDiemThongBao: number;
   dangThanhToan: boolean;
 
   khoiPhucDonLuuTam: () => Promise<void>;
@@ -109,7 +138,7 @@ interface GioHangState {
   chuyenDonLuuTamTiepTheo: () => void;
   huyDonHienTai: (nguoiThucHien: string, mayId: string, laOffline: boolean) => Promise<void>;
 
-  themHangTuKetQuaTraCuu: (kq: KetQuaTraMaVach, soLuong?: number) => void;
+  themHangTuKetQuaTraCuu: (kq: KetQuaTraMaVach, soLuong?: number) => boolean;
   quetHoacNhapMaVach: (
     maVach: string,
     laOffline?: boolean,
@@ -165,6 +194,13 @@ interface GioHangState {
   ) => Promise<boolean>;
   huyVoucherGiuDiem: (laOffline: boolean) => Promise<void>;
 
+  kiemTraTruocMoThanhToan: (params: {
+    caId?: string | null;
+    mayId: string;
+    laOffline: boolean;
+    phuongThuc?: PhuongThucThanhToan;
+  }) => Promise<boolean>;
+
   thanhToanHoaDon: (params: {
     caId: string;
     mayId: string;
@@ -176,6 +212,7 @@ interface GioHangState {
       qrId?: string;
       tienKhachDua?: number;
     }>;
+    hoaDonDaLuu?: { id: string; maHd: string } | null;
   }) => Promise<{ thanhCong: boolean; duLieuIn?: DuLieuInHoaDon; thongDiep?: string }>;
 
   inLaiBillGanNhat: (nguoiThucHien: string, mayId: string, laOffline: boolean) => Promise<void>;
@@ -218,6 +255,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
   hoaDonIdGanNhat: null,
   thongBaoTrangThai: null,
   loiNghiepVu: null,
+  thoiDiemThongBao: 0,
   dangThanhToan: false,
 
   khoiPhucDonLuuTam: async () => {
@@ -249,6 +287,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     if (danhSach.length >= gioiHan) {
       set({
         loiNghiepVu: `Đã đạt giới hạn tối đa ${gioiHan} đơn lưu tạm (pos.so_don_luu_tam_toi_da)`,
+        thoiDiemThongBao: Date.now(),
       });
       return;
     }
@@ -261,6 +300,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
       dongDangChonId: null,
       thongBaoTrangThai: `Đã mở ${donMoi.tenDon}`,
       loiNghiepVu: null,
+      thoiDiemThongBao: Date.now(),
     });
     dongBoManHinhKhach(donMoi);
     lenLichLuuDexie(moi, donMoi.id);
@@ -326,6 +366,8 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
       donDangChonId: chonMoi.id,
       dongDangChonId: null,
       thongBaoTrangThai: `Đã hủy ${don.tenDon}`,
+      loiNghiepVu: null,
+      thoiDiemThongBao: Date.now(),
     });
     dongBoManHinhKhach(chonMoi);
     lenLichLuuDexie(conLai, chonMoi.id);
@@ -334,15 +376,42 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
   themHangTuKetQuaTraCuu: (kq, soLuongThem = 1) => {
     const lyDoNgung = danhMucPosRepo.kiemTraNgungBan(kq.sanPham);
     if (lyDoNgung) {
-      set({ loiNghiepVu: lyDoNgung });
-      return;
+      set({ loiNghiepVu: lyDoNgung, thoiDiemThongBao: Date.now() });
+      return false;
+    }
+
+    if (soLuongThem <= 0) {
+      set({
+        loiNghiepVu: 'Số lượng thêm vào giỏ phải lớn hơn 0',
+        thoiDiemThongBao: Date.now(),
+      });
+      return false;
     }
 
     const { danhSachDon, donDangChonId } = get();
     const idxDon = danhSachDon.findIndex((d) => d.id === donDangChonId);
-    if (idxDon === -1) return;
+    if (idxDon === -1) return false;
 
     const don = danhSachDon[idxDon];
+
+    // Lớp 1: Kiểm tra tổng số lượng theo đơn vị cơ sở (gộp tất cả ĐVT của cùng hàng hóa trong giỏ)
+    const tongCoSoTrongGio = don.dong
+      .filter((x) => x.hangHoaId === kq.sanPham.id)
+      .reduce((acc, x) => acc + x.soLuong * x.heSoQuyDoi, 0);
+    const tongCoSoSauThem = tongCoSoTrongGio + soLuongThem * kq.donVi.heSoQuyDoi;
+    const loiTon = kiemTraDuTonChoGioHang(
+      kq.sanPham.id,
+      kq.sanPham.tenHang,
+      kq.sanPham.donViCoSo,
+      kq.sanPham.loaiHang,
+      tongCoSoSauThem,
+      kq.sanPham.tonKhaDung,
+    );
+    if (loiTon) {
+      set({ loiNghiepVu: loiTon, thoiDiemThongBao: Date.now() });
+      return false;
+    }
+
     const idxDong = don.dong.findIndex(
       (x) => x.hangHoaId === kq.sanPham.id && x.donViId === kq.donVi.id,
     );
@@ -389,13 +458,14 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     });
     dongBoManHinhKhach(donCapNhat);
     lenLichLuuDexie(moi, donDangChonId);
+    return true;
   },
 
   quetHoacNhapMaVach: (maVach, laOfflineParam) => {
     const ma = (maVach || '').trim();
     if (!ma) {
       const msg = 'Mã vạch không được để trống';
-      set({ loiNghiepVu: msg });
+      set({ loiNghiepVu: msg, thoiDiemThongBao: Date.now() });
       const res = { thanhCong: false as const, thongDiep: msg };
       return Object.assign(Promise.resolve(res), res);
     }
@@ -405,7 +475,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     if (kq) {
       const lyDoNgung = danhMucPosRepo.kiemTraNgungBan(kq.sanPham);
       if (lyDoNgung) {
-        set({ loiNghiepVu: lyDoNgung });
+        set({ loiNghiepVu: lyDoNgung, thoiDiemThongBao: Date.now() });
         const res = {
           thanhCong: false as const,
           daChanNgungBan: true as const,
@@ -414,8 +484,16 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         return Object.assign(Promise.resolve(res), res);
       }
 
-      get().themHangTuKetQuaTraCuu(kq, 1);
-      set({ loiNghiepVu: null });
+      const daThem = get().themHangTuKetQuaTraCuu(kq, 1);
+      if (!daThem) {
+        const msg = get().loiNghiepVu || `Sản phẩm "${kq.sanPham.tenHang}" không đủ tồn kho`;
+        const res = {
+          thanhCong: false as const,
+          thongDiep: msg,
+        };
+        return Object.assign(Promise.resolve(res), res);
+      }
+
       const res = {
         thanhCong: true as const,
         tenSanPham: kq.sanPham.tenHang,
@@ -429,7 +507,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     const laOffline = laOfflineParam ?? useDongBoStore.getState().laOffline;
     if (laOffline) {
       const msg = `Không tìm thấy sản phẩm với mã "${ma}" (đang ngoại tuyến)`;
-      set({ loiNghiepVu: msg });
+      set({ loiNghiepVu: msg, thoiDiemThongBao: Date.now() });
       const res = { thanhCong: false as const, thongDiep: msg };
       return Object.assign(Promise.resolve(res), res);
     }
@@ -446,6 +524,11 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         if (laHangNoiBo && data) {
           const spId = data.hangHoaId || taoUuidV7();
           const dvId = data.donViId || taoUuidV7();
+          const heSo = Number(data.heSoQuyDoi || 1);
+          const tonCoSoOnline =
+            typeof data.tongTon === 'number'
+              ? Number((data.tongTon * heSo).toFixed(3))
+              : undefined;
           const biNgungBan =
             data.choPhepBan === false ||
             data.trangThai === 'NGUNG_BAN' ||
@@ -468,6 +551,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
             daXoa: biNgungBan,
             daXoaMem: false,
             giaCombo: null,
+            tonKhaDung: tonCoSoOnline,
             capNhatLuc: new Date().toISOString(),
           };
 
@@ -476,7 +560,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
             hangHoaId: spId,
             maDV: data.maHang,
             tenDV: data.tenDonVi || data.donViCoSo || 'Cái',
-            heSoQuyDoi: Number(data.heSoQuyDoi || 1),
+            heSoQuyDoi: heSo,
             maVach: data.maVach || ma,
             giaBan: Number(data.giaBan || 0),
             laCoSo: data.laCoSo ?? true,
@@ -493,7 +577,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
               data.lyDoNgungBan ||
               danhMucPosRepo.kiemTraNgungBan(spMoi) ||
               `Sản phẩm "${data.tenHang}" hoặc danh mục của sản phẩm đã ngừng bán`;
-            set({ loiNghiepVu: msg });
+            set({ loiNghiepVu: msg, thoiDiemThongBao: Date.now() });
             return {
               thanhCong: false as const,
               daChanNgungBan: true as const,
@@ -506,8 +590,15 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
             donVi: dvMoi,
             khuyenMaiList: danhMucPosRepo.layKhuyenMaiCuaHang(spId, spMoi.nhomHangId),
           };
-          get().themHangTuKetQuaTraCuu(kqOnline, 1);
-          set({ loiNghiepVu: null });
+          const daThem = get().themHangTuKetQuaTraCuu(kqOnline, 1);
+          if (!daThem) {
+            const msg = get().loiNghiepVu || `Sản phẩm "${spMoi.tenHang}" không đủ tồn kho`;
+            return {
+              thanhCong: false as const,
+              thongDiep: msg,
+            };
+          }
+
           return {
             thanhCong: true as const,
             tenSanPham: spMoi.tenHang,
@@ -517,12 +608,12 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         }
 
         const msg = `Không tìm thấy sản phẩm với mã "${ma}"`;
-        set({ loiNghiepVu: msg });
+        set({ loiNghiepVu: msg, thoiDiemThongBao: Date.now() });
         return { thanhCong: false as const, thongDiep: msg };
       } catch (err: any) {
         const msg =
           err?.thongDiep || `Không tìm thấy sản phẩm với mã "${ma}"`;
-        set({ loiNghiepVu: msg });
+        set({ loiNghiepVu: msg, thoiDiemThongBao: Date.now() });
         return { thanhCong: false as const, thongDiep: msg };
       }
     })();
@@ -536,16 +627,39 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
   capNhatSoLuongDong: (dongId, soLuongMoi) => {
     if (soLuongMoi <= 0) return;
     const { danhSachDon, donDangChonId } = get();
-    const moi = danhSachDon.map((don) =>
-      don.id !== donDangChonId
-        ? don
+    const don = danhSachDon.find((d) => d.id === donDangChonId);
+    const dongMucTieu = don?.dong.find((x) => x.dongId === dongId);
+    if (!don || !dongMucTieu) return;
+
+    const slChuan = Number(soLuongMoi.toFixed(3));
+    if (slChuan > dongMucTieu.soLuong) {
+      const sp = danhMucPosRepo.laySanPhamTheoId(dongMucTieu.hangHoaId);
+      const tongCoSoKhac = don.dong
+        .filter((x) => x.hangHoaId === dongMucTieu.hangHoaId && x.dongId !== dongId)
+        .reduce((acc, x) => acc + x.soLuong * x.heSoQuyDoi, 0);
+      const tongCoSoMoi = tongCoSoKhac + slChuan * dongMucTieu.heSoQuyDoi;
+      const loiTon = kiemTraDuTonChoGioHang(
+        dongMucTieu.hangHoaId,
+        dongMucTieu.tenHang,
+        sp?.donViCoSo || dongMucTieu.tenDonVi,
+        dongMucTieu.loaiHang,
+        tongCoSoMoi,
+        sp?.tonKhaDung,
+      );
+      if (loiTon) {
+        set({ loiNghiepVu: loiTon, thoiDiemThongBao: Date.now() });
+        return;
+      }
+    }
+
+    const moi = danhSachDon.map((d) =>
+      d.id !== donDangChonId
+        ? d
         : {
-            ...don,
+            ...d,
             capNhatLuc: new Date().toISOString(),
-            dong: don.dong.map((item) =>
-              item.dongId === dongId
-                ? { ...item, soLuong: Number(soLuongMoi.toFixed(3)) }
-                : item,
+            dong: d.dong.map((item) =>
+              item.dongId === dongId ? { ...item, soLuong: slChuan } : item,
             ),
           },
     );
@@ -558,27 +672,56 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     try {
       const khoiLuong = await thietBiPos.docKhoiLuongOnDinh();
       get().capNhatSoLuongDong(dongId, khoiLuong);
-      set({ thongBaoTrangThai: `Đã nhận khối lượng từ cân: ${khoiLuong} kg` });
+      if (!get().loiNghiepVu) {
+        set({
+          thongBaoTrangThai: `Đã nhận khối lượng từ cân: ${khoiLuong} kg`,
+          thoiDiemThongBao: Date.now(),
+        });
+      }
     } catch (err) {
       set({
         loiNghiepVu:
           err instanceof Error ? err.message : 'Không đọc được số liệu từ cân điện tử',
+        thoiDiemThongBao: Date.now(),
       });
     }
   },
 
   doiDonViDong: (dongId, donViId) => {
     const { danhSachDon, donDangChonId } = get();
-    const moi = danhSachDon.map((don) => {
-      if (don.id !== donDangChonId) return don;
+    const don = danhSachDon.find((d) => d.id === donDangChonId);
+    const dongMucTieu = don?.dong.find((x) => x.dongId === dongId);
+    if (!don || !dongMucTieu) return;
+
+    const dvList = danhMucPosRepo.layDonViCuaHang(dongMucTieu.hangHoaId);
+    const dv = dvList.find((x) => x.id === donViId);
+    if (!dv) return;
+
+    const sp = danhMucPosRepo.laySanPhamTheoId(dongMucTieu.hangHoaId);
+    const tongCoSoKhac = don.dong
+      .filter((x) => x.hangHoaId === dongMucTieu.hangHoaId && x.dongId !== dongId)
+      .reduce((acc, x) => acc + x.soLuong * x.heSoQuyDoi, 0);
+    const tongCoSoMoi = tongCoSoKhac + dongMucTieu.soLuong * dv.heSoQuyDoi;
+    const loiTon = kiemTraDuTonChoGioHang(
+      dongMucTieu.hangHoaId,
+      dongMucTieu.tenHang,
+      sp?.donViCoSo || dongMucTieu.tenDonVi,
+      dongMucTieu.loaiHang,
+      tongCoSoMoi,
+      sp?.tonKhaDung,
+    );
+    if (loiTon) {
+      set({ loiNghiepVu: loiTon, thoiDiemThongBao: Date.now() });
+      return;
+    }
+
+    const moi = danhSachDon.map((d) => {
+      if (d.id !== donDangChonId) return d;
       return {
-        ...don,
+        ...d,
         capNhatLuc: new Date().toISOString(),
-        dong: don.dong.map((item) => {
+        dong: d.dong.map((item) => {
           if (item.dongId !== dongId) return item;
-          const dvList = danhMucPosRepo.layDonViCuaHang(item.hangHoaId);
-          const dv = dvList.find((x) => x.id === donViId);
-          if (!dv) return item;
           return {
             ...item,
             donViId: dv.id,
@@ -589,7 +732,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         }),
       };
     });
-    set({ danhSachDon: moi });
+    set({ danhSachDon: moi, loiNghiepVu: null });
     dongBoManHinhKhach(moi.find((d) => d.id === donDangChonId));
     lenLichLuuDexie(moi, donDangChonId);
   },
@@ -922,12 +1065,146 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     set({
       danhSachDon: moi,
       thongBaoTrangThai: `Đã gỡ voucher và hoàn lại ${hoanDiem} điểm`,
+      thoiDiemThongBao: Date.now(),
     });
     dongBoManHinhKhach(moi.find((d) => d.id === don.id));
     lenLichLuuDexie(moi, don.id);
   },
 
-  thanhToanHoaDon: async ({ caId, mayId, tenNhanVien, laOffline, thanhToan }) => {
+  kiemTraTruocMoThanhToan: async ({ caId, mayId, laOffline, phuongThuc }) => {
+    const { danhSachDon, donDangChonId } = get();
+    const don = danhSachDon.find((d) => d.id === donDangChonId);
+    if (!don || don.dong.length === 0) {
+      set({
+        loiNghiepVu: 'Giỏ hàng đang trống — không thể thanh toán',
+        thoiDiemThongBao: Date.now(),
+      });
+      return false;
+    }
+
+    if (!caId) {
+      set({
+        loiNghiepVu: 'Quầy chưa mở ca làm việc — vui lòng mở ca trước khi thanh toán',
+        thoiDiemThongBao: Date.now(),
+      });
+      return false;
+    }
+
+    if (laOffline && phuongThuc === 'CHUYEN_KHOAN') {
+      set({
+        loiNghiepVu: 'Không thể tạo mã QR SePay khi máy đang ngoại tuyến (Offline)',
+        thoiDiemThongBao: Date.now(),
+      });
+      return false;
+    }
+
+    if (laOffline && don.giuDiem) {
+      set({
+        loiNghiepVu: 'Hóa đơn offline không được áp dụng voucher đổi điểm (UR-KH-17)',
+        thoiDiemThongBao: Date.now(),
+      });
+      return false;
+    }
+
+    // Kiểm tra SL > 0, trạng thái ngừng bán và tổng tồn kho cơ sở trên từng sản phẩm trong giỏ
+    const tongCoSoTheoSp = new Map<
+      string,
+      { tenHang: string; donViCoSo: string; loaiHang: LoaiHangPos; tongCoSo: number }
+    >();
+    for (const d of don.dong) {
+      if (!Number.isFinite(d.soLuong) || d.soLuong <= 0) {
+        set({
+          loiNghiepVu: `Số lượng của "${d.tenHang}" phải lớn hơn 0`,
+          thoiDiemThongBao: Date.now(),
+        });
+        return false;
+      }
+      const sp = danhMucPosRepo.laySanPhamTheoId(d.hangHoaId);
+      if (sp) {
+        const lyDoNgung = danhMucPosRepo.kiemTraNgungBan(sp);
+        if (lyDoNgung) {
+          set({ loiNghiepVu: lyDoNgung, thoiDiemThongBao: Date.now() });
+          return false;
+        }
+      }
+      const prev = tongCoSoTheoSp.get(d.hangHoaId);
+      tongCoSoTheoSp.set(d.hangHoaId, {
+        tenHang: d.tenHang,
+        donViCoSo: sp?.donViCoSo || d.tenDonVi,
+        loaiHang: d.loaiHang,
+        tongCoSo: (prev?.tongCoSo ?? 0) + d.soLuong * d.heSoQuyDoi,
+      });
+    }
+
+    for (const [hangHoaId, info] of tongCoSoTheoSp.entries()) {
+      const sp = danhMucPosRepo.laySanPhamTheoId(hangHoaId);
+      const loiTon = kiemTraDuTonChoGioHang(
+        hangHoaId,
+        info.tenHang,
+        info.donViCoSo,
+        info.loaiHang,
+        info.tongCoSo,
+        sp?.tonKhaDung,
+      );
+      if (loiTon) {
+        set({ loiNghiepVu: loiTon, thoiDiemThongBao: Date.now() });
+        return false;
+      }
+    }
+
+    // Lớp 2: Kiểm tra trực tiếp trên Backend trước khi mở thanh toán Tiền mặt / tạo QR SePay
+    if (!laOffline) {
+      const ketQuaTinh = tinhToanKetQuaDon(don);
+      try {
+        await posApi.kiemTraTruocThanhToan({
+          caId,
+          maMay: mayId,
+          dong: don.dong.map((d, idx) => ({
+            hangHoaId: d.hangHoaId,
+            donViId: d.donViId,
+            soLuong: d.soLuong,
+            donGia: d.donGia,
+            ...(ketQuaTinh.dongHangList[idx]?.khuyenMaiDuocChon?.id
+              ? { khuyenMaiId: ketQuaTinh.dongHangList[idx].khuyenMaiDuocChon!.id }
+              : {}),
+          })),
+          ...(ketQuaTinh.khuyenMaiHoaDonDuocChon?.id
+            ? { khuyenMaiHoaDonId: ketQuaTinh.khuyenMaiHoaDonDuocChon.id }
+            : {}),
+        });
+      } catch (err) {
+        if (err instanceof LoiApiPos) {
+          const chiTiet = err.chiTiet as
+            | { tonKhoCapNhat?: Record<string, number>; danhSachLoi?: string[] }
+            | undefined;
+          if (chiTiet?.tonKhoCapNhat) {
+            void danhMucPosRepo.capNhatTonKhaDungTam(chiTiet.tonKhoCapNhat);
+          }
+          const thongDiepChiTiet =
+            Array.isArray(chiTiet?.danhSachLoi) && chiTiet.danhSachLoi.length > 0
+              ? chiTiet.danhSachLoi.join(' | ')
+              : err.thongDiep;
+          set({
+            loiNghiepVu: thongDiepChiTiet,
+            thoiDiemThongBao: Date.now(),
+          });
+          return false;
+        }
+        if (phuongThuc === 'CHUYEN_KHOAN') {
+          set({
+            loiNghiepVu: 'Không thể kết nối máy chủ để kiểm tra tồn kho và tạo mã QR SePay',
+            thoiDiemThongBao: Date.now(),
+          });
+          return false;
+        }
+      }
+    }
+
+    set({ loiNghiepVu: null });
+    return true;
+  },
+
+  thanhToanHoaDon: async ({ caId, mayId, tenNhanVien, laOffline, thanhToan, hoaDonDaLuu }) => {
     const { danhSachDon, donDangChonId } = get();
     const don = danhSachDon.find((d) => d.id === donDangChonId);
     if (!don || don.dong.length === 0) {
@@ -988,6 +1265,9 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
           : {}),
       })),
       ...(giamTayList.length > 0 ? { giamTay: giamTayList } : {}),
+      ...(ketQuaTinh.khuyenMaiHoaDonDuocChon?.id
+        ? { khuyenMaiHoaDonId: ketQuaTinh.khuyenMaiHoaDonDuocChon.id }
+        : {}),
       ...(don.giuDiem
         ? {
             mucVoucherId: don.giuDiem.mucVoucherId,
@@ -1050,7 +1330,11 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     let laLuuOffline = laOffline;
 
     try {
-      if (!laOffline) {
+      if (hoaDonDaLuu?.id) {
+        // Hóa đơn đã được Backend tự động lưu ngay khi SePay Webhook xác nhận -> tránh tạo trùng 2 hóa đơn
+        hoaDonIdServer = hoaDonDaLuu.id;
+        duLieuInKetQua = taoDuLieuIn(false, { id: hoaDonDaLuu.id, maHd: hoaDonDaLuu.maHd });
+      } else if (!laOffline) {
         const res = await posApi.chotHoaDon(payload, don.id, don.xTokenDuyet);
         hoaDonIdServer = String(res.id || don.id);
         duLieuInKetQua = taoDuLieuIn(false, res);
@@ -1060,7 +1344,11 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     } catch (err) {
       // Nếu lỗi nghiệp vụ (4xx) -> báo ngay cho thu ngân xử lý, KHÔNG đẩy vào hàng đợi để tránh treo sai
       if (err instanceof LoiApiPos && err.status >= 400 && err.status < 500) {
-        set({ dangThanhToan: false, loiNghiepVu: `${err.maLoi}: ${err.thongDiep}` });
+        set({
+          dangThanhToan: false,
+          loiNghiepVu: `${err.maLoi}: ${err.thongDiep}`,
+          thoiDiemThongBao: Date.now(),
+        });
         return { thanhCong: false, thongDiep: err.thongDiep };
       }
       // Lỗi mạng/timeout -> chuyển sang lưu hàng đợi offline để không mất đơn (NFR-04, NFR-05)
@@ -1068,6 +1356,26 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
       duLieuInKetQua = await dayVaoHangDoiOffline(
         err instanceof Error ? err.message : 'Mất kết nối máy chủ khi thanh toán',
       );
+    }
+
+    // Cập nhật giảm trừ tồn khả dụng cục bộ ngay lập tức sau khi chốt đơn thành công
+    const tonCapNhat: Record<string, number> = {};
+    for (const d of don.dong) {
+      if (d.loaiHang === 'DICH_VU') continue;
+      const tonHienTai =
+        tonCapNhat[d.hangHoaId] ?? danhMucPosRepo.layTonKhaDungCoSo(d.hangHoaId);
+      if (tonHienTai !== null) {
+        tonCapNhat[d.hangHoaId] = Math.max(
+          0,
+          Number((tonHienTai - d.soLuong * d.heSoQuyDoi).toFixed(3)),
+        );
+      }
+    }
+    if (Object.keys(tonCapNhat).length > 0) {
+      void danhMucPosRepo.capNhatTonKhaDungTam(tonCapNhat);
+    }
+    if (!laLuuOffline) {
+      void useDongBoStore.getState().dongBoDanhMuc();
     }
 
     // In bill & mở két (lỗi in không chặn thanh toán - NFR-06)
@@ -1094,6 +1402,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
         ? `Đã lưu hóa đơn ${duLieuInKetQua.maHd} vào hàng đợi Offline`
         : `Thanh toán thành công ${duLieuInKetQua.maHd}${!kqIn.thanhCong ? ' (Cảnh báo: lỗi máy in, bấm F7 để in lại)' : ''}`,
       loiNghiepVu: null,
+      thoiDiemThongBao: Date.now(),
     });
     dongBoManHinhKhach(donTiepTheo, 'DA_THANH_TOAN');
     lenLichLuuDexie(conLai, donTiepTheo.id);
@@ -1104,7 +1413,10 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
   inLaiBillGanNhat: async (nguoiThucHien, mayId, laOffline) => {
     const { billGanNhat, hoaDonIdGanNhat } = get();
     if (!billGanNhat) {
-      set({ loiNghiepVu: 'Chưa có hóa đơn nào vừa thanh toán để in lại (F7)' });
+      set({
+        loiNghiepVu: 'Chưa có hóa đơn nào vừa thanh toán để in lại (F7)',
+        thoiDiemThongBao: Date.now(),
+      });
       return;
     }
 
@@ -1127,6 +1439,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     set({
       thongBaoTrangThai: `Đã in lại bản sao hóa đơn ${billInLai.maHd}`,
       loiNghiepVu: null,
+      thoiDiemThongBao: Date.now(),
     });
   },
 

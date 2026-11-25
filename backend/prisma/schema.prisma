@@ -29,6 +29,13 @@ enum TrangThaiCa {
   DA_KET
 }
 
+enum TrangThaiXuLyChenhLech {
+  KHONG_CHENH_LECH
+  CHUA_XU_LY
+  DA_TIM_DU
+  DA_XAC_NHAN_CHENH_LECH
+}
+
 enum LoaiKhuyenMai {
   GIAM_PHAN_TRAM
   GIAM_SO_TIEN
@@ -384,21 +391,26 @@ model CauHinh {
 }
 
 model CaLamViec {
-  id                  String      @id @default(uuid()) @db.Uuid
-  chi_nhanh_id        String      @db.Uuid
-  ma_ca               String      @unique @db.VarChar(50)
-  nhan_vien_id        String      @db.Uuid
-  may_id              String      @db.VarChar(50)
-  thoi_gian_mo        DateTime    @default(now()) @db.Timestamptz
-  thoi_gian_ket       DateTime?   @db.Timestamptz
-  quy_dau_ca          BigInt      @default(0)
-  tien_mat_dem_duoc   BigInt?
-  trang_thai          TrangThaiCa @default(DANG_MO)
-  da_xoa_luc          DateTime?   @db.Timestamptz
-  tao_luc             DateTime    @default(now()) @db.Timestamptz
-  cap_nhat_luc        DateTime    @updatedAt @db.Timestamptz
-  tao_boi             String?     @db.VarChar(100)
-  phien_ban           Int         @default(1)
+  id                           String                @id @default(uuid()) @db.Uuid
+  chi_nhanh_id                 String                @db.Uuid
+  ma_ca                        String                @unique @db.VarChar(50)
+  nhan_vien_id                 String                @db.Uuid
+  may_id                       String                @db.VarChar(50)
+  thoi_gian_mo                 DateTime              @default(now()) @db.Timestamptz
+  thoi_gian_ket                DateTime?             @db.Timestamptz
+  quy_dau_ca                   BigInt                @default(0)
+  tien_mat_dem_duoc            BigInt?
+  trang_thai                   TrangThaiCa           @default(DANG_MO)
+  ly_do_chenh_lech             String?               @db.Text
+  trang_thai_xu_ly_chenh_lech  TrangThaiXuLyChenhLech @default(KHONG_CHENH_LECH)
+  ghi_chu_xu_ly_chenh_lech     String?               @db.Text
+  nguoi_xac_nhan_id            String?               @db.Uuid
+  thoi_gian_xac_nhan           DateTime?             @db.Timestamptz
+  da_xoa_luc                   DateTime?             @db.Timestamptz
+  tao_luc                      DateTime              @default(now()) @db.Timestamptz
+  cap_nhat_luc                 DateTime              @updatedAt @db.Timestamptz
+  tao_boi                      String?               @db.VarChar(100)
+  phien_ban                    Int                   @default(1)
 
   chi_nhanh ChiNhanh @relation(fields: [chi_nhanh_id], references: [id])
   nhan_vien TaiKhoan @relation(fields: [nhan_vien_id], references: [id])
@@ -1345,6 +1357,8 @@ model ChuyenKhoanQR {
   nguoi_xac_nhan_id  String?     @db.Uuid
   may_id             String      @db.VarChar(50)
   thanh_toan_id      String?     @db.Uuid
+  hoa_don_id         String?     @db.Uuid
+  du_lieu_hoa_don    Json?
   tao_luc            DateTime    @default(now()) @db.Timestamptz
   cap_nhat_luc       DateTime    @updatedAt @db.Timestamptz
   tao_boi            String?     @db.VarChar(100)

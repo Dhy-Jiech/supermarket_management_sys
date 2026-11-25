@@ -144,6 +144,26 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
     return () => window.clearInterval(timer);
   }, [mo, dangNapSanAi, kiemTraTrangThaiAi]);
 
+  // Tự động ẩn các thông báo thao tác / cảnh báo trong modal sau 3.5–4.5 giây
+  useEffect(() => {
+    const coLoi = Boolean(loiKiemThu);
+    const coThongBao = Boolean(
+      thongBaoThaoTac || thongBaoDangKySp || thongBaoReset || thongBaoPhanHoi,
+    );
+    if (!coLoi && !coThongBao) return;
+    const t = window.setTimeout(() => {
+      xoaThongBao();
+    }, coLoi ? 4500 : 3500);
+    return () => window.clearTimeout(t);
+  }, [
+    loiKiemThu,
+    thongBaoThaoTac,
+    thongBaoDangKySp,
+    thongBaoReset,
+    thongBaoPhanHoi,
+    xoaThongBao,
+  ]);
+
   const xuLyChupThuCong = useCallback(() => {
     const state = useKiemThuStore.getState();
     if (state.cheDoModal === 'DANG_KY_SP') {

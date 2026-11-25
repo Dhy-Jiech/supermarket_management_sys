@@ -821,7 +821,7 @@ export const CaHoaDonPage: React.FC = () => {
     return { loaiLoc: 'NAM' as const, nam: giaTriLocHd };
   }, [loaiLocHd, giaTriLocHd]);
 
-  const { caLamViec, hoaDon, xacNhanChenhLech, xoaCaLamViec } =
+  const { caLamViec, hoaDon, xacNhanChenhLech, xuLyChenhLech, xoaCaLamViec } =
     useCaVaHoaDonQueries(boLocHoaDon);
 
   const q = tuKhoa.trim().toLowerCase();
@@ -847,6 +847,50 @@ export const CaHoaDonPage: React.FC = () => {
       );
     });
   }, [hoaDon.data, locTrangThai, q]);
+
+  const [caDangXem, setCaDangXem] = useState<CaLamViecQt | null>(null);
+  const [trangThaiXuLyForm, setTrangThaiXuLyForm] = useState<
+    'CHUA_XU_LY' | 'DA_TIM_DU' | 'DA_XAC_NHAN_CHENH_LECH'
+  >('DA_TIM_DU');
+  const [ghiChuXuLyForm, setGhiChuXuLyForm] = useState('');
+
+  const moModalChiTietCa = (r: CaLamViecQt) => {
+    setCaDangXem(r);
+    setTrangThaiXuLyForm(
+      r.trangThaiXuLyChenhLech === 'DA_TIM_DU' ||
+        r.trangThaiXuLyChenhLech === 'DA_XAC_NHAN_CHENH_LECH' ||
+        r.trangThaiXuLyChenhLech === 'CHUA_XU_LY'
+        ? r.trangThaiXuLyChenhLech
+        : 'DA_TIM_DU',
+    );
+    setGhiChuXuLyForm(r.ghiChuXuLyChenhLech || '');
+  };
+
+  const renderChenhLechCa = (r: CaLamViecQt) => {
+    if (r.trangThai === 'DANG_MO' || r.chenhLech === null || r.chenhLech === undefined) {
+      return <span style={{ color: 'var(--ds-text-secondary)' }}>—</span>;
+    }
+    const val = Number(r.chenhLech);
+    if (val === 0) {
+      return (
+        <span className="so-tien" style={{ color: '#15803D', fontWeight: 600 }}>
+          0 đ
+        </span>
+      );
+    }
+    if (val < 0) {
+      return (
+        <span className="so-tien" style={{ color: '#DC2626', fontWeight: 700 }}>
+          -{dinhDangTienVnd(Math.abs(val))}
+        </span>
+      );
+    }
+    return (
+      <span className="so-tien" style={{ color: '#D97706', fontWeight: 700 }}>
+        +{dinhDangTienVnd(val)}
+      </span>
+    );
+  };
 
   const moChiTietHoaDon = async (id: string) => {
     setDangTaiChiTietHd(true);
@@ -918,30 +962,79 @@ export const CaHoaDonPage: React.FC = () => {
                       title: 'Quỹ đầu ca',
                       dataIndex: 'quyDauCa',
                       align: 'right',
-                      width: 130,
+                      width: 120,
                       render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                    },
+                    {
+                      title: 'Doanh thu ca',
+                      dataIndex: 'tongDoanhThuCa',
+                      align: 'right',
+                      width: 145,
+                      render: (v, r) => (
+                        <div>
+                          <div className="so-tien" style={{ fontWeight: 600 }}>
+                            {dinhDangTienVnd(v ?? 0)}
+                          </div>
+                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                            TM {dinhDangTienVnd(r.doanhThuTienMat ?? 0)} · QR{' '}
+                            {dinhDangTienVnd(r.doanhThuChuyenKhoan ?? 0)}
+                          </Typography.Text>
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Chênh lệch',
+                      dataIndex: 'chenhLech',
+                      align: 'right',
+                      width: 125,
+                      render: (_, r) => renderChenhLechCa(r),
+                    },
+                    {
+                      title: 'Xử lý chênh lệch',
+                      dataIndex: 'trangThaiXuLyChenhLech',
+                      width: 180,
+                      render: (v, r) => (
+                        <div>
+                          <ChipTrangThai ma={v || 'KHONG_CHENH_LECH'} />
+                          {r.lyDoChenhLech && (
+                            <Tooltip title={r.lyDoChenhLech}>
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  color: 'var(--ds-text-secondary)',
+                                  maxWidth: 165,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {r.lyDoChenhLech}
+                              </div>
+                            </Tooltip>
+                          )}
+                        </div>
+                      ),
                     },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      width: 145,
+                      width: 135,
                       render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
                       title: 'Thao tác',
-                      width: 195,
+                      width: 165,
                       render: (_, r) => (
                         <Space size={6}>
-                          {r.trangThai === 'CHO_XAC_NHAN' && (
-                            <Popconfirm
-                              title="Xác nhận kết ca có chênh lệch này?"
-                              onConfirm={() => xacNhanChenhLech.mutate({ id: r.id })}
-                            >
-                              <Button size="small" type="primary">
-                                Xác nhận ca
-                              </Button>
-                            </Popconfirm>
-                          )}
+                          <Button
+                            size="small"
+                            type={r.trangThai === 'CHO_XAC_NHAN' ? 'primary' : 'default'}
+                            icon={<EyeOutlined />}
+                            onClick={() => moModalChiTietCa(r)}
+                          >
+                            Chi tiết
+                          </Button>
                           {r.trangThai === 'DANG_MO' ? (
                             <Tooltip title="Không thể xóa ca đang mở, vui lòng đóng ca trước">
                               <Button size="small" danger icon={<DeleteOutlined />} disabled>
@@ -1131,6 +1224,197 @@ export const CaHoaDonPage: React.FC = () => {
           ]}
         />
       </Card>
+
+      <Modal
+        title={caDangXem ? `Chi tiết & Đối soát ca làm việc: ${caDangXem.maCa}` : 'Chi tiết ca làm việc'}
+        open={Boolean(caDangXem)}
+        onCancel={() => setCaDangXem(null)}
+        width={680}
+        footer={<Button onClick={() => setCaDangXem(null)}>Đóng</Button>}
+      >
+        {caDangXem && (
+          <Space direction="vertical" size={14} style={{ width: '100%' }}>
+            <Descriptions bordered size="small" column={2}>
+              <Descriptions.Item label="Mã ca">{caDangXem.maCa}</Descriptions.Item>
+              <Descriptions.Item label="Thu ngân">
+                {caDangXem.tenNhanVien} (Máy {caDangXem.mayId})
+              </Descriptions.Item>
+              <Descriptions.Item label="Mở ca">
+                {dinhDangNgayGioVn(caDangXem.thoiGianMo)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Kết ca">
+                {caDangXem.thoiGianKet ? dinhDangNgayGioVn(caDangXem.thoiGianKet) : 'Đang mở ca'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Quỹ đầu ca">
+                <strong className="so-tien">{dinhDangTienVnd(caDangXem.quyDauCa)}</strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Trạng thái">
+                <ChipTrangThai ma={caDangXem.trangThai} />
+              </Descriptions.Item>
+              <Descriptions.Item label="Doanh thu tiền mặt">
+                <strong className="so-tien">
+                  {dinhDangTienVnd(caDangXem.doanhThuTienMat ?? 0)}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Doanh thu QR SePay">
+                <strong className="so-tien" style={{ color: '#15803D' }}>
+                  {dinhDangTienVnd(caDangXem.doanhThuChuyenKhoan ?? 0)}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Tổng doanh thu ca" span={2}>
+                <strong className="so-tien" style={{ fontSize: 15, color: 'var(--ds-accent)' }}>
+                  {dinhDangTienVnd(caDangXem.tongDoanhThuCa ?? 0)}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Tiền mặt dự kiến (Quỹ + TM)">
+                <strong className="so-tien">
+                  {caDangXem.tienDuKien !== null ? dinhDangTienVnd(caDangXem.tienDuKien) : '—'}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Tiền mặt thực tế bàn giao">
+                <strong className="so-tien">
+                  {caDangXem.tienThucTe !== null ? dinhDangTienVnd(caDangXem.tienThucTe) : '—'}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Chênh lệch">
+                {renderChenhLechCa(caDangXem)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Trạng thái xử lý">
+                <ChipTrangThai ma={caDangXem.trangThaiXuLyChenhLech || 'KHONG_CHENH_LECH'} />
+              </Descriptions.Item>
+              <Descriptions.Item label="Lý do chênh lệch (Thu ngân)" span={2}>
+                {caDangXem.lyDoChenhLech || '—'}
+              </Descriptions.Item>
+              {caDangXem.ghiChuXuLyChenhLech && (
+                <Descriptions.Item label="Ghi chú xử lý (Quản lý)" span={2}>
+                  {caDangXem.ghiChuXuLyChenhLech}
+                </Descriptions.Item>
+              )}
+            </Descriptions>
+
+            {(caDangXem.trangThai === 'CHO_XAC_NHAN' ||
+              (caDangXem.trangThai !== 'DANG_MO' && (caDangXem.chenhLech ?? 0) !== 0)) && (
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  border: '1px solid var(--ds-border)',
+                  background: 'var(--ds-accent-soft)',
+                }}
+              >
+                <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+                  {caDangXem.trangThai === 'CHO_XAC_NHAN'
+                    ? 'Xác nhận kết ca & Xử lý chênh lệch (Quản lý)'
+                    : 'Cập nhật xử lý chênh lệch (Quản lý)'}
+                </Typography.Text>
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  <Select<'CHUA_XU_LY' | 'DA_TIM_DU' | 'DA_XAC_NHAN_CHENH_LECH'>
+                    style={{ width: '100%' }}
+                    value={trangThaiXuLyForm}
+                    onChange={setTrangThaiXuLyForm}
+                    options={[
+                      { value: 'DA_TIM_DU', label: 'Đã tìm đủ tiền' },
+                      {
+                        value: 'DA_XAC_NHAN_CHENH_LECH',
+                        label: 'Chưa tìm đủ — Xác nhận chênh lệch',
+                      },
+                      { value: 'CHUA_XU_LY', label: 'Chưa xử lý (để theo dõi tiếp)' },
+                    ]}
+                  />
+                  <Input.TextArea
+                    rows={2}
+                    placeholder="Nhập ghi chú kết quả xử lý (VD: Đã tìm đủ tiền trong két phụ / Xác nhận thiếu do thối nhầm)..."
+                    value={ghiChuXuLyForm}
+                    onChange={(e) => setGhiChuXuLyForm(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    {caDangXem.trangThai === 'CHO_XAC_NHAN' && (caDangXem.chenhLech ?? 0) === 0 && (
+                      <Button
+                        type="primary"
+                        loading={xacNhanChenhLech.isPending}
+                        onClick={async () => {
+                          await xacNhanChenhLech.mutateAsync({
+                            id: caDangXem.id,
+                            ghiChu: ghiChuXuLyForm.trim() || undefined,
+                          });
+                          setCaDangXem(null);
+                        }}
+                      >
+                        Xác nhận kết ca
+                      </Button>
+                    )}
+                    <Button
+                      type="primary"
+                      loading={xuLyChenhLech.isPending}
+                      onClick={async () => {
+                        await xuLyChenhLech.mutateAsync({
+                          id: caDangXem.id,
+                          trangThaiXuLyChenhLech: trangThaiXuLyForm,
+                          ghiChuXuLyChenhLech: ghiChuXuLyForm.trim() || undefined,
+                        });
+                        setCaDangXem(null);
+                      }}
+                    >
+                      {caDangXem.trangThai === 'CHO_XAC_NHAN'
+                        ? 'Xác nhận ca & Lưu xử lý'
+                        : 'Lưu cập nhật xử lý chênh lệch'}
+                    </Button>
+                  </div>
+                </Space>
+              </div>
+            )}
+
+            {caDangXem.dongDoiSoat && caDangXem.dongDoiSoat.length > 0 && (
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={caDangXem.dongDoiSoat}
+                columns={[
+                  {
+                    title: 'Phương thức',
+                    dataIndex: 'phuongThuc',
+                    render: (v: string) => layNhanTrangThai(v).nhan,
+                  },
+                  {
+                    title: 'Dự kiến',
+                    dataIndex: 'soTienHeThong',
+                    align: 'right',
+                    render: (v: number) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                  },
+                  {
+                    title: 'Thực tế',
+                    dataIndex: 'soTienThucTe',
+                    align: 'right',
+                    render: (v: number) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                  },
+                  {
+                    title: 'Chênh lệch',
+                    dataIndex: 'chenhLech',
+                    align: 'right',
+                    render: (v: number) => (
+                      <span
+                        className="so-tien"
+                        style={{
+                          fontWeight: 700,
+                          color: v === 0 ? '#15803D' : v < 0 ? '#DC2626' : '#D97706',
+                        }}
+                      >
+                        {v === 0 ? '0 đ' : v < 0 ? `-${dinhDangTienVnd(Math.abs(v))}` : `+${dinhDangTienVnd(v)}`}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Giải trình',
+                    dataIndex: 'lyDoGiaiTrinh',
+                    render: (v: string | null) => v || '—',
+                  },
+                ]}
+              />
+            )}
+          </Space>
+        )}
+      </Modal>
 
       <Modal
         title={`Chi tiết hóa đơn: ${chiTietHd?.maHd || ''}`}

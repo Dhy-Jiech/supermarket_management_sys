@@ -6,6 +6,8 @@ export interface SuKienQrXacNhan {
   soTien: number;
   maGiaoDich: string | null;
   tuDong: boolean;
+  hoaDonId?: string | null;
+  maHoaDon?: string | null;
 }
 
 export interface SuKienPhienBan {

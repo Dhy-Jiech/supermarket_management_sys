@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import logoIcon from '@sieuthi/shared/logo/logo1.png';
 import logoChu from '@sieuthi/shared/logo/logo2.png';
 import { layNhanTrangThai } from '@sieuthi/shared';
@@ -7,10 +7,16 @@ import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
 import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
 
 export const DangNhapView: React.FC = () => {
-  const { dangNhap, dangTai, loi, mayId } = useAuthCaStore();
+  const { dangNhap, dangTai, loi, mayId, xoaLoi } = useAuthCaStore();
   const [tenDangNhap, setTenDangNhap] = useState('');
   const [matKhau, setMatKhau] = useState('');
   const [maMay, setMaMay] = useState(mayId || 'POS-01');
+
+  useEffect(() => {
+    if (!loi) return;
+    const t = setTimeout(() => xoaLoi(), 4500);
+    return () => clearTimeout(t);
+  }, [loi, xoaLoi]);
 
   const xuLySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,8 +125,14 @@ interface MoCaModalProps {
 }
 
 export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
-  const { moCa, dangTai, loi, dangXuat } = useAuthCaStore();
+  const { moCa, caChoXacNhan, dangTai, loi, dangXuat, xoaLoi } = useAuthCaStore();
   const [quyDauCa, setQuyDauCa] = useState('500000');
+
+  useEffect(() => {
+    if (!loi) return;
+    const t = setTimeout(() => xoaLoi(), 4500);
+    return () => clearTimeout(t);
+  }, [loi, xoaLoi]);
 
   const xuLyMoCa = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,6 +151,22 @@ export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
           </div>
         </div>
         <div className="pos-modal-body">
+          {caChoXacNhan && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: '#FEF3C7',
+                border: '1px solid #F59E0B',
+                color: '#92400E',
+                fontSize: 12.5,
+                marginBottom: 12,
+                lineHeight: 1.45,
+              }}
+            >
+              <strong>Ca {caChoXacNhan.maCa}</strong> đang chờ Quản lý xác nhận chênh lệch. Hãy mở ca mới bên dưới — các hóa đơn tiếp theo sẽ tự động lưu vào ca mới này.
+            </div>
+          )}
           <p style={{ marginTop: 0, fontSize: 13, color: '#475569' }}>
             Quầy chưa có ca đang mở. Vui lòng kiểm đếm quỹ tiền mặt đầu ca trước khi bán hàng (FR-CA-01).
           </p>
@@ -182,10 +210,16 @@ interface KetCaModalProps {
 }
 
 export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
-  const { ketCa, giaiTrinhCa, ketQuaKetCa, dongKetQuaKetCa, dangTai, loi } = useAuthCaStore();
+  const { ketCa, giaiTrinhCa, ketQuaKetCa, dongKetQuaKetCa, dangTai, loi, xoaLoi } = useAuthCaStore();
   const [tienMatDem, setTienMatDem] = useState('');
   const [chuyenKhoanDem, setChuyenKhoanDem] = useState('');
   const [lyDoMap, setLyDoMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!loi) return;
+    const t = setTimeout(() => xoaLoi(), 4500);
+    return () => clearTimeout(t);
+  }, [loi, xoaLoi]);
 
   const xuLyKetCa = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,7 +231,8 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
     await ketCa({ tienMat, chuyenKhoan: ck });
   };
 
-  const dongVuotNguong = ketQuaKetCa?.dongDoiSoat.filter((d) => d.vuotNguong) ?? [];
+  const dongVuotNguong =
+    ketQuaKetCa?.dongDoiSoat.filter((d) => d.chenhLech !== 0 && !d.daXacNhan) ?? [];
 
   const xuLyGiaiTrinh = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -304,6 +339,45 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
                     <CheckCircle2 size={18} /> Kết ca thành công — khớp sổ sách
                   </>
                 )}
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 8,
+                  padding: 12,
+                  borderRadius: 12,
+                  background: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  marginBottom: 12,
+                  fontSize: 12.5,
+                }}
+              >
+                <div>
+                  <span style={{ color: '#64748B' }}>Quỹ đầu ca:</span>{' '}
+                  <strong className="tabular-nums">
+                    {dinhDangTienVnd(ketQuaKetCa.quyDauCa ?? 0)}
+                  </strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Tổng doanh thu ca:</span>{' '}
+                  <strong className="tabular-nums" style={{ color: '#0D3B2E' }}>
+                    {dinhDangTienVnd(ketQuaKetCa.tongDoanhThuCa ?? 0)}
+                  </strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>DT Tiền mặt:</span>{' '}
+                  <strong className="tabular-nums">
+                    {dinhDangTienVnd(ketQuaKetCa.doanhThuTienMat ?? 0)}
+                  </strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>DT Chuyển khoản QR:</span>{' '}
+                  <strong className="tabular-nums" style={{ color: '#15803D' }}>
+                    {dinhDangTienVnd(ketQuaKetCa.doanhThuChuyenKhoan ?? 0)}
+                  </strong>
+                </div>
               </div>
 
               <table className="pos-table" style={{ marginBottom: 12 }}>

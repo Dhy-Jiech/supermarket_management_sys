@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -12,6 +13,7 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TrangThaiXuLyChenhLech } from '@prisma/client';
 
 export function IsTienDem(validationOptions?: ValidationOptions) {
   return function (object: Object, propertyName: string) {
@@ -72,6 +74,13 @@ export class KetCaDto {
   @IsInt()
   @Min(0)
   tienChuyenKhoanThucTe?: number;
+
+  @ApiPropertyOptional({
+    description: 'Lý do giải trình chênh lệch khi kết ca (bắt buộc nếu có chênh lệch)',
+  })
+  @IsOptional()
+  @IsString()
+  lyDoChenhLech?: string;
 }
 
 export class DongGiaiTrinhDto {
@@ -106,5 +115,21 @@ export class XacNhanChenhLechDto {
   @IsOptional()
   @IsString()
   ghiChu?: string;
+}
+
+export class XuLyChenhLechCaDto {
+  @ApiProperty({
+    enum: TrangThaiXuLyChenhLech,
+    description: 'Trạng thái xử lý chênh lệch của Quản lý (CHUA_XU_LY | DA_TIM_DU | DA_XAC_NHAN_CHENH_LECH)',
+  })
+  @IsEnum(TrangThaiXuLyChenhLech)
+  trangThaiXuLyChenhLech!: TrangThaiXuLyChenhLech;
+
+  @ApiPropertyOptional({
+    description: 'Ghi chú / kết quả xử lý chênh lệch của Quản lý (VD: Đã tìm đủ tiền trong két phụ)',
+  })
+  @IsOptional()
+  @IsString()
+  ghiChuXuLyChenhLech?: string;
 }
 

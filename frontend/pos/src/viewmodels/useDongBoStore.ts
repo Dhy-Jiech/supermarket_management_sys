@@ -21,6 +21,7 @@ interface DongBoState {
   dayHangDoiOffline: () => Promise<{ thanhCong: number; loi: number }>;
   xoaMucLoiKhoiHangDoi: (uuid: string) => Promise<void>;
   thuLaiMucLoi: (uuid: string) => Promise<void>;
+  xoaThongBaoDongBo: () => void;
 }
 
 export const useDongBoStore = create<DongBoState>((set, get) => ({
@@ -189,5 +190,7 @@ export const useDongBoStore = create<DongBoState>((set, get) => ({
     });
     await get().dayHangDoiOffline();
   },
+
+  xoaThongBaoDongBo: () => set({ thongBaoDongBo: null }),
 }));
 

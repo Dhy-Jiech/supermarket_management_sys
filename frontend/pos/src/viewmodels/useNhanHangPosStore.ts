@@ -55,6 +55,7 @@ interface NhanHangPosState {
   capNhatDong: (key: string, patch: Partial<DongNhanHangPos>) => void;
   xoaDong: (key: string) => void;
   guiPhieuNhanHang: () => Promise<boolean>;
+  xoaThongBao: () => void;
   datLai: () => void;
 }
 
@@ -278,6 +279,10 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
     } finally {
       set({ dangGui: false });
     }
+  },
+
+  xoaThongBao() {
+    set({ loi: null, thongBao: null });
   },
 
   datLai() {

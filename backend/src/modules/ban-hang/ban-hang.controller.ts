@@ -19,6 +19,7 @@ import { Request } from 'express';
 import { BanHangService } from './ban-hang.service';
 import {
   TaoHoaDonDto,
+  KiemTraTruocThanhToanDto,
   TaoPhieuDoiTraDto,
   HuyHoaDonDto,
   GhiSuKienPosDto,
@@ -49,6 +50,23 @@ export class BanHangController {
     @Query('capNhatSau') capNhatSau?: string,
   ) {
     return this.banHangService.layDanhMucPos(nguoiDung.chiNhanhId, capNhatSau);
+  }
+
+  @Post('hoa-don/kiem-tra-truoc')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Kiểm tra hợp lệ giỏ hàng, ca, khuyến mãi và tồn kho FEFO khả dụng TRƯỚC khi mở thanh toán Tiền mặt / sinh QR SePay',
+  })
+  kiemTraTruocThanhToan(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body() dto: KiemTraTruocThanhToanDto,
+  ) {
+    return this.banHangService.kiemTraTruocThanhToan(
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      dto,
+    );
   }
 
   @Post('hoa-don')

@@ -828,6 +828,23 @@ export function useCaVaHoaDonQueries(boLocHoaDon?: {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const xuLyChenhLech = useMutation({
+    mutationFn: (p: {
+      id: string;
+      trangThaiXuLyChenhLech: 'CHUA_XU_LY' | 'DA_TIM_DU' | 'DA_XAC_NHAN_CHENH_LECH';
+      ghiChuXuLyChenhLech?: string;
+    }) =>
+      quanTriApi.xuLyChenhLechCa(p.id, {
+        trangThaiXuLyChenhLech: p.trangThaiXuLyChenhLech,
+        ghiChuXuLyChenhLech: p.ghiChuXuLyChenhLech,
+      }),
+    onSuccess: () => {
+      message.success('Đã cập nhật trạng thái xử lý chênh lệch ca');
+      void qc.invalidateQueries({ queryKey: ['ca-lam-viec'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const xoaCaLamViec = useMutation({
     mutationFn: (id: string) => quanTriApi.xoaCaLamViec(id),
     onSuccess: (res) => {
@@ -837,7 +854,7 @@ export function useCaVaHoaDonQueries(boLocHoaDon?: {
     onError: (err: Error) => message.error(err.message),
   });
 
-  return { caLamViec, hoaDon, xacNhanChenhLech, xoaCaLamViec };
+  return { caLamViec, hoaDon, xacNhanChenhLech, xuLyChenhLech, xoaCaLamViec };
 }
 
 export function useKhachHangQueries(tuKhoa?: string, chiLayDaXoa = false) {

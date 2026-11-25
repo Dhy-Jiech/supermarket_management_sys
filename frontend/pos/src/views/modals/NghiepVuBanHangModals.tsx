@@ -36,6 +36,12 @@ export const GiamGiaTayModal: React.FC<GiamGiaTayModalProps> = ({ onDong }) => {
   const [loi, setLoi] = useState<string | null>(null);
   const [dangXuLy, setDangXuLy] = useState(false);
 
+  useEffect(() => {
+    if (!loi) return;
+    const t = setTimeout(() => setLoi(null), 4500);
+    return () => clearTimeout(t);
+  }, [loi]);
+
   const canDuyetPin = (() => {
     const val = Number(giaTri || 0);
     if (kieuGiam === 'PHAN_TRAM') return val > 5;
@@ -222,18 +228,31 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
   const tienThoiLai =
     cheDo === 'TIEN_MAT' ? Math.max(0, tienKhachDuaSo - tongPhaiTra) : 0;
 
+  // Tự động ẩn thông báo lỗi trong modal sau 4.5 giây (Tác vụ 2)
+  useEffect(() => {
+    if (!loi) return;
+    const t = setTimeout(() => setLoi(null), 4500);
+    return () => clearTimeout(t);
+  }, [loi]);
+
   useEffect(() => {
     const huyLangNghe = socketPosClient.dangKyQrThanhCong((suKien) => {
       setPhienQr((hienTai) => {
         if (!hienTai || hienTai.id !== suKien.qrId) return hienTai;
-        return { ...hienTai, trangThai: 'XAC_NHAN_TU_DONG', maGiaoDich: suKien.maGiaoDich };
+        return {
+          ...hienTai,
+          trangThai: suKien.tuDong ? 'XAC_NHAN_TU_DONG' : 'XAC_NHAN_TAY',
+          maGiaoDich: suKien.maGiaoDich,
+          hoaDonId: suKien.hoaDonId ?? hienTai.hoaDonId,
+          maHoaDon: suKien.maHoaDon ?? hienTai.maHoaDon,
+        };
       });
     });
     return huyLangNghe;
   }, []);
 
   const taoMaQr = async () => {
-    if (tienQrPhan <= 0) return;
+    if (tienQrPhan <= 0 || !caHienTai || !donHienTai) return;
     if (laOffline) {
       setLoi('Đang mất mạng — vui lòng thu chuyển khoản thủ công và nhập lý do xác nhận (UR-TB-06).');
       return;
@@ -241,11 +260,56 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
     setLoi(null);
     setDangTaoQr(true);
     try {
+      const ketQuaTinh = tinhToanKetQuaDon(donHienTai);
+      const giamGiaTay: unknown[] = [];
+      for (const d of donHienTai.dong) {
+        if (d.giamTay) giamGiaTay.push(d.giamTay);
+      }
+      if (donHienTai.giamTayHoaDon) giamGiaTay.push(donHienTai.giamTayHoaDon);
+
+      // Gửi kèm dữ liệu hóa đơn để Backend tự chốt & lưu HoaDon ngay khi Webhook SePay xác nhận tiền vào
+      const hoaDonPayload: Record<string, unknown> = {
+        id: donHienTai.id,
+        caId: caHienTai.id,
+        maMay: mayId,
+        ...(donHienTai.khachHang
+          ? {
+              khachHang: {
+                soDienThoai: donHienTai.khachHang.soDienThoai,
+                ...(donHienTai.khachHang.hoTen ? { hoTen: donHienTai.khachHang.hoTen } : {}),
+              },
+            }
+          : {}),
+        ...(donHienTai.giuDiem
+          ? {
+              mucVoucherId: donHienTai.giuDiem.mucVoucherId,
+              giuDiemId: donHienTai.giuDiem.giuDiemId,
+            }
+          : {}),
+        ...(ketQuaTinh.khuyenMaiHoaDonDuocChon?.id
+          ? { khuyenMaiHoaDonId: ketQuaTinh.khuyenMaiHoaDonDuocChon.id }
+          : {}),
+        ...(giamGiaTay.length > 0 ? { giamTay: giamGiaTay } : {}),
+        ...(donHienTai.xTokenDuyet ? { coTokenDuyet: true } : {}),
+        tienMatKemTheo: tienMatPhan,
+        tienKhachDuaMat: tienMatPhan,
+        dong: donHienTai.dong.map((d, idx) => ({
+          hangHoaId: d.hangHoaId,
+          donViId: d.donViId,
+          soLuong: d.soLuong,
+          donGia: d.donGia,
+          ...(ketQuaTinh.dongHangList[idx]?.khuyenMaiDuocChon?.id
+            ? { khuyenMaiId: ketQuaTinh.dongHangList[idx].khuyenMaiDuocChon!.id }
+            : {}),
+        })),
+      };
+
       const kq = await posApi.taoQrThanhToan(
         tienQrPhan,
         mayId,
-        donHienTai?.id || taoUuidV7(),
+        donHienTai.id || taoUuidV7(),
         taoUuidV7(),
+        hoaDonPayload,
       );
       setPhienQr(kq);
     } catch (err) {
@@ -328,6 +392,9 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
       tenNhanVien,
       laOffline,
       thanhToan: danhSachTt,
+      hoaDonDaLuu: phienQr?.hoaDonId
+        ? { id: phienQr.hoaDonId, maHd: phienQr.maHoaDon || phienQr.noiDungCK }
+        : null,
     });
     if (kq.thanhCong) {
       onDong();
@@ -335,6 +402,22 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
       setLoi(kq.thongDiep);
     }
   };
+
+  // Tự động chốt hiển thị thành công & in bill ngay khi Webhook SePay đã lưu xong HoaDon
+  const [daTuChotQr, setDaTuChotQr] = useState(false);
+  useEffect(() => {
+    if (
+      !daTuChotQr &&
+      phienQr?.trangThai === 'XAC_NHAN_TU_DONG' &&
+      phienQr.hoaDonId &&
+      caHienTai &&
+      donHienTai?.dong.length
+    ) {
+      setDaTuChotQr(true);
+      void xuLyHoanTat();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phienQr?.trangThai, phienQr?.hoaDonId]);
 
   const menhGiaNhanh = [tongPhaiTra, 100000, 200000, 500000];
 

@@ -29,7 +29,9 @@ export function taoCauHinhAntdTheme(cheDo: CheDoGiaoDien): ThemeConfig {
       colorPrimaryHover: mau.nhanHover,
       colorPrimaryBg: mau.nhanNenNhat,
       colorPrimaryBorder: mau.nhanVien,
-      colorInfo: mau.nhanChinh,
+      colorInfo: laToi ? '#7ED957' : '#0D3B2E',
+      colorInfoBg: laToi ? '#13271F' : '#F0FDF4',
+      colorInfoBorder: laToi ? '#264A3B' : '#BBF7D0',
       colorSuccess: mau.thanhCong,
       colorWarning: mau.canhBao,
       colorError: mau.loi,
@@ -107,6 +109,13 @@ export function taoCauHinhAntdTheme(cheDo: CheDoGiaoDien): ThemeConfig {
       },
       Tag: {
         borderRadiusSM: DESIGN_TOKENS.boGoc.chip,
+      },
+      Alert: {
+        colorInfoBg: laToi ? '#13271F' : '#F0FDF4',
+        colorInfoBorder: laToi ? '#264A3B' : '#BBF7D0',
+        colorInfo: laToi ? '#7ED957' : '#0D3B2E',
+        colorTextHeading: laToi ? '#ECFDF3' : '#1F2937',
+        colorText: laToi ? '#D1DDD6' : '#1F2937',
       },
     },
   };

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Min } from 'class-validator';
 
 export class TaoQrDto {
   @ApiProperty({ description: 'Số tiền cần thanh toán (đồng nguyên)', example: 150000 })
@@ -16,6 +16,14 @@ export class TaoQrDto {
   @IsOptional()
   @IsString()
   thamChieuHoaDon?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Dữ liệu hóa đơn POS để backend tự động chốt & lưu HoaDon ngay khi Webhook SePay xác nhận tiền vào',
+  })
+  @IsOptional()
+  @IsObject()
+  hoaDon?: Record<string, unknown>;
 }
 
 export class XacNhanTayQrDto {

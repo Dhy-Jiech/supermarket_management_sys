@@ -82,8 +82,25 @@ export class DanhMucPosRepository {
           const chuanHoa = banChup.hangHoa.map((h) => ({
             ...h,
             tenKhongDau: h.tenKhongDau || boDauTiengViet(h.tenHang),
+            ...(banChup.tonKhoMap && h.loaiHang !== 'DICH_VU' && banChup.tonKhoMap[h.id] !== undefined
+              ? { tonKhaDung: banChup.tonKhoMap[h.id] }
+              : {}),
           }));
           await this.db.sanPham.bulkPut(chuanHoa);
+        }
+        if (banChup.tonKhoMap && Object.keys(banChup.tonKhoMap).length > 0) {
+          const tatCaSp = await this.db.sanPham.toArray();
+          const canCapNhatTon: SanPhamPos[] = [];
+          for (const sp of tatCaSp) {
+            if (sp.loaiHang === 'DICH_VU') continue;
+            const tonMoi = banChup.tonKhoMap[sp.id];
+            if (tonMoi !== undefined && sp.tonKhaDung !== tonMoi) {
+              canCapNhatTon.push({ ...sp, tonKhaDung: tonMoi });
+            }
+          }
+          if (canCapNhatTon.length > 0) {
+            await this.db.sanPham.bulkPut(canCapNhatTon);
+          }
         }
         if (banChup.donVi.length > 0) {
           await this.db.donVi.bulkPut(banChup.donVi);
@@ -247,6 +264,41 @@ export class DanhMucPosRepository {
 
   traCuuTheoMaVach(maVach: string): KetQuaTraMaVach | null {
     return this.mapMaVach.get((maVach || '').trim()) ?? null;
+  }
+
+  laySanPhamTheoId(hangHoaId: string): SanPhamPos | undefined {
+    return this.spTheoId.get(hangHoaId);
+  }
+
+  /**
+   * Trả về tồn khả dụng theo đơn vị cơ sở (null nếu hàng DICH_VU hoặc mock chưa khai báo tồn)
+   */
+  layTonKhaDungCoSo(hangHoaId: string): number | null {
+    const sp = this.spTheoId.get(hangHoaId);
+    if (!sp || sp.loaiHang === 'DICH_VU') return null;
+    return typeof sp.tonKhaDung === 'number' ? sp.tonKhaDung : null;
+  }
+
+  async capNhatTonKhaDungTam(tonKhoCapNhat: Record<string, number>): Promise<void> {
+    const canLuu: SanPhamPos[] = [];
+    for (const [id, ton] of Object.entries(tonKhoCapNhat)) {
+      const sp = this.spTheoId.get(id);
+      if (sp && sp.loaiHang !== 'DICH_VU') {
+        const capNhat = { ...sp, tonKhaDung: Math.max(0, Number(ton.toFixed(3))) };
+        this.spTheoId.set(id, capNhat);
+        canLuu.push(capNhat);
+      }
+    }
+    if (canLuu.length > 0) {
+      this.danhSachSanPham = this.danhSachSanPham.map((s) => this.spTheoId.get(s.id) ?? s);
+      for (const [mv, entry] of this.mapMaVach.entries()) {
+        const spMoi = this.spTheoId.get(entry.sanPham.id);
+        if (spMoi) {
+          this.mapMaVach.set(mv, { ...entry, sanPham: spMoi });
+        }
+      }
+      await this.db.sanPham.bulkPut(canLuu).catch(() => undefined);
+    }
   }
 
   layDonViCuaHang(hangHoaId: string): DonViPos[] {

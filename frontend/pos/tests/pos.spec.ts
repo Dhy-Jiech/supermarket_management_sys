@@ -694,4 +694,83 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     expect(kq4.tongGiamHoaDon).toBe(10240);
     expect(kq4.khuyenMaiHoaDonDuocChon?.tenKm).toBe('Giảm 10% đơn từ 100k');
   });
+
+  it('15. Chặn 3 lớp trên POS: Hết hàng, gộp nhiều ĐVT (Hộp + Thùng 12) không vượt tồn kho & Pre-check trước thanh toán', async () => {
+    // 1. Trường hợp sản phẩm hết hàng (tonKhaDung = 0) -> chặn quét mã & chặn thêm vào giỏ
+    await danhMucPosRepo.capNhatTonKhaDungTam({ 'hh-sua': 0 });
+    useGioHangStore.getState().taoDonLuuTamMoi();
+
+    const kqHetHang = await useGioHangStore
+      .getState()
+      .quetHoacNhapMaVach('8934673100112', true);
+    expect(kqHetHang.thanhCong).toBe(false);
+    expect(kqHetHang.thongDiep).toContain('đã hết hàng');
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('đã hết hàng');
+
+    // 2. Trường hợp gộp nhiều ĐVT của cùng 1 sản phẩm: Tồn kho còn đúng 14 Hộp
+    // Thêm 1 Thùng 12 (= 12 Hộp) + 2 Hộp lẻ (= 14 Hộp) -> Hợp lệ
+    await danhMucPosRepo.capNhatTonKhaDungTam({ 'hh-sua': 14 });
+    const kqThung = await useGioHangStore
+      .getState()
+      .quetHoacNhapMaVach('8934673100999', true);
+    expect(kqThung.thanhCong).toBe(true);
+
+    const kqHop1 = await useGioHangStore
+      .getState()
+      .quetHoacNhapMaVach('8934673100112', true);
+    const kqHop2 = await useGioHangStore
+      .getState()
+      .quetHoacNhapMaVach('8934673100112', true);
+    expect(kqHop1.thanhCong).toBe(true);
+    expect(kqHop2.thanhCong).toBe(true);
+
+    // Quét thêm 1 Hộp thứ 3 (12 + 3 = 15 > 14) -> Chặn ngay!
+    const kqVuotQuet = await useGioHangStore
+      .getState()
+      .quetHoacNhapMaVach('8934673100112', true);
+    expect(kqVuotQuet.thanhCong).toBe(false);
+    expect(kqVuotQuet.thongDiep).toContain('Không đủ tồn kho');
+
+    const donHienTai = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    const dongHop = donHienTai.dong.find((d) => d.donViId === 'dv-sua-hop')!;
+    expect(dongHop.soLuong).toBe(2);
+
+    // Bấm [+] tăng từ 2 Hộp lên 3 Hộp -> Chặn!
+    useGioHangStore.getState().capNhatSoLuongDong(dongHop.dongId, 3);
+    const donSauTang = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    expect(donSauTang.dong.find((d) => d.dongId === dongHop.dongId)!.soLuong).toBe(2);
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('tối đa còn 14');
+
+    // Đổi dòng 2 Hộp sang đơn vị Thùng 12 (12 + 2*12 = 36 > 14) -> Chặn!
+    useGioHangStore.getState().doiDonViDong(dongHop.dongId, 'dv-sua-thung');
+    const donSauDoiDv = useGioHangStore
+      .getState()
+      .danhSachDon.find((d) => d.id === useGioHangStore.getState().donDangChonId)!;
+    expect(donSauDoiDv.dong.find((d) => d.dongId === dongHop.dongId)!.donViId).toBe('dv-sua-hop');
+
+    // 3. Lớp 2 Pre-check: Nếu tồn kho thực tế vừa tụt xuống còn 10 Hộp (nhỏ hơn 14 Hộp trong giỏ) -> Chặn mở thanh toán!
+    await danhMucPosRepo.capNhatTonKhaDungTam({ 'hh-sua': 10 });
+    const choPhepMo = await useGioHangStore.getState().kiemTraTruocMoThanhToan({
+      caId: 'ca-test-01',
+      mayId: 'POS-01',
+      laOffline: true,
+      phuongThuc: 'TIEN_MAT',
+    });
+    expect(choPhepMo).toBe(false);
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('tối đa còn 10');
+
+    // Chặn mở QR SePay khi đang Offline
+    await danhMucPosRepo.capNhatTonKhaDungTam({ 'hh-sua': 20 });
+    const choPhepQrOffline = await useGioHangStore.getState().kiemTraTruocMoThanhToan({
+      caId: 'ca-test-01',
+      mayId: 'POS-01',
+      laOffline: true,
+      phuongThuc: 'CHUYEN_KHOAN',
+    });
+    expect(choPhepQrOffline).toBe(false);
+  });
 });

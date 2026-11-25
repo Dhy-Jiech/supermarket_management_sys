@@ -54,6 +54,12 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
     }
   }, [mo, taiDuLieuBanDau]);
 
+  useEffect(() => {
+    if (!loi && !thongBao) return;
+    const t = setTimeout(() => xoaThongBao(), loi ? 4500 : 3500);
+    return () => clearTimeout(t);
+  }, [loi, thongBao, xoaThongBao]);
+
   const dsDongLoc = useMemo(() => {
     if (!phieuHienTai) return [];
     const q = tuKhoa.trim().toLowerCase();

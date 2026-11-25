@@ -79,6 +79,10 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   // Ca làm việc & Hóa đơn & Thanh toán
   DANG_MO: { nhan: 'Đang mở ca', mau: 'blue' },
   DA_KET: { nhan: 'Đã kết ca', mau: 'green' },
+  KHONG_CHENH_LECH: { nhan: 'Không chênh lệch', mau: 'green' },
+  CHUA_XU_LY: { nhan: 'Chưa xử lý', mau: 'orange' },
+  DA_TIM_DU: { nhan: 'Đã tìm đủ', mau: 'green' },
+  DA_XAC_NHAN_CHENH_LECH: { nhan: 'Đã xác nhận chênh lệch', mau: 'blue' },
   DA_THANH_TOAN: { nhan: 'Đã thanh toán', mau: 'green' },
   CHO_THANH_TOAN: { nhan: 'Chờ thanh toán', mau: 'orange' },
   XAC_NHAN_TU_DONG: { nhan: 'Xác nhận tự động', mau: 'green' },

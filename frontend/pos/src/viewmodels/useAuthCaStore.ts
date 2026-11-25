@@ -27,23 +27,41 @@ function luuNguoiDung(nd: ThongTinNguoiDungPos | null): void {
 }
 
 export interface KetQuaKetCa {
-  ca: Record<string, unknown>;
+  id?: string;
+  maCa?: string;
+  trangThai?: string;
+  yeuCauGiaiTrinh?: boolean;
+  quyDauCa?: number;
+  doanhThuTienMat?: number;
+  doanhThuChuyenKhoan?: number;
+  tongDoanhThuCa?: number;
+  tienMatDuKien?: number;
+  tienMatThucTe?: number;
+  chenhLech?: number;
+  lyDoChenhLech?: string | null;
+  trangThaiXuLyChenhLech?: string;
+  ca?: Record<string, unknown>;
   dongDoiSoat: Array<{
     id: string;
     phuongThuc: string;
     tienHeThong: number;
     tienThucTe: number;
+    soTienHeThong?: number;
+    soTienThucTe?: number;
     chenhLech: number;
     vuotNguong: boolean;
+    daXacNhan?: boolean;
     lyDoGiaiTrinh?: string | null;
   }>;
   bienBan?: Record<string, unknown> | null;
+  bienBanKetCa?: Record<string, unknown> | null;
 }
 
 interface AuthCaState {
   nguoiDung: ThongTinNguoiDungPos | null;
   mayId: string;
   caHienTai: CaLamViecPos | null;
+  caChoXacNhan: { id: string; maCa: string; thoiGianMo: string } | null;
   dangTai: boolean;
   loi: string | null;
   ketQuaKetCa: KetQuaKetCa | null;
@@ -59,12 +77,14 @@ interface AuthCaState {
   dongKetQuaKetCa: () => void;
   xinTokenDuyetPin: (maPin: string) => Promise<string>;
   coQuyen: (maQuyen: string) => boolean;
+  xoaLoi: () => void;
 }
 
 export const useAuthCaStore = create<AuthCaState>((set, get) => ({
   nguoiDung: docNguoiDungLuu(),
   mayId: docPhienLuu()?.mayId || 'POS-01',
   caHienTai: null,
+  caChoXacNhan: null,
   dangTai: false,
   loi: null,
   ketQuaKetCa: null,
@@ -133,7 +153,22 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
   taiCaHienTai: async () => {
     try {
       const ca = await posApi.layCaHienTai();
-      set({ caHienTai: ca });
+      if (ca && ca.trangThai === 'CHO_XAC_NHAN') {
+        // Ca cũ đang chờ Quản lý xác nhận -> giữ cảnh báo và cho phép mở ca mới ngay
+        set({
+          caHienTai: null,
+          caChoXacNhan: ca.caChoXacNhan ?? {
+            id: ca.id,
+            maCa: ca.maCa || ca.id.slice(0, 8),
+            thoiGianMo: ca.thoiGianMo,
+          },
+        });
+      } else {
+        set({
+          caHienTai: ca,
+          caChoXacNhan: ca?.caChoXacNhan ?? null,
+        });
+      }
     } catch {
       // Giữ trạng thái hiện tại nếu đang offline
     }
@@ -143,7 +178,11 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
     set({ dangTai: true, loi: null });
     try {
       const ca = await posApi.moCa(Math.round(quyDauCa), get().mayId);
-      set({ caHienTai: ca, dangTai: false });
+      set({
+        caHienTai: ca,
+        caChoXacNhan: ca?.caChoXacNhan ?? get().caChoXacNhan,
+        dangTai: false,
+      });
       return true;
     } catch (err) {
       const msg = err instanceof LoiApiPos ? err.thongDiep : 'Không thể mở ca';
@@ -163,12 +202,28 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
           ? { chuyenKhoan: Math.round(tienDem.chuyenKhoan) }
           : {}),
       })) as unknown as KetQuaKetCa;
+      const dongChuan = (kq.dongDoiSoat || []).map((d) => ({
+        ...d,
+        tienHeThong: d.tienHeThong ?? d.soTienHeThong ?? 0,
+        tienThucTe: d.tienThucTe ?? d.soTienThucTe ?? 0,
+        vuotNguong: d.vuotNguong ?? (d.chenhLech !== 0 && !d.daXacNhan),
+      }));
+      const kqChuan: KetQuaKetCa = {
+        ...kq,
+        id: kq.id || (kq.ca as { id?: string } | undefined)?.id || ca.id,
+        maCa: kq.maCa || ca.maCa,
+        dongDoiSoat: dongChuan,
+      };
       set({
         dangTai: false,
-        ketQuaKetCa: kq,
-        caHienTai: null,
+        ketQuaKetCa: kqChuan,
+        caHienTai: kqChuan.trangThai === 'DA_KET' || kqChuan.trangThai === 'CHO_XAC_NHAN' ? null : ca,
+        caChoXacNhan:
+          kqChuan.trangThai === 'CHO_XAC_NHAN'
+            ? { id: ca.id, maCa: ca.maCa || ca.id.slice(0, 8), thoiGianMo: ca.thoiGianMo }
+            : get().caChoXacNhan,
       });
-      return kq;
+      return kqChuan;
     } catch (err) {
       const msg = err instanceof LoiApiPos ? err.thongDiep : 'Lỗi kết ca';
       set({ dangTai: false, loi: msg });
@@ -177,12 +232,37 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
   },
 
   giaiTrinhCa: async (dong) => {
-    const caId = (get().ketQuaKetCa?.ca as { id?: string } | undefined)?.id;
+    const kqHienTai = get().ketQuaKetCa;
+    const caId =
+      kqHienTai?.id || (kqHienTai?.ca as { id?: string } | undefined)?.id || get().caHienTai?.id;
     if (!caId) return false;
     set({ dangTai: true, loi: null });
     try {
       const kq = (await posApi.giaiTrinhCa(caId, dong)) as unknown as KetQuaKetCa;
-      set({ dangTai: false, ketQuaKetCa: kq });
+      const kqChuan: KetQuaKetCa = {
+        ...kqHienTai,
+        ...kq,
+        id: kq.id || caId,
+        dongDoiSoat: (kq.dongDoiSoat || kqHienTai?.dongDoiSoat || []).map((d) => ({
+          ...d,
+          tienHeThong: d.tienHeThong ?? d.soTienHeThong ?? 0,
+          tienThucTe: d.tienThucTe ?? d.soTienThucTe ?? 0,
+          vuotNguong: d.vuotNguong ?? false,
+        })),
+      };
+      set({
+        dangTai: false,
+        ketQuaKetCa: kqChuan,
+        caHienTai: null,
+        caChoXacNhan:
+          kqChuan.trangThai === 'CHO_XAC_NHAN'
+            ? {
+                id: caId,
+                maCa: kqChuan.maCa || caId.slice(0, 8),
+                thoiGianMo: new Date().toISOString(),
+              }
+            : get().caChoXacNhan,
+      });
       return true;
     } catch (err) {
       const msg = err instanceof LoiApiPos ? err.thongDiep : 'Lỗi gửi giải trình';
@@ -208,5 +288,7 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
       [];
     return Array.isArray(dsQuyen) && dsQuyen.includes(maQuyen);
   },
+
+  xoaLoi: () => set({ loi: null }),
 }));
 

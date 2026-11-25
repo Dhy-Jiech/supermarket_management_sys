@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckOutlined,
   CloseOutlined,
@@ -31,7 +31,15 @@ import {
 import { useKhoCanDateQueries } from '../../viewmodels/useQuanTriQueries';
 import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
 
-export const KhoCanDatePage: React.FC = () => {
+interface KhoCanDatePageProps {
+  tabBanDau?: string;
+  thongBaoNoiBatId?: string | null;
+}
+
+export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
+  tabBanDau,
+  thongBaoNoiBatId,
+}) => {
   const {
     tonKho,
     loHang,
@@ -45,7 +53,22 @@ export const KhoCanDatePage: React.FC = () => {
     huyPhieuHuy,
   } = useKhoCanDateQueries();
 
-  const [tabDangChon, setTabDangChon] = useState<string>('lo-hang');
+  const [tabDangChon, setTabDangChon] = useState<string>(tabBanDau || 'lo-hang');
+
+  useEffect(() => {
+    if (tabBanDau) {
+      setTabDangChon(tabBanDau);
+    }
+  }, [tabBanDau, thongBaoNoiBatId]);
+
+  useEffect(() => {
+    if (tabDangChon !== 'canh-bao' || !thongBaoNoiBatId) return;
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-row-key="${thongBaoNoiBatId}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [tabDangChon, thongBaoNoiBatId, canhBao.data]);
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
   const [locTon, setLocTon] = useState<'tat-ca' | 'con-ton' | 'het-ton'>('tat-ca');
@@ -401,6 +424,15 @@ export const KhoCanDatePage: React.FC = () => {
                     dataSource={dsCanhBaoLoc}
                     pagination={{ pageSize: 10 }}
                     scroll={{ x: 820 }}
+                    onRow={(record) => ({
+                      style:
+                        thongBaoNoiBatId && record.id === thongBaoNoiBatId
+                          ? {
+                              background: 'var(--ds-accent-soft)',
+                              boxShadow: 'inset 3px 0 0 var(--ds-accent)',
+                            }
+                          : undefined,
+                    })}
                     columns={[
                       {
                         title: 'Loại',

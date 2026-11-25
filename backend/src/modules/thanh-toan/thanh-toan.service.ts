@@ -1,6 +1,8 @@
 import {
   Injectable,
   Inject,
+  Optional,
+  Logger,
   NotFoundException,
   ConflictException,
   UnprocessableEntityException,
@@ -14,22 +16,30 @@ import {
   GiaoDichChuanHoa,
 } from '../../ports/dich-vu-thanh-toan.port';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { BanHangService } from '../ban-hang/ban-hang.service';
+import type { TaoHoaDonDto } from '../ban-hang/dto/ban-hang.dto';
 import { TaoQrDto, XacNhanTayQrDto } from './dto/thanh-toan.dto';
 import {
   TrangThaiQR,
+  TrangThaiCa,
+  PhuongThucTT,
   LoaiCanhBao,
   NhomThongBao,
   MucDoNghiemTrong,
+  Prisma,
 } from '@prisma/client';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class ThanhToanService {
+  private readonly logger = new Logger(ThanhToanService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(DICH_VU_THANH_TOAN_PORT)
     private readonly dichVuThanhToan: DichVuThanhToan,
     private readonly realtimeGateway: RealtimeGateway,
+    @Optional() private readonly banHangService?: BanHangService,
   ) {}
 
   /**
@@ -88,6 +98,72 @@ export class ThanhToanService {
     }
 
     const soTienBigInt = BigInt(dto.soTien);
+
+    // Tác vụ 1 & 3 (Lớp 2 Pre-check): Nếu POS gửi kèm dữ liệu hóa đơn, kiểm tra ĐẦY ĐỦ tồn kho FEFO,
+    // sản phẩm đang bán, khuyến mãi hợp lệ và chốt ca TRƯỚC KHI sinh mã QR SePay!
+    let duLieuHoaDonLuu: Prisma.InputJsonValue | undefined;
+    if (dto.hoaDon && typeof dto.hoaDon === 'object') {
+      const hdPayload = { ...dto.hoaDon } as Record<string, unknown>;
+      const caIdGuiLen = typeof hdPayload.caId === 'string' ? hdPayload.caId : '';
+      let caSuDungId = caIdGuiLen;
+
+      if (this.banHangService && Array.isArray(hdPayload.dong)) {
+        await this.banHangService.kiemTraTruocThanhToan(chiNhanhId, nguoiTaoId, {
+          caId: caIdGuiLen,
+          maMay: (hdPayload.maMay as string) || dto.mayId,
+          dong: hdPayload.dong as Array<{
+            dongId?: string;
+            hangHoaId: string;
+            donViId: string;
+            soLuong: number;
+            donGia: number;
+            khuyenMaiId?: string;
+          }>,
+          khuyenMaiHoaDonId:
+            typeof hdPayload.khuyenMaiHoaDonId === 'string'
+              ? hdPayload.khuyenMaiHoaDonId
+              : undefined,
+        });
+      }
+
+      if (caIdGuiLen) {
+        const caGui = await this.prisma.caLamViec.findFirst({
+          where: { id: caIdGuiLen, chi_nhanh_id: chiNhanhId },
+        });
+        if (caGui && caGui.trang_thai === TrangThaiCa.CHO_XAC_NHAN) {
+          let caMoi = await this.prisma.caLamViec.findFirst({
+            where: {
+              chi_nhanh_id: chiNhanhId,
+              nhan_vien_id: nguoiTaoId,
+              trang_thai: TrangThaiCa.DANG_MO,
+            },
+            orderBy: { thoi_gian_mo: 'desc' },
+          });
+          if (!caMoi) {
+            caMoi = await this.prisma.caLamViec.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                ma_ca: `CA-${dto.mayId}-${Date.now().toString().slice(-6)}`,
+                nhan_vien_id: nguoiTaoId,
+                may_id: dto.mayId,
+                quy_dau_ca: 0n,
+                trang_thai: TrangThaiCa.DANG_MO,
+                tao_boi: nguoiTaoId,
+              },
+            });
+          }
+          caSuDungId = caMoi.id;
+        }
+      }
+
+      duLieuHoaDonLuu = {
+        ...hdPayload,
+        caId: caSuDungId,
+        maMay: (hdPayload.maMay as string) || dto.mayId,
+        nguoiBanId: nguoiTaoId,
+      } as Prisma.InputJsonValue;
+    }
+
     const { duongDanAnhQr } = await this.dichVuThanhToan.taoQRDong(
       dto.soTien,
       noiDungCk,
@@ -104,6 +180,7 @@ export class ThanhToanService {
           thoi_gian_het_han: thoiGianHetHan,
           tu_dong: true,
           may_id: dto.mayId,
+          du_lieu_hoa_don: duLieuHoaDonLuu,
           tao_boi: nguoiTaoId,
         },
       });
@@ -116,6 +193,7 @@ export class ThanhToanService {
         trangThai: banGhi.trang_thai_qr,
         thoiGianHetHan: banGhi.thoi_gian_het_han.toISOString(),
         mayId: banGhi.may_id,
+        hoaDonId: banGhi.hoa_don_id,
       };
 
       await tx.khoaChongTrung.create({
@@ -162,7 +240,104 @@ export class ThanhToanService {
       return this.chuanHoaQr(daHetHan);
     }
 
-    return this.chuanHoaQr(qr);
+    return this.chuanHoaQr(qr, await this.layMaHoaDonNeuCo(qr.hoa_don_id));
+  }
+
+  private async layMaHoaDonNeuCo(hoaDonId?: string | null): Promise<string | null> {
+    if (!hoaDonId) return null;
+    const hd = await this.prisma.hoaDon.findUnique({
+      where: { id: hoaDonId },
+      select: { ma_hd: true },
+    });
+    return hd?.ma_hd ?? null;
+  }
+
+  private async tuDongLuuHoaDonChoQr(qr: {
+    id: string;
+    chi_nhanh_id: string;
+    so_tien: bigint;
+    may_id: string;
+    hoa_don_id: string | null;
+    du_lieu_hoa_don: Prisma.JsonValue | null;
+    tao_boi: string | null;
+  }): Promise<{ hoaDonId: string; maHoaDon: string } | null> {
+    if (!this.banHangService || !qr.du_lieu_hoa_don) {
+      if (qr.hoa_don_id) {
+        const maHd = await this.layMaHoaDonNeuCo(qr.hoa_don_id);
+        return maHd ? { hoaDonId: qr.hoa_don_id, maHoaDon: maHd } : null;
+      }
+      return null;
+    }
+
+    if (qr.hoa_don_id) {
+      const maHd = await this.layMaHoaDonNeuCo(qr.hoa_don_id);
+      if (maHd) return { hoaDonId: qr.hoa_don_id, maHoaDon: maHd };
+    }
+
+    try {
+      const raw = qr.du_lieu_hoa_don as Record<string, unknown>;
+      const nguoiBanId =
+        (typeof raw.nguoiBanId === 'string' && raw.nguoiBanId) || qr.tao_boi || '';
+      const tienMatKemTheo = Number(raw.tienMatKemTheo ?? 0);
+      const tienKhachDuaMat = Number(raw.tienKhachDuaMat ?? tienMatKemTheo);
+
+      const thanhToan: Array<{
+        phuongThuc: PhuongThucTT;
+        soTien: number;
+        qrId?: string;
+        tienKhachDua?: number;
+      }> = [];
+      if (tienMatKemTheo > 0) {
+        thanhToan.push({
+          phuongThuc: PhuongThucTT.TIEN_MAT,
+          soTien: Math.round(tienMatKemTheo),
+          tienKhachDua: Math.round(tienKhachDuaMat),
+        });
+      }
+      thanhToan.push({
+        phuongThuc: PhuongThucTT.CHUYEN_KHOAN,
+        soTien: Number(qr.so_tien),
+        qrId: qr.id,
+      });
+
+      const dtoHoaDon: TaoHoaDonDto = {
+        id:
+          typeof raw.id === 'string' && raw.id.trim()
+            ? raw.id.trim()
+            : crypto.randomUUID(),
+        caId: String(raw.caId || ''),
+        maMay: String(raw.maMay || qr.may_id),
+        khachHang: raw.khachHang as TaoHoaDonDto['khachHang'],
+        mucVoucherId: typeof raw.mucVoucherId === 'string' ? raw.mucVoucherId : undefined,
+        giuDiemId: typeof raw.giuDiemId === 'string' ? raw.giuDiemId : undefined,
+        giamTay: (raw.giamTay ?? raw.giamGiaTay) as TaoHoaDonDto['giamTay'],
+        dong: (Array.isArray(raw.dong) ? raw.dong : []) as TaoHoaDonDto['dong'],
+        thanhToan,
+      };
+
+      const hd = (await this.banHangService.taoHoaDon(
+        qr.chi_nhanh_id,
+        nguoiBanId,
+        'QUAN_LY',
+        raw.coTokenDuyet ? nguoiBanId : undefined,
+        `qr-auto-${qr.id}`,
+        dtoHoaDon,
+      )) as { id: string; maHd: string };
+
+      if (hd?.id) {
+        await this.prisma.chuyenKhoanQR.update({
+          where: { id: qr.id },
+          data: { hoa_don_id: hd.id },
+        });
+        return { hoaDonId: hd.id, maHoaDon: hd.maHd };
+      }
+      return null;
+    } catch (err) {
+      this.logger.error(
+        `Lỗi tự động lưu hóa đơn cho QR ${qr.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    }
   }
 
   /**
@@ -269,12 +444,18 @@ export class ThanhToanService {
         return qrCapNhat;
       });
 
-      // Phát thông báo realtime tới máy POS tạo QR
+      // Tác vụ 1: Tự động chốt và lưu chính thức HoaDon + trừ kho FEFO ngay tại backend
+      // (không phụ thuộc vào việc frontend POS gọi thêm API lưu hóa đơn)
+      const hdDaLuu = await this.tuDongLuuHoaDonChoQr(ketQua);
+
+      // Phát thông báo realtime tới máy POS tạo QR kèm hoaDonId & maHoaDon
       this.realtimeGateway.phatThanhToanQrXacNhan(ketQua.may_id, {
         qrId: ketQua.id,
         soTien: Number(ketQua.so_tien),
         maGiaoDich: giaoDich.maGiaoDich,
         tuDong: true,
+        hoaDonId: hdDaLuu?.hoaDonId ?? ketQua.hoa_don_id ?? null,
+        maHoaDon: hdDaLuu?.maHoaDon ?? null,
       });
 
       return {
@@ -282,6 +463,8 @@ export class ThanhToanService {
         trungLap: false,
         trangThaiKhop: 'DA_KHOP',
         qrId: ketQua.id,
+        hoaDonId: hdDaLuu?.hoaDonId ?? ketQua.hoa_don_id ?? null,
+        maHoaDon: hdDaLuu?.maHoaDon ?? null,
       };
     }
 
@@ -412,14 +595,21 @@ export class ThanhToanService {
       return banGhi;
     });
 
+    const hdDaLuu = await this.tuDongLuuHoaDonChoQr(capNhat);
+
     this.realtimeGateway.phatThanhToanQrXacNhan(capNhat.may_id, {
       qrId: capNhat.id,
       soTien: Number(capNhat.so_tien),
       maGiaoDich: null,
       tuDong: false,
+      hoaDonId: hdDaLuu?.hoaDonId ?? capNhat.hoa_don_id ?? null,
+      maHoaDon: hdDaLuu?.maHoaDon ?? null,
     });
 
-    return this.chuanHoaQr(capNhat);
+    return this.chuanHoaQr(
+      { ...capNhat, hoa_don_id: hdDaLuu?.hoaDonId ?? capNhat.hoa_don_id },
+      hdDaLuu?.maHoaDon ?? null,
+    );
   }
 
   /**
@@ -482,19 +672,23 @@ export class ThanhToanService {
     return { soQrHetHan: ketQua.count };
   }
 
-  private chuanHoaQr(qr: {
-    id: string;
-    ma_qr: string;
-    noi_dung_ck: string;
-    so_tien: bigint;
-    trang_thai_qr: TrangThaiQR;
-    thoi_gian_het_han: Date;
-    ma_giao_dich: string | null;
-    tu_dong: boolean;
-    ly_do_xac_nhan_tay: string | null;
-    nguoi_xac_nhan_id: string | null;
-    may_id: string;
-  }) {
+  private chuanHoaQr(
+    qr: {
+      id: string;
+      ma_qr: string;
+      noi_dung_ck: string;
+      so_tien: bigint;
+      trang_thai_qr: TrangThaiQR;
+      thoi_gian_het_han: Date;
+      ma_giao_dich: string | null;
+      tu_dong: boolean;
+      ly_do_xac_nhan_tay: string | null;
+      nguoi_xac_nhan_id: string | null;
+      may_id: string;
+      hoa_don_id?: string | null;
+    },
+    maHoaDon?: string | null,
+  ) {
     return {
       id: qr.id,
       maQR: qr.ma_qr,
@@ -507,6 +701,8 @@ export class ThanhToanService {
       lyDoXacNhanTay: qr.ly_do_xac_nhan_tay,
       nguoiXacNhanId: qr.nguoi_xac_nhan_id,
       mayId: qr.may_id,
+      hoaDonId: qr.hoa_don_id ?? null,
+      maHoaDon: maHoaDon ?? null,
     };
   }
 }

@@ -371,6 +371,9 @@ export class DanhMucService {
       });
     }
 
+    const dauNgayHomNay = new Date();
+    dauNgayHomNay.setHours(0, 0, 0, 0);
+
     // 1. Kiểm tra trong bảng don_vi_quy_doi (bao gồm cả đơn vị cơ sở)
     const donVi = await this.prisma.donViQuyDoi.findFirst({
       where: {
@@ -383,7 +386,11 @@ export class DanhMucService {
           include: {
             nhom_hang: true,
             lo_hangs: {
-              where: { trang_thai: { not: TrangThaiLo.HET_HAN } },
+              where: {
+                trang_thai: { not: TrangThaiLo.HET_HAN },
+                so_luong_ton: { gt: 0 },
+                OR: [{ han_su_dung: null }, { han_su_dung: { gte: dauNgayHomNay } }],
+              },
               orderBy: [
                 { han_su_dung: 'asc' },
                 { ngay_nhap: 'asc' },
@@ -450,7 +457,11 @@ export class DanhMucService {
         nhom_hang: true,
         don_vi_quy_dois: true,
         lo_hangs: {
-          where: { trang_thai: { not: TrangThaiLo.HET_HAN } },
+          where: {
+            trang_thai: { not: TrangThaiLo.HET_HAN },
+            so_luong_ton: { gt: 0 },
+            OR: [{ han_su_dung: null }, { han_su_dung: { gte: dauNgayHomNay } }],
+          },
         },
       },
     });

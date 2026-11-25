@@ -845,6 +845,8 @@ export const quanTriApi = {
     const res = await httpClient.get<RawObj[]>('/ca-lam-viec');
     return (res.data || []).map((r) => {
       const nv = (r.nhanVien || r.nguoiMo || {}) as RawObj;
+      const dongDoiSoatRaw = Array.isArray(r.dongDoiSoat) ? (r.dongDoiSoat as RawObj[]) : [];
+      const bbRaw = (r.bienBanKetCa || null) as RawObj | null;
       return {
         id: str(r.id),
         maCa: str(r.maCa),
@@ -853,13 +855,53 @@ export const quanTriApi = {
         thoiGianMo: str(r.thoiGianMo),
         thoiGianKet: r.thoiGianKet != null ? str(r.thoiGianKet) : null,
         quyDauCa: num(r.quyDauCa),
+        doanhThuTienMat: num(r.doanhThuTienMat),
+        doanhThuChuyenKhoan: num(r.doanhThuChuyenKhoan),
+        tongDoanhThuCa: num(r.tongDoanhThuCa),
         tienMatDemDuoc: r.tienMatDemDuoc != null ? num(r.tienMatDemDuoc) : null,
+        tienDuKien: r.tienDuKien != null ? num(r.tienDuKien) : null,
+        tienThucTe: r.tienThucTe != null ? num(r.tienThucTe) : null,
+        chenhLech: r.chenhLech != null ? num(r.chenhLech) : null,
+        lyDoChenhLech: r.lyDoChenhLech != null ? str(r.lyDoChenhLech) : null,
+        trangThaiXuLyChenhLech: str(
+          r.trangThaiXuLyChenhLech,
+          'KHONG_CHENH_LECH',
+        ) as CaLamViecQt['trangThaiXuLyChenhLech'],
+        ghiChuXuLyChenhLech: r.ghiChuXuLyChenhLech != null ? str(r.ghiChuXuLyChenhLech) : null,
+        thoiGianXacNhan: r.thoiGianXacNhan != null ? str(r.thoiGianXacNhan) : null,
         trangThai: str(r.trangThai),
+        dongDoiSoat: dongDoiSoatRaw.map((d) => ({
+          id: str(d.id),
+          phuongThuc: str(d.phuongThuc),
+          soTienHeThong: num(d.soTienHeThong),
+          soTienThucTe: num(d.soTienThucTe),
+          chenhLech: num(d.chenhLech),
+          lyDoGiaiTrinh: d.lyDoGiaiTrinh != null ? str(d.lyDoGiaiTrinh) : null,
+          daXacNhan: Boolean(d.daXacNhan),
+        })),
+        bienBanKetCa: bbRaw
+          ? {
+              maBb: str(bbRaw.maBb),
+              tongDoanhThu: num(bbRaw.tongDoanhThu),
+              tongChenhLech: num(bbRaw.tongChenhLech),
+              ghiChu: bbRaw.ghiChu != null ? str(bbRaw.ghiChu) : null,
+            }
+          : null,
       };
     });
   },
   async xacNhanChenhLechCa(id: string, ghiChu?: string) {
     const res = await httpClient.post(`/ca-lam-viec/${id}/xac-nhan-chenh-lech`, { ghiChu });
+    return res.data;
+  },
+  async xuLyChenhLechCa(
+    id: string,
+    body: {
+      trangThaiXuLyChenhLech: 'CHUA_XU_LY' | 'DA_TIM_DU' | 'DA_XAC_NHAN_CHENH_LECH';
+      ghiChuXuLyChenhLech?: string;
+    },
+  ) {
+    const res = await httpClient.patch(`/ca-lam-viec/${id}/xu-ly-chenh-lech`, body);
     return res.data;
   },
   async xoaCaLamViec(id: string) {

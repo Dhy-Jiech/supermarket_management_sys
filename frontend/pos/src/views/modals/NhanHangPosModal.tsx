@@ -26,6 +26,7 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
     capNhatDong,
     xoaDong,
     guiPhieuNhanHang,
+    xoaThongBao,
   } = useNhanHangPosStore();
 
   const [maQuet, setMaQuet] = useState('');
@@ -35,6 +36,12 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
       void napDuLieuBanDau();
     }
   }, [mo, napDuLieuBanDau]);
+
+  useEffect(() => {
+    if (!loi && !thongBao) return;
+    const t = setTimeout(() => xoaThongBao(), loi ? 4500 : 3500);
+    return () => clearTimeout(t);
+  }, [loi, thongBao, xoaThongBao]);
 
   const duKien = useMemo(() => {
     let coThieu = false;

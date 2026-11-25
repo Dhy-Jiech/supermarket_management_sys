@@ -60,7 +60,7 @@ export class BanHangService {
         ? { cap_nhat_luc: { gt: mocThoiGian } }
         : {};
 
-    const [hangHoas, donVis, khuyenMais, cauHinhs, mucVouchers] =
+    const [hangHoas, donVis, khuyenMais, cauHinhs, mucVouchers, tonTheoHangRows, tatCaCombos] =
       await Promise.all([
         this.prisma.hangHoa.findMany({
           where: {
@@ -102,10 +102,55 @@ export class BanHangService {
           },
           orderBy: { so_diem_can: 'asc' },
         }),
+        this.prisma.$queryRaw<Array<{ hang_hoa_id: string; ton_kha_dung: unknown }>>`
+          SELECT hang_hoa_id, COALESCE(SUM(so_luong_ton), 0) AS ton_kha_dung
+          FROM lo_hang
+          WHERE chi_nhanh_id = ${chiNhanhId}::uuid
+            AND trang_thai != 'HET_HAN'
+            AND so_luong_ton > 0
+            AND (han_su_dung IS NULL OR han_su_dung >= CURRENT_DATE)
+          GROUP BY hang_hoa_id;
+        `,
+        this.prisma.combo.findMany({
+          where: { hang_hoa: { chi_nhanh_id: chiNhanhId } },
+          include: { chi_tiet_combos: true },
+        }),
       ]);
+
+    const tonDonLeMap = new Map<string, number>();
+    for (const r of tonTheoHangRows) {
+      tonDonLeMap.set(r.hang_hoa_id, Number(Number(r.ton_kha_dung || 0).toFixed(3)));
+    }
+
+    const tonKhoMap: Record<string, number> = {};
+    const tatCaSpId = await this.prisma.hangHoa.findMany({
+      where: { chi_nhanh_id: chiNhanhId, da_xoa_vinh_vien_luc: null },
+      select: { id: true, loai_hang: true },
+    });
+    const comboTheoHangId = new Map(tatCaCombos.map((c) => [c.hang_hoa_id, c]));
+    for (const sp of tatCaSpId) {
+      if (sp.loai_hang === 'DICH_VU') continue;
+      if (sp.loai_hang === 'COMBO') {
+        const cb = comboTheoHangId.get(sp.id);
+        if (cb && cb.chi_tiet_combos.length > 0) {
+          let minBo = Infinity;
+          for (const tp of cb.chi_tiet_combos) {
+            const canTp = Number(tp.so_luong);
+            const coTp = tonDonLeMap.get(tp.hang_hoa_id) ?? 0;
+            if (canTp > 0) minBo = Math.min(minBo, Math.floor(coTp / canTp));
+          }
+          tonKhoMap[sp.id] = Number.isFinite(minBo) ? Math.max(0, minBo) : 0;
+        } else {
+          tonKhoMap[sp.id] = tonDonLeMap.get(sp.id) ?? 0;
+        }
+      } else {
+        tonKhoMap[sp.id] = tonDonLeMap.get(sp.id) ?? 0;
+      }
+    }
 
     return {
       capNhatDen: capNhatDen.toISOString(),
+      tonKhoMap,
       hangHoa: hangHoas.map((h) => {
         const nhomNgungBan = Boolean(
           h.nhom_hang &&
@@ -117,6 +162,8 @@ export class BanHangService {
           daXoaMem || h.trang_thai !== 'DANG_BAN' || nhomNgungBan
             ? 'NGUNG_BAN'
             : 'DANG_BAN';
+        const tonKhaDung =
+          h.loai_hang === 'DICH_VU' ? null : (tonKhoMap[h.id] ?? 0);
         return {
           id: h.id,
           maHang: h.ma_hang,
@@ -132,6 +179,7 @@ export class BanHangService {
           trangThaiNhom: nhomNgungBan ? 'NGUNG_BAN' : 'DANG_BAN',
           daXoa: trangThaiHieuLuc !== 'DANG_BAN',
           daXoaMem,
+          tonKhaDung,
           giaCombo: h.combo_root ? Number(h.combo_root.gia_combo) : null,
           capNhatLuc: h.cap_nhat_luc.toISOString(),
         };
@@ -179,6 +227,253 @@ export class BanHangService {
         soTienGiam: Number(mv.so_tien_giam),
         kichHoat: mv.kich_hoat,
       })),
+    };
+  }
+
+  /**
+   * Lớp 2 (Pre-check): Kiểm tra toàn diện giỏ hàng TRƯỚC KHI mở thanh toán Tiền mặt hoặc sinh mã QR SePay.
+   * Kiểm tra: giỏ không rỗng, SL > 0, ca hợp lệ, sản phẩm/danh mục đang bán, tồn FEFO còn hạn (gộp mọi UOM + COMBO) và khuyến mãi hợp lệ.
+   */
+  async kiemTraTruocThanhToan(
+    chiNhanhId: string,
+    _nguoiBanId: string,
+    dto: {
+      caId: string;
+      maMay: string;
+      dong: Array<{
+        dongId?: string;
+        hangHoaId: string;
+        donViId: string;
+        soLuong: number;
+        donGia: number;
+        khuyenMaiId?: string;
+      }>;
+      khuyenMaiHoaDonId?: string;
+    },
+  ) {
+    if (!dto.dong || dto.dong.length === 0) {
+      throw new BadRequestException({
+        maLoi: 'GIO_HANG_TRONG',
+        thongDiep: 'Giỏ hàng đang trống, không thể thanh toán',
+        danhSachLoi: ['Giỏ hàng đang trống'],
+      });
+    }
+
+    const danhSachLoi: string[] = [];
+    let coLoiThieuTon = false;
+
+    // 1. Kiểm tra ca làm việc
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: dto.caId, chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
+    });
+    if (
+      !ca ||
+      (ca.trang_thai !== TrangThaiCa.DANG_MO && ca.trang_thai !== TrangThaiCa.CHO_XAC_NHAN)
+    ) {
+      throw new ConflictException({
+        maLoi: 'CHUA_MO_CA',
+        thongDiep: 'Nhân viên chưa mở ca hoặc ca làm việc đã đóng',
+        danhSachLoi: ['Ca làm việc không hợp lệ hoặc đã đóng'],
+      });
+    }
+
+    // 2. Gom nhu cầu tồn kho theo đơn vị cơ sở (gộp tất cả UOM và thành phần COMBO)
+    const canXuatTheoHang = new Map<
+      string,
+      { tenHang: string; donViCoSo: string; tongCoSo: number }
+    >();
+    let tongTamTinh = 0;
+    const hienTai = new Date();
+    const kmIdCanKiem = new Set<string>();
+    if (dto.khuyenMaiHoaDonId) kmIdCanKiem.add(dto.khuyenMaiHoaDonId);
+
+    for (let i = 0; i < dto.dong.length; i++) {
+      const dong = dto.dong[i];
+      if (!Number.isFinite(dong.soLuong) || dong.soLuong <= 0) {
+        danhSachLoi.push(`Dòng thứ ${i + 1}: Số lượng phải lớn hơn 0`);
+        continue;
+      }
+      if (!Number.isFinite(dong.donGia) || dong.donGia < 0) {
+        danhSachLoi.push(`Dòng thứ ${i + 1}: Đơn giá không hợp lệ`);
+        continue;
+      }
+      if (dong.khuyenMaiId) kmIdCanKiem.add(dong.khuyenMaiId);
+
+      const [hangHoa, donVi] = await Promise.all([
+        this.prisma.hangHoa.findFirst({
+          where: { id: dong.hangHoaId, chi_nhanh_id: chiNhanhId },
+          include: {
+            nhom_hang: true,
+            combo_root: {
+              include: {
+                chi_tiet_combos: {
+                  include: { hang_hoa: true },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.donViQuyDoi.findFirst({
+          where: {
+            id: dong.donViId,
+            hang_hoa_id: dong.hangHoaId,
+            da_xoa_vinh_vien_luc: null,
+          },
+        }),
+      ]);
+
+      if (!hangHoa || !donVi) {
+        danhSachLoi.push(`Dòng thứ ${i + 1}: Sản phẩm hoặc đơn vị tính không tồn tại`);
+        continue;
+      }
+
+      if (
+        hangHoa.da_xoa_luc !== null ||
+        hangHoa.da_xoa_vinh_vien_luc !== null ||
+        hangHoa.trang_thai !== 'DANG_BAN'
+      ) {
+        danhSachLoi.push(`Sản phẩm "${hangHoa.ten_hang}" đã ngừng bán hoặc bị xóa`);
+        continue;
+      }
+
+      if (
+        hangHoa.nhom_hang &&
+        (hangHoa.nhom_hang.da_xoa_luc !== null ||
+          (hangHoa.nhom_hang as any).trang_thai === 'NGUNG_BAN')
+      ) {
+        danhSachLoi.push(
+          `Danh mục "${hangHoa.nhom_hang.ten_nhom}" của "${hangHoa.ten_hang}" đã ngừng bán`,
+        );
+        continue;
+      }
+
+      const giaNiemYet =
+        hangHoa.loai_hang === 'COMBO' && hangHoa.combo_root
+          ? Number(hangHoa.combo_root.gia_combo)
+          : Number(donVi.gia_ban);
+      tongTamTinh += Math.round(dong.soLuong * giaNiemYet);
+
+      if (hangHoa.loai_hang === 'DICH_VU') continue;
+
+      const heSo = Number(donVi.he_so_quy_doi);
+      const slCoSo = Number((dong.soLuong * heSo).toFixed(3));
+
+      if (
+        hangHoa.loai_hang === 'COMBO' &&
+        hangHoa.combo_root &&
+        hangHoa.combo_root.chi_tiet_combos.length > 0
+      ) {
+        for (const tp of hangHoa.combo_root.chi_tiet_combos) {
+          const slTp = Number((slCoSo * Number(tp.so_luong)).toFixed(3));
+          const cur = canXuatTheoHang.get(tp.hang_hoa_id);
+          canXuatTheoHang.set(tp.hang_hoa_id, {
+            tenHang: tp.hang_hoa.ten_hang,
+            donViCoSo: tp.hang_hoa.don_vi_co_so,
+            tongCoSo: Number(((cur?.tongCoSo ?? 0) + slTp).toFixed(3)),
+          });
+        }
+      } else {
+        const cur = canXuatTheoHang.get(hangHoa.id);
+        canXuatTheoHang.set(hangHoa.id, {
+          tenHang: hangHoa.ten_hang,
+          donViCoSo: hangHoa.don_vi_co_so,
+          tongCoSo: Number(((cur?.tongCoSo ?? 0) + slCoSo).toFixed(3)),
+        });
+      }
+    }
+
+    // 3. Kiểm tra tồn kho FEFO khả dụng còn hạn sử dụng cho toàn bộ mặt hàng trong giỏ
+    const tonKhoCapNhat: Record<string, number> = {};
+    if (canXuatTheoHang.size > 0) {
+      const dsHangId = Array.from(canXuatTheoHang.keys());
+      for (const hhId of dsHangId) {
+        const rows = await this.prisma.$queryRaw<Array<{ ton_kha_dung: unknown }>>`
+          SELECT COALESCE(SUM(so_luong_ton), 0) AS ton_kha_dung
+          FROM lo_hang
+          WHERE chi_nhanh_id = ${chiNhanhId}::uuid
+            AND hang_hoa_id = ${hhId}::uuid
+            AND trang_thai != 'HET_HAN'
+            AND so_luong_ton > 0
+            AND (han_su_dung IS NULL OR han_su_dung >= CURRENT_DATE);
+        `;
+        const tonKhaDung = Number(Number(rows[0]?.ton_kha_dung || 0).toFixed(3));
+        tonKhoCapNhat[hhId] = tonKhaDung;
+        const yeuCau = canXuatTheoHang.get(hhId)!;
+        if (tonKhaDung < yeuCau.tongCoSo) {
+          coLoiThieuTon = true;
+          danhSachLoi.push(
+            tonKhaDung <= 0
+              ? `Sản phẩm "${yeuCau.tenHang}" đã hết hàng trong kho`
+              : `Sản phẩm "${yeuCau.tenHang}" không đủ tồn kho: cần ${yeuCau.tongCoSo} ${yeuCau.donViCoSo}, kho chỉ còn ${tonKhaDung} ${yeuCau.donViCoSo}`,
+          );
+        }
+      }
+    }
+
+    // 4. Kiểm tra hiệu lực & điều kiện đơn tối thiểu của các Khuyến mãi đang áp dụng
+    if (kmIdCanKiem.size > 0) {
+      const dsKm = await this.prisma.khuyenMai.findMany({
+        where: {
+          id: { in: Array.from(kmIdCanKiem) },
+          chi_nhanh_id: chiNhanhId,
+        },
+      });
+      const mapKm = new Map(dsKm.map((k) => [k.id, k]));
+
+      for (const kmId of kmIdCanKiem) {
+        const km = mapKm.get(kmId);
+        if (!km || km.da_xoa_luc !== null || km.da_xoa_vinh_vien_luc !== null) {
+          danhSachLoi.push('Khuyến mãi đang áp dụng không tồn tại hoặc đã bị xóa');
+          continue;
+        }
+        if (km.trang_thai !== 'HIEU_LUC') {
+          danhSachLoi.push(`Khuyến mãi "${km.ten_km}" đã tạm dừng hoặc ngừng áp dụng`);
+          continue;
+        }
+        const kt = new Date(km.ngay_kt);
+        if (
+          kt.getHours() === 0 &&
+          kt.getMinutes() === 0 &&
+          kt.getSeconds() === 0 &&
+          kt.getMilliseconds() === 0
+        ) {
+          kt.setHours(23, 59, 59, 999);
+        }
+        if (km.ngay_bd.getTime() > hienTai.getTime() || kt.getTime() < hienTai.getTime()) {
+          danhSachLoi.push(`Khuyến mãi "${km.ten_km}" đã hết hạn hoặc chưa tới ngày áp dụng`);
+          continue;
+        }
+        if (
+          km.loai_dieu_kien === 'DON_TOI_THIEU' &&
+          tongTamTinh < Number(km.gia_tri_don_toi_thieu)
+        ) {
+          danhSachLoi.push(
+            `Khuyến mãi "${km.ten_km}" yêu cầu đơn tối thiểu ${Number(km.gia_tri_don_toi_thieu).toLocaleString('vi-VN')} đ (hiện tại ${tongTamTinh.toLocaleString('vi-VN')} đ)`,
+          );
+        }
+      }
+    }
+
+    if (danhSachLoi.length > 0) {
+      if (coLoiThieuTon) {
+        throw new ConflictException({
+          maLoi: 'KHONG_DU_TON',
+          thongDiep: danhSachLoi.join('; '),
+          danhSachLoi,
+          tonKhoCapNhat,
+        });
+      }
+      throw new BadRequestException({
+        maLoi: 'DIEU_KIEN_THANH_TOAN_KHONG_HOP_LE',
+        thongDiep: danhSachLoi.join('; '),
+        danhSachLoi,
+        tonKhoCapNhat,
+      });
+    }
+
+    return {
+      hopLe: true,
+      tonKhoCapNhat,
     };
   }
 
@@ -282,6 +577,53 @@ export class BanHangService {
       });
     }
 
+    // Lớp 3: Nếu thanh toán Online và POS có đính kèm khuyến mãi cụ thể (dòng hoặc hóa đơn),
+    // kiểm tra khuyến mãi còn hiệu lực & đạt điều kiện ngay từ đầu trước khi chốt
+    if (!dto.laDongBoOffline) {
+      const dsKmIdGuiLen = new Set<string>();
+      for (const d of dto.dong) {
+        if (d.khuyenMaiId) dsKmIdGuiLen.add(d.khuyenMaiId);
+      }
+      if (dto.khuyenMaiHoaDonId) dsKmIdGuiLen.add(dto.khuyenMaiHoaDonId);
+
+      if (dsKmIdGuiLen.size > 0) {
+        const nowCheck = new Date();
+        const dsKmDb = await this.prisma.khuyenMai.findMany({
+          where: { id: { in: Array.from(dsKmIdGuiLen) }, chi_nhanh_id: chiNhanhId },
+        });
+        const mapKmDb = new Map(dsKmDb.map((k) => [k.id, k]));
+        const tongTamTinhDto = dto.dong.reduce(
+          (s, d) => s + Math.round(d.soLuong * d.donGia),
+          0,
+        );
+        for (const kmId of dsKmIdGuiLen) {
+          const km = mapKmDb.get(kmId);
+          if (!km || km.da_xoa_luc !== null || km.da_xoa_vinh_vien_luc !== null || km.trang_thai !== 'HIEU_LUC') {
+            throw new BadRequestException({
+              maLoi: 'KHUYEN_MAI_KHONG_HOP_LE',
+              thongDiep: `Khuyến mãi ${km?.ten_km || kmId} không còn hiệu lực`,
+            });
+          }
+          const kt = new Date(km.ngay_kt);
+          if (kt.getHours() === 0 && kt.getMinutes() === 0 && kt.getSeconds() === 0 && kt.getMilliseconds() === 0) {
+            kt.setHours(23, 59, 59, 999);
+          }
+          if (km.ngay_bd.getTime() > nowCheck.getTime() || kt.getTime() < nowCheck.getTime()) {
+            throw new BadRequestException({
+              maLoi: 'KHUYEN_MAI_KHONG_HOP_LE',
+              thongDiep: `Khuyến mãi "${km.ten_km}" đã hết hạn hoặc chưa đến thời gian áp dụng`,
+            });
+          }
+          if (km.loai_dieu_kien === 'DON_TOI_THIEU' && tongTamTinhDto < Number(km.gia_tri_don_toi_thieu)) {
+            throw new BadRequestException({
+              maLoi: 'KHUYEN_MAI_KHONG_HOP_LE',
+              thongDiep: `Khuyến mãi "${km.ten_km}" yêu cầu đơn tối thiểu ${Number(km.gia_tri_don_toi_thieu).toLocaleString('vi-VN')} đ`,
+            });
+          }
+        }
+      }
+    }
+
     const ketQuaGiaoDich = await this.prisma.$transaction(async (tx) => {
       // 1. Kiểm tra Ca làm việc (FR-BH-02 bước 1 & D19)
       let caSuDungId = dto.caId;
@@ -292,7 +634,46 @@ export class BanHangService {
       });
 
       if (!dto.laDongBoOffline) {
-        if (!caGuiLen || caGuiLen.trang_thai !== TrangThaiCa.DANG_MO) {
+        if (caGuiLen && caGuiLen.trang_thai === TrangThaiCa.DANG_MO) {
+          caSuDungId = caGuiLen.id;
+        } else if (caGuiLen && caGuiLen.trang_thai === TrangThaiCa.CHO_XAC_NHAN) {
+          // Tác vụ 3: Ca cũ đang chờ Quản lý xác nhận chênh lệch -> đóng băng ca cũ,
+          // tự động gắn giao dịch mới vào ca kế tiếp đang mở (hoặc tự khởi tạo ca kế tiếp)
+          let caKeTiep = await tx.caLamViec.findFirst({
+            where: {
+              chi_nhanh_id: chiNhanhId,
+              nhan_vien_id: nguoiBanId,
+              trang_thai: TrangThaiCa.DANG_MO,
+            },
+            orderBy: { thoi_gian_mo: 'desc' },
+          });
+
+          if (!caKeTiep) {
+            caKeTiep = await tx.caLamViec.findFirst({
+              where: {
+                chi_nhanh_id: chiNhanhId,
+                may_id: dto.maMay,
+                trang_thai: TrangThaiCa.DANG_MO,
+              },
+              orderBy: { thoi_gian_mo: 'desc' },
+            });
+          }
+
+          if (!caKeTiep) {
+            caKeTiep = await tx.caLamViec.create({
+              data: {
+                chi_nhanh_id: chiNhanhId,
+                ma_ca: `CA-${dto.maMay}-${Date.now().toString().slice(-6)}`,
+                nhan_vien_id: nguoiBanId,
+                may_id: dto.maMay,
+                quy_dau_ca: 0n,
+                trang_thai: TrangThaiCa.DANG_MO,
+                tao_boi: nguoiBanId,
+              },
+            });
+          }
+          caSuDungId = caKeTiep.id;
+        } else {
           throw new ConflictException({
             maLoi: 'CHUA_MO_CA',
             thongDiep: 'Nhân viên chưa mở ca hoặc ca làm việc đã đóng',

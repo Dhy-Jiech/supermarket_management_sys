@@ -173,101 +173,161 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
           />
         </div>
 
-        <Row gutter={[20, 16]}>
-          <Col xs={24} xl={12}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-              Vòng quay tồn kho theo nhóm hàng
-            </Typography.Text>
-            {theoNhomVq.length === 0 ? (
-              <Empty description="Chưa có dữ liệu tồn kho theo nhóm hàng trong kỳ" />
-            ) : (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={theoNhomVq.map((item) => ({
-                    ...item,
-                    tenNgan: rutGonTen(item.tenNhom, 16),
-                  }))}
-                  margin={{ top: 8, right: 16, left: 0, bottom: 24 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
-                  <XAxis
-                    dataKey="tenNgan"
-                    interval={0}
-                    angle={theoNhomVq.length > 5 ? -18 : 0}
-                    textAnchor={theoNhomVq.length > 5 ? 'end' : 'middle'}
-                    height={theoNhomVq.length > 5 ? 52 : 30}
-                    tick={{ fontSize: 11.5, fill: laToi ? '#D1DDD6' : '#374151' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
-                  <RechartsTooltip
-                    cursor={{ fill: laToi ? 'rgba(126, 217, 87, 0.08)' : 'rgba(13, 59, 46, 0.05)' }}
-                    content={<TooltipVongQuayNhom laToi={laToi} />}
-                  />
-                  <Legend
-                    formatter={(val) => (val === 'vongQuay' ? 'Vòng quay tồn kho (vòng)' : val)}
-                  />
-                  <Bar dataKey="vongQuay" fill={mauNhan} radius={[8, 8, 0, 0]} maxBarSize={42} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+        <Row gutter={[20, 16]} align="stretch">
+          <Col xs={24} xl={10} style={{ display: 'flex' }}>
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                padding: 16,
+                borderRadius: 14,
+                border: '1px solid var(--ds-border)',
+                background: 'var(--ds-surface)',
+              }}
+            >
+              <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
+                Vòng quay tồn kho theo nhóm hàng
+              </Typography.Text>
+              {theoNhomVq.length === 0 ? (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Empty description="Chưa có dữ liệu tồn kho theo nhóm hàng trong kỳ" />
+                </div>
+              ) : (
+                <div style={{ flex: 1, width: '100%', minHeight: 340 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={theoNhomVq.map((item) => ({
+                        ...item,
+                        tenNgan: rutGonTen(item.tenNhom, 16),
+                      }))}
+                      margin={{ top: 8, right: 12, left: -8, bottom: 24 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
+                      <XAxis
+                        dataKey="tenNgan"
+                        interval={0}
+                        angle={theoNhomVq.length > 4 ? -18 : 0}
+                        textAnchor={theoNhomVq.length > 4 ? 'end' : 'middle'}
+                        height={theoNhomVq.length > 4 ? 54 : 30}
+                        tick={{ fontSize: 11.5, fill: laToi ? '#D1DDD6' : '#374151' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
+                      <RechartsTooltip
+                        cursor={{ fill: laToi ? 'rgba(126, 217, 87, 0.08)' : 'rgba(13, 59, 46, 0.05)' }}
+                        content={<TooltipVongQuayNhom laToi={laToi} />}
+                      />
+                      <Legend
+                        formatter={(val) => (val === 'vongQuay' ? 'Vòng quay tồn kho (vòng)' : val)}
+                      />
+                      <Bar dataKey="vongQuay" fill={mauNhan} radius={[8, 8, 0, 0]} maxBarSize={42} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
           </Col>
 
-          <Col xs={24} xl={12}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-              Chi tiết vòng quay theo sản phẩm (top giá trị tồn &amp; COGS)
-            </Typography.Text>
-            <Table
-              size="small"
-              rowKey="hangHoaId"
-              dataSource={theoSpVq}
-              pagination={{ pageSize: 6, showSizeChanger: false }}
-              scroll={{ x: 640 }}
-              locale={{ emptyText: 'Chưa có dữ liệu sản phẩm trong kỳ' }}
-              columns={[
-                { title: 'Mã', dataIndex: 'maHang', key: 'maHang', width: 92 },
-                { title: 'Sản phẩm', dataIndex: 'tenHang', key: 'tenHang', ellipsis: true },
-                {
-                  title: 'COGS',
-                  dataIndex: 'giaVonHangBan',
-                  key: 'giaVonHangBan',
-                  align: 'right',
-                  width: 115,
-                  render: (v: number) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                },
-                {
-                  title: 'Tồn BQ',
-                  dataIndex: 'giaTriTonBinhQuan',
-                  key: 'giaTriTonBinhQuan',
-                  align: 'right',
-                  width: 115,
-                  render: (v: number) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                },
-                {
-                  title: 'Vòng quay',
-                  dataIndex: 'vongQuay',
-                  key: 'vongQuay',
-                  align: 'right',
-                  width: 92,
-                  render: (v: number) => (
-                    <Tag color={v >= 2 ? 'green' : v >= 0.5 ? 'blue' : 'orange'}>
-                      {v.toFixed(2)}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Ngày tồn',
-                  dataIndex: 'soNgayTonKho',
-                  key: 'soNgayTonKho',
-                  align: 'right',
-                  width: 88,
-                  render: (v: number | null) => (
-                    <span className="so-tien">{v !== null ? `${v.toFixed(1)} ng` : '—'}</span>
-                  ),
-                },
-              ]}
-            />
+          <Col xs={24} xl={14} style={{ display: 'flex' }}>
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                minWidth: 0,
+                padding: 16,
+                borderRadius: 14,
+                border: '1px solid var(--ds-border)',
+                background: 'var(--ds-surface)',
+              }}
+            >
+              <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
+                Chi tiết vòng quay theo sản phẩm (top giá trị tồn &amp; COGS)
+              </Typography.Text>
+              <Table
+                size="small"
+                rowKey="hangHoaId"
+                dataSource={theoSpVq}
+                pagination={{ pageSize: 6, showSizeChanger: false }}
+                locale={{ emptyText: 'Chưa có dữ liệu sản phẩm trong kỳ' }}
+                columns={[
+                  {
+                    title: 'Mã',
+                    dataIndex: 'maHang',
+                    key: 'maHang',
+                    width: 112,
+                    render: (v: string) => (
+                      <span style={{ whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: 12 }}>
+                        {v}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Sản phẩm',
+                    dataIndex: 'tenHang',
+                    key: 'tenHang',
+                    ellipsis: { showTitle: false },
+                    render: (ten: string) => (
+                      <Tooltip title={ten} placement="topLeft">
+                        <span style={{ fontWeight: 500 }}>{ten}</span>
+                      </Tooltip>
+                    ),
+                  },
+                  {
+                    title: 'COGS',
+                    dataIndex: 'giaVonHangBan',
+                    key: 'giaVonHangBan',
+                    align: 'right',
+                    width: 102,
+                    render: (v: number) => (
+                      <span className="so-tien" style={{ whiteSpace: 'nowrap' }}>
+                        {dinhDangTienVnd(v)}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Tồn BQ',
+                    dataIndex: 'giaTriTonBinhQuan',
+                    key: 'giaTriTonBinhQuan',
+                    align: 'right',
+                    width: 102,
+                    render: (v: number) => (
+                      <span className="so-tien" style={{ whiteSpace: 'nowrap' }}>
+                        {dinhDangTienVnd(v)}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Vòng quay',
+                    dataIndex: 'vongQuay',
+                    key: 'vongQuay',
+                    align: 'right',
+                    width: 84,
+                    render: (v: number) => (
+                      <Tag color={v >= 2 ? 'green' : v >= 0.5 ? 'blue' : 'orange'} style={{ marginInlineEnd: 0 }}>
+                        {v.toFixed(2)}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Ngày tồn',
+                    dataIndex: 'soNgayTonKho',
+                    key: 'soNgayTonKho',
+                    align: 'right',
+                    width: 82,
+                    render: (v: number | null) => (
+                      <span className="so-tien" style={{ whiteSpace: 'nowrap' }}>
+                        {v !== null ? `${v.toFixed(1)} ng` : '—'}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </div>
           </Col>
         </Row>
       </Card>

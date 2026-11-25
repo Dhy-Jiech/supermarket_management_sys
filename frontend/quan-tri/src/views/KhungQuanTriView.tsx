@@ -204,6 +204,8 @@ export const KhungQuanTriView: React.FC = () => {
   }, [coQuyen, mucDangChon]);
 
   const [moThongBao, setMoThongBao] = useState(false);
+  const [tabKhoMacDinh, setTabKhoMacDinh] = useState<string>('lo-hang');
+  const [thongBaoNoiBatId, setThongBaoNoiBatId] = useState<string | null>(null);
   const [nhomThongBaoDangChon, setNhomThongBaoDangChon] = useState<'TAT_CA' | NhomThongBaoQt>(
     'TAT_CA',
   );
@@ -369,7 +371,12 @@ export const KhungQuanTriView: React.FC = () => {
       case 'mua-hang':
         return <MuaHangPage />;
       case 'kho-can-date':
-        return <KhoCanDatePage />;
+        return (
+          <KhoCanDatePage
+            tabBanDau={tabKhoMacDinh}
+            thongBaoNoiBatId={thongBaoNoiBatId}
+          />
+        );
       case 'khuyen-mai':
         return <KhuyenMaiPage />;
       case 'kiem-ke':
@@ -396,6 +403,20 @@ export const KhungQuanTriView: React.FC = () => {
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
       message.error(err instanceof Error ? err.message : 'Đổi mật khẩu thất bại');
+    }
+  };
+
+  const moTrangThongBao = (thongBao?: { id: string; daXem: boolean }) => {
+    setMoThongBao(false);
+    setTabKhoMacDinh('canh-bao');
+    setThongBaoNoiBatId(thongBao?.id ?? null);
+    if (thongBao && !thongBao.daXem) {
+      danhDauDaXem.mutate(thongBao.id);
+    }
+    if (mucCoQuyenSet.has('kho-can-date')) {
+      setMucDangChon('kho-can-date');
+    } else {
+      message.info('Tài khoản của bạn không có quyền mở trang Kho & Cảnh báo.');
     }
   };
 
@@ -546,7 +567,9 @@ export const KhungQuanTriView: React.FC = () => {
               const nhomMeta = NHOM_META[item.nhomThongBao] ?? NHOM_META.TON_KHO;
               return (
                 <List.Item
+                  onClick={() => moTrangThongBao(item)}
                   style={{
+                    cursor: 'pointer',
                     background: item.daXem ? 'transparent' : 'var(--ds-accent-soft)',
                     padding: '8px 10px',
                     borderRadius: 12,
@@ -571,7 +594,8 @@ export const KhungQuanTriView: React.FC = () => {
                         key="mark"
                         type="link"
                         size="small"
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation();
                           try {
                             await danhDauDaXem.mutateAsync(item.id);
                           } catch (err) {
@@ -584,22 +608,23 @@ export const KhungQuanTriView: React.FC = () => {
                         Đã đọc
                       </Button>
                     ),
-                    <Popconfirm
-                      key="del"
-                      title="Xóa thông báo này?"
-                      okText="Xóa"
-                      okButtonProps={{ danger: true }}
-                      cancelText="Hủy"
-                      onConfirm={() => xoaCanhBao.mutate(item.id)}
-                    >
-                      <Button
-                        type="text"
-                        size="small"
-                        danger
-                        aria-label="Xóa thông báo"
-                        icon={<BieuTuong icon={Trash2} kichThuoc={15} />}
-                      />
-                    </Popconfirm>,
+                    <span key="del" onClick={(e) => e.stopPropagation()}>
+                      <Popconfirm
+                        title="Xóa thông báo này?"
+                        okText="Xóa"
+                        okButtonProps={{ danger: true }}
+                        cancelText="Hủy"
+                        onConfirm={() => xoaCanhBao.mutate(item.id)}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          aria-label="Xóa thông báo"
+                          icon={<BieuTuong icon={Trash2} kichThuoc={15} />}
+                        />
+                      </Popconfirm>
+                    </span>,
                   ]}
                 >
                   <List.Item.Meta
@@ -647,9 +672,14 @@ export const KhungQuanTriView: React.FC = () => {
           borderTop: '1px solid var(--ds-border)',
         }}
       >
-        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-          Tự động xóa sau 15–30 ngày
-        </Typography.Text>
+        <Button
+          type="link"
+          size="small"
+          style={{ paddingInline: 0, fontWeight: 600 }}
+          onClick={() => moTrangThongBao()}
+        >
+          Xem tất cả thông báo →
+        </Button>
         <Space size={4}>
           <Popconfirm
             title="Xóa tất cả thông báo đã đọc?"

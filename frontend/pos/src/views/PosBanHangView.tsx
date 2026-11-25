@@ -26,7 +26,7 @@ import {
 } from './modals/NghiepVuBanHangModals';
 
 export const PosBanHangView: React.FC = () => {
-  const { nguoiDung, mayId, caHienTai, canhBaoPhienBan, dangXuat } = useAuthCaStore();
+  const { nguoiDung, mayId, caHienTai, caChoXacNhan, canhBaoPhienBan, dangXuat } = useAuthCaStore();
   const {
     laOffline,
     tongSanPhamCache,
@@ -34,6 +34,7 @@ export const PosBanHangView: React.FC = () => {
     thongBaoDongBo,
     khoiDongDongBo,
     dongBoDanhMuc,
+    xoaThongBaoDongBo,
   } = useDongBoStore();
   const {
     danhSachDon,
@@ -41,6 +42,7 @@ export const PosBanHangView: React.FC = () => {
     dongDangChonId,
     thongBaoTrangThai,
     loiNghiepVu,
+    thoiDiemThongBao,
     khoiPhucDonLuuTam,
     taoDonLuuTamMoi,
     themHangTuKetQuaTraCuu,
@@ -50,6 +52,7 @@ export const PosBanHangView: React.FC = () => {
     doiDonViDong,
     xoaDong,
     chonDong,
+    kiemTraTruocMoThanhToan,
     inLaiBillGanNhat,
     xoaThongBao,
   } = useGioHangStore();
@@ -72,6 +75,56 @@ export const PosBanHangView: React.FC = () => {
   const [moMayQuetDt, setMoMayQuetDt] = useState(false);
   const [phuongThucThanhToanMo, setPhuongThucThanhToanMo] =
     useState<PhuongThucThanhToan | null>(null);
+  const [dangKiemTraTruocThanhToan, setDangKiemTraTruocThanhToan] = useState(false);
+  const [anCanhBaoCaCho, setAnCanhBaoCaCho] = useState(false);
+
+  // Tác vụ 2: Tự động ẩn toàn bộ thông báo / cảnh báo trên màn hình POS sau 3–5 giây
+  useEffect(() => {
+    if (!loiNghiepVu && !thongBaoTrangThai) return;
+    const thoiLuongMs = loiNghiepVu ? 4500 : 3200;
+    const t = setTimeout(() => {
+      xoaThongBao();
+    }, thoiLuongMs);
+    return () => clearTimeout(t);
+  }, [loiNghiepVu, thongBaoTrangThai, thoiDiemThongBao, xoaThongBao]);
+
+  useEffect(() => {
+    if (!thongBaoDongBo) return;
+    const t = setTimeout(() => {
+      xoaThongBaoDongBo();
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [thongBaoDongBo, xoaThongBaoDongBo]);
+
+  useEffect(() => {
+    if (!caChoXacNhan?.id) {
+      setAnCanhBaoCaCho(false);
+      return;
+    }
+    setAnCanhBaoCaCho(false);
+    const t = setTimeout(() => {
+      setAnCanhBaoCaCho(true);
+    }, 4800);
+    return () => clearTimeout(t);
+  }, [caChoXacNhan?.id, caHienTai?.id]);
+
+  const moThanhToanCoKiemTra = async (phuongThuc: PhuongThucThanhToan) => {
+    if (dangKiemTraTruocThanhToan) return;
+    setDangKiemTraTruocThanhToan(true);
+    try {
+      const hopLe = await kiemTraTruocMoThanhToan({
+        caId: caHienTai?.id ?? null,
+        mayId,
+        laOffline,
+        phuongThuc,
+      });
+      if (hopLe) {
+        setPhuongThucThanhToanMo(phuongThuc);
+      }
+    } finally {
+      setDangKiemTraTruocThanhToan(false);
+    }
+  };
 
   useEffect(() => {
     void khoiPhucDonLuuTam();
@@ -137,10 +190,10 @@ export const PosBanHangView: React.FC = () => {
         if (coHang) setMoGiamGiaTay(true);
       },
       onF5: () => {
-        if (coHang) setPhuongThucThanhToanMo('TIEN_MAT');
+        if (coHang) void moThanhToanCoKiemTra('TIEN_MAT');
       },
       onF6: () => {
-        if (coHang) setPhuongThucThanhToanMo('CHUYEN_KHOAN');
+        if (coHang) void moThanhToanCoKiemTra('CHUYEN_KHOAN');
       },
       onF7: () => {
         void inLaiBillGanNhat(tenNhanVien, mayId, laOffline);
@@ -196,6 +249,37 @@ export const PosBanHangView: React.FC = () => {
             CHẾ ĐỘ NGOẠI TUYẾN (OFFLINE) — Hóa đơn sẽ lưu vào hàng đợi và tự đẩy khi có mạng. Khóa đổi điểm voucher.
           </span>
           {thongBaoDongBo && <span>{thongBaoDongBo}</span>}
+        </div>
+      )}
+
+      {caChoXacNhan && caHienTai && !anCanhBaoCaCho && (
+        <div
+          role="status"
+          style={{
+            background: '#FEF3C7',
+            borderBottom: '1px solid #F59E0B',
+            color: '#92400E',
+            padding: '8px 16px',
+            fontSize: 13,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <span>
+            ⚠️ Ca {caChoXacNhan.maCa} đang chờ Quản lý xác nhận chênh lệch. Các hóa đơn thanh toán tiếp theo sẽ được tự động lưu vào ca mới {caHienTai.maCa || caHienTai.id.slice(0, 8)}.
+          </span>
+          <button
+            type="button"
+            className="btn"
+            style={{ padding: '2px 6px' }}
+            onClick={() => setAnCanhBaoCaCho(true)}
+            aria-label="Đóng cảnh báo ca"
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 
@@ -256,7 +340,7 @@ export const PosBanHangView: React.FC = () => {
             onDoiDonVi={(dongId, dvId) => doiDonViDong(dongId, dvId)}
             onXoaDong={(dongId) => void xoaDong(dongId, tenNhanVien, mayId, laOffline)}
             onMoGiamGiaTay={() => coHang && setMoGiamGiaTay(true)}
-            onMoThanhToan={(pt) => coHang && setPhuongThucThanhToanMo(pt)}
+            onMoThanhToan={(pt) => coHang && void moThanhToanCoKiemTra(pt)}
           />
         </main>
       )}
@@ -304,16 +388,16 @@ export const PosBanHangView: React.FC = () => {
         <button
           type="button"
           className="pos-hotkey-chip"
-          disabled={!coHang}
-          onClick={() => coHang && setPhuongThucThanhToanMo('TIEN_MAT')}
+          disabled={!coHang || dangKiemTraTruocThanhToan}
+          onClick={() => coHang && void moThanhToanCoKiemTra('TIEN_MAT')}
         >
           <kbd>F5</kbd> Tiền mặt
         </button>
         <button
           type="button"
           className="pos-hotkey-chip"
-          disabled={!coHang}
-          onClick={() => coHang && setPhuongThucThanhToanMo('CHUYEN_KHOAN')}
+          disabled={!coHang || dangKiemTraTruocThanhToan}
+          onClick={() => coHang && void moThanhToanCoKiemTra('CHUYEN_KHOAN')}
         >
           <kbd>F6</kbd> QR SePay
         </button>

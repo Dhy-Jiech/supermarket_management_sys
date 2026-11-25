@@ -138,6 +138,25 @@ export const posApi = {
     });
   },
 
+  kiemTraTruocThanhToan(body: {
+    caId: string;
+    maMay: string;
+    dong: Array<{
+      dongId?: string;
+      hangHoaId: string;
+      donViId: string;
+      soLuong: number;
+      donGia: number;
+      khuyenMaiId?: string;
+    }>;
+    khuyenMaiHoaDonId?: string;
+  }): Promise<{ hopLe: boolean; tonKhoCapNhat?: Record<string, number> }> {
+    return goiApi('/hoa-don/kiem-tra-truoc', {
+      method: 'POST',
+      body,
+    });
+  },
+
   chotHoaDon(
     payload: TaoHoaDonPayload,
     idempotencyKey: string,
@@ -173,11 +192,17 @@ export const posApi = {
     mayId: string,
     thamChieuHoaDon: string,
     idempotencyKey: string,
+    hoaDon?: Record<string, unknown>,
   ): Promise<KetQuaQrPos> {
     return goiApi<KetQuaQrPos>('/thanh-toan/qr', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: { soTien, mayId, thamChieuHoaDon },
+      body: {
+        soTien,
+        mayId,
+        thamChieuHoaDon,
+        ...(hoaDon ? { hoaDon } : {}),
+      },
     });
   },
 

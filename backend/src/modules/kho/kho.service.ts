@@ -563,6 +563,13 @@ export class KhoService {
           : Math.min(soLuongCanXuat, tonLo);
       const tonMoi = Number((tonLo - soLuongXuat).toFixed(3));
 
+      if (tonMoi < 0 && input.boiCanhBan !== 'DONG_BO_OFFLINE') {
+        throw new ConflictException({
+          maLoi: 'KHONG_DU_TON',
+          thongDiep: `Lô ${lo.ma_lo} không đủ tồn kho khả dụng (còn ${tonLo}, cần ${soLuongXuat})`,
+        });
+      }
+
       await tx.loHang.update({
         where: { id: lo.id },
         data: { so_luong_ton: tonMoi },

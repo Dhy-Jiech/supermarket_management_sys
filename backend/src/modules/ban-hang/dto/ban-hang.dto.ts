@@ -152,6 +152,11 @@ export class TaoHoaDonDto {
   @IsString()
   giuDiemId?: string;
 
+  @ApiPropertyOptional({ description: 'ID khuyến mãi cấp hóa đơn đang áp dụng tại POS (để kiểm tra còn hiệu lực & đạt đơn tối thiểu)' })
+  @IsOptional()
+  @IsString()
+  khuyenMaiHoaDonId?: string;
+
   @ApiProperty({ type: [ThanhToanHoaDonDto], description: 'Danh sách phương thức thanh toán' })
   @IsArray()
   @ValidateNested({ each: true })
@@ -177,6 +182,41 @@ export class TaoHoaDonDto {
   @IsOptional()
   @IsBoolean()
   choPhepDuoiGiaVon?: boolean;
+}
+
+export class KiemTraTruocThanhToanDto {
+  @ApiProperty({ description: 'ID ca làm việc' })
+  @IsString()
+  @IsNotEmpty()
+  caId!: string;
+
+  @ApiProperty({ description: 'Mã máy POS', example: 'POS-01' })
+  @IsString()
+  @IsNotEmpty()
+  maMay!: string;
+
+  @ApiProperty({ type: [DongHoaDonDto], description: 'Danh sách dòng hàng trong giỏ cần kiểm tra' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DongHoaDonDto)
+  dong!: DongHoaDonDto[];
+
+  @ApiPropertyOptional({ description: 'ID khuyến mãi toàn hóa đơn đang chọn (nếu có)' })
+  @IsOptional()
+  @IsString()
+  khuyenMaiHoaDonId?: string;
+
+  @ApiPropertyOptional({ type: [GiamTayDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GiamTayDto)
+  giamTay?: GiamTayDto[];
+
+  @ApiPropertyOptional({ description: 'ID mức voucher đổi điểm đang chọn (nếu có)' })
+  @IsOptional()
+  @IsString()
+  mucVoucherId?: string;
 }
 
 export class DongDoiTraDto {

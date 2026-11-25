@@ -370,6 +370,19 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
                           type="button"
                           className="pos-qty-btn"
                           aria-label={`Tăng số lượng ${dong.tenHang}`}
+                          disabled={(() => {
+                            const ton = danhMucPosRepo.layTonKhaDungCoSo(dong.hangHoaId);
+                            if (ton === null) return false;
+                            const buoc = dong.loaiHang === 'CAN_KY' ? 0.1 : 1;
+                            const tongCoSoHienTai = dongList
+                              .filter((x) => x.hangHoaId === dong.hangHoaId)
+                              .reduce((s, x) => s + x.soLuong * (x.heSoQuyDoi || 1), 0);
+                            return (
+                              Number(
+                                (tongCoSoHienTai + buoc * (dong.heSoQuyDoi || 1)).toFixed(3),
+                              ) > ton
+                            );
+                          })()}
                           onClick={(e) => {
                             e.stopPropagation();
                             const buoc = dong.loaiHang === 'CAN_KY' ? 0.1 : 1;
