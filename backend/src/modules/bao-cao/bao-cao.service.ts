@@ -766,6 +766,7 @@ export class BaoCaoService {
         this.prisma.caLamViec.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
+            da_xoa_luc: null,
             ...(query.tuNgay || query.denNgay
               ? { thoi_gian_mo: { gte: tu, lte: den } }
               : {}),

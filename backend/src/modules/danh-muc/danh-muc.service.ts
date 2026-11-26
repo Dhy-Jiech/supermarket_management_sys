@@ -28,6 +28,11 @@ import {
   xoaVinhVienBanGhi,
 } from '../../common/utils/xoa-mem.util';
 import { sinhMaTuDong } from '../../common/utils/sinh-ma.util';
+import {
+  chuanHoaTruongUrlAnh,
+  donFileAnhNoiBoKhongConDung,
+  kiemTraVaLuuFileAnh,
+} from '../../common/utils/upload-anh.util';
 
 const DANH_MUC_MO_RONG_MOCK: Record<
   string,
@@ -79,6 +84,13 @@ export function boDauTiengViet(str: string): string {
 @Injectable()
 export class DanhMucService {
   constructor(private prisma: PrismaService) {}
+
+  uploadAnhSanPham(
+    file: Express.Multer.File | undefined,
+    loaiThuMuc: 'products' | 'categories' = 'products',
+  ) {
+    return kiemTraVaLuuFileAnh(file, loaiThuMuc);
+  }
 
   // ============================================================================
   // 1. NHÓM HÀNG (FR-DM-01)
@@ -171,6 +183,7 @@ export class DanhMucService {
           ma_nhom: maNhomChuan,
           ten_nhom: dto.tenNhom,
           mo_ta: dto.moTa,
+          hinh_anh_mac_dinh: chuanHoaTruongUrlAnh(dto.hinhAnhMacDinh) ?? null,
           bat_buoc_lo: dto.batBuocLo ?? false,
           bat_buoc_han_dung: dto.batBuocHanDung ?? false,
           kieu_kiem_ke: dto.kieuKiemKe,
@@ -192,12 +205,17 @@ export class DanhMucService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.nhomHang.update({
+    const hinhAnhMacDinhMoi = chuanHoaTruongUrlAnh(dto.hinhAnhMacDinh);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const capNhat = await tx.nhomHang.update({
         where: { id },
         data: {
           ten_nhom: dto.tenNhom,
           mo_ta: dto.moTa,
+          ...(hinhAnhMacDinhMoi !== undefined
+            ? { hinh_anh_mac_dinh: hinhAnhMacDinhMoi }
+            : {}),
           bat_buoc_lo: dto.batBuocLo,
           bat_buoc_han_dung: dto.batBuocHanDung,
           kieu_kiem_ke: dto.kieuKiemKe,
@@ -207,15 +225,29 @@ export class DanhMucService {
         },
       });
 
-      if (dto.trangThai && dto.trangThai !== tonTai.trang_thai) {
+      if (
+        (dto.trangThai && dto.trangThai !== tonTai.trang_thai) ||
+        (hinhAnhMacDinhMoi !== undefined &&
+          hinhAnhMacDinhMoi !== tonTai.hinh_anh_mac_dinh)
+      ) {
         await tx.hangHoa.updateMany({
           where: { nhom_hang_id: id },
           data: { cap_nhat_luc: new Date() },
         });
       }
 
-      return updated;
+      return capNhat;
     });
+
+    if (
+      hinhAnhMacDinhMoi !== undefined &&
+      tonTai.hinh_anh_mac_dinh &&
+      tonTai.hinh_anh_mac_dinh !== hinhAnhMacDinhMoi
+    ) {
+      await donFileAnhNoiBoKhongConDung(this.prisma, tonTai.hinh_anh_mac_dinh);
+    }
+
+    return updated;
   }
 
   // ============================================================================
@@ -236,9 +268,11 @@ export class DanhMucService {
 
       // Truy vấn tìm kiếm không dấu với PostgreSQL unaccent (FR-DM-05)
       const hangHoas: any[] = await this.prisma.$queryRaw`
-        SELECT h.id, h.ma_hang, h.ten_hang, h.ten_khong_dau, h.ma_vach, h.loai_hang, h.don_vi_co_so,
+        SELECT h.id, h.ma_hang, h.ten_hang, h.ten_khong_dau, h.ma_vach, h.hinh_anh,
+               h.loai_hang, h.don_vi_co_so,
                h.ton_toi_thieu, h.trang_thai, h.nhom_hang_id, n.ten_nhom as nhom_hang_ten,
                n.ma_nhom as nhom_hang_ma,
+               n.hinh_anh_mac_dinh as nhom_hang_hinh_anh_mac_dinh,
                n.trang_thai as nhom_hang_trang_thai,
                COALESCE(SUM(l.so_luong_ton), 0) as tong_ton
         FROM hang_hoa h
@@ -257,7 +291,7 @@ export class DanhMucService {
               WHERE d.hang_hoa_id = h.id AND d.da_xoa_vinh_vien_luc IS NULL AND d.ma_vach ILIKE ${'%' + keyword + '%'}
             )
           )
-        GROUP BY h.id, n.ten_nhom, n.ma_nhom, n.trang_thai
+        GROUP BY h.id, n.ten_nhom, n.ma_nhom, n.hinh_anh_mac_dinh, n.trang_thai
         ORDER BY h.ten_hang ASC, h.tao_luc DESC
         OFFSET ${skip}
         LIMIT ${take};
@@ -295,6 +329,7 @@ export class DanhMucService {
 
       return filteredHangHoas.map((h) => ({
         ...h,
+        hinhAnh: h.hinh_anh ?? null,
         ton_toi_thieu: Number(h.ton_toi_thieu),
         tong_ton: Number(h.tong_ton),
         tongTon: Number(h.tong_ton),
@@ -303,6 +338,7 @@ export class DanhMucService {
               id: h.nhom_hang_id,
               ten_nhom: h.nhom_hang_ten || '',
               ma_nhom: h.nhom_hang_ma || '',
+              hinh_anh_mac_dinh: h.nhom_hang_hinh_anh_mac_dinh ?? null,
               trang_thai: h.nhom_hang_trang_thai || 'DANG_BAN',
             }
           : null,
@@ -322,7 +358,15 @@ export class DanhMucService {
       this.prisma.hangHoa.findMany({
         where,
         include: {
-          nhom_hang: { select: { id: true, ten_nhom: true, ma_nhom: true, trang_thai: true } },
+          nhom_hang: {
+            select: {
+              id: true,
+              ten_nhom: true,
+              ma_nhom: true,
+              hinh_anh_mac_dinh: true,
+              trang_thai: true,
+            },
+          },
           don_vi_quy_dois: true,
           lo_hangs: {
             where: { trang_thai: { not: TrangThaiLo.HET_HAN } },
@@ -345,6 +389,7 @@ export class DanhMucService {
         );
         return {
           ...h,
+          hinhAnh: h.hinh_anh ?? null,
           ton_toi_thieu: Number(h.ton_toi_thieu),
           don_vi_quy_dois: h.don_vi_quy_dois.map((d) => ({
             ...d,
@@ -432,8 +477,11 @@ export class DanhMucService {
         maHang: donVi.hang_hoa.ma_hang,
         tenHang: donVi.hang_hoa.ten_hang,
         maVach: donVi.ma_vach,
+        hinhAnh: donVi.hang_hoa.hinh_anh ?? null,
         nhomHangId: donVi.hang_hoa.nhom_hang_id,
+        maNhom: nhom?.ma_nhom || '',
         tenNhom: nhom?.ten_nhom || '',
+        hinhAnhMacDinhNhom: nhom?.hinh_anh_mac_dinh ?? null,
         loaiHang: donVi.hang_hoa.loai_hang,
         donViCoSo: donVi.hang_hoa.don_vi_co_so,
         tenDonVi: donVi.ten_dv,
@@ -494,8 +542,11 @@ export class DanhMucService {
         maHang: hangHoa.ma_hang,
         tenHang: hangHoa.ten_hang,
         maVach: hangHoa.ma_vach,
+        hinhAnh: hangHoa.hinh_anh ?? null,
         nhomHangId: hangHoa.nhom_hang_id,
+        maNhom: nhom?.ma_nhom || '',
         tenNhom: nhom?.ten_nhom || '',
+        hinhAnhMacDinhNhom: nhom?.hinh_anh_mac_dinh ?? null,
         loaiHang: hangHoa.loai_hang,
         donViCoSo: hangHoa.don_vi_co_so,
         tenDonVi: hangHoa.don_vi_co_so,
@@ -569,6 +620,8 @@ export class DanhMucService {
           maHang: donVi.hang_hoa.ma_hang,
           tenHang: donVi.hang_hoa.ten_hang,
           maVach: donVi.ma_vach || ma,
+          hinhAnh: donVi.hang_hoa.hinh_anh ?? null,
+          imageUrl: donVi.hang_hoa.hinh_anh ?? null,
           nhomHangId: donVi.hang_hoa.nhom_hang_id,
           tenNhom: nhom?.ten_nhom || '',
           loaiHang: donVi.hang_hoa.loai_hang,
@@ -616,6 +669,8 @@ export class DanhMucService {
           maHang: hangHoa.ma_hang,
           tenHang: hangHoa.ten_hang,
           maVach: hangHoa.ma_vach || ma,
+          hinhAnh: hangHoa.hinh_anh ?? null,
+          imageUrl: hangHoa.hinh_anh ?? null,
           nhomHangId: hangHoa.nhom_hang_id,
           tenNhom: nhom?.ten_nhom || '',
           loaiHang: hangHoa.loai_hang,
@@ -681,8 +736,9 @@ export class DanhMucService {
             if (p.brands) {
               thuongHieuTimDuoc = String(p.brands).trim();
             }
+            // Ưu tiên trích xuất mặt trước nét nhất: image_front_url -> image_front_small_url -> image_url
             const anh =
-              p.image_front_small_url || p.image_front_url || p.image_url;
+              p.image_front_url || p.image_front_small_url || p.image_url;
             if (anh) {
               anhUrlTimDuoc = String(anh).trim();
             }
@@ -731,6 +787,7 @@ export class DanhMucService {
     return {
       tenHang: tenHangTimDuoc,
       thuongHieu: thuongHieuTimDuoc,
+      imageUrl: anhUrlTimDuoc,
       anhUrl: anhUrlTimDuoc,
       moTa: moTaTimDuoc,
       donViCoSo: donViGoiY,
@@ -814,6 +871,7 @@ export class DanhMucService {
 
     return {
       ...hang,
+      hinhAnh: hang.hinh_anh ?? null,
       ton_toi_thieu: Number(hang.ton_toi_thieu),
       don_vi_quy_dois: hang.don_vi_quy_dois.map((d) => ({
         ...d,
@@ -918,6 +976,7 @@ export class DanhMucService {
       }
 
       // 1. Tạo hàng hóa
+      const hinhAnhChuan = chuanHoaTruongUrlAnh(dto.hinhAnh) ?? null;
       const hangMoi = await tx.hangHoa.create({
         data: {
           chi_nhanh_id: chiNhanhId,
@@ -925,6 +984,7 @@ export class DanhMucService {
           ten_hang: dto.tenHang,
           ten_khong_dau: tenKhongDau,
           ma_vach: dto.maVach,
+          hinh_anh: hinhAnhChuan,
           nhom_hang_id: dto.nhomHangId,
           loai_hang: dto.loaiHang,
           don_vi_co_so: dto.donViCoSo,
@@ -1014,6 +1074,8 @@ export class DanhMucService {
       }
     }
 
+    const hinhAnhMoi = chuanHoaTruongUrlAnh(dto.hinhAnh);
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const hh = await tx.hangHoa.update({
         where: { id },
@@ -1021,6 +1083,7 @@ export class DanhMucService {
           ten_hang: dto.tenHang,
           ten_khong_dau: tenKhongDau,
           ma_vach: maVachMoi ?? dto.maVach,
+          ...(hinhAnhMoi !== undefined ? { hinh_anh: hinhAnhMoi } : {}),
           nhom_hang_id: dto.nhomHangId,
           loai_hang: dto.loaiHang,
           don_vi_co_so: donViCoSoMoi || undefined,
@@ -1042,11 +1105,22 @@ export class DanhMucService {
       return hh;
     });
 
+    if (
+      hinhAnhMoi !== undefined &&
+      hang.hinh_anh &&
+      hang.hinh_anh !== hinhAnhMoi
+    ) {
+      await donFileAnhNoiBoKhongConDung(this.prisma, hang.hinh_anh);
+    }
+
     if (dto.donViQuyDoiList !== undefined) {
       await this.capNhatDanhSachDonViQuyDoi(id, 'system', dto.donViQuyDoiList);
     }
 
-    return updated;
+    return {
+      ...updated,
+      hinhAnh: updated.hinh_anh ?? null,
+    };
   }
 
   /**
@@ -1483,6 +1557,7 @@ export class DanhMucService {
         id: true,
         ma_nhom: true,
         ten_nhom: true,
+        hinh_anh_mac_dinh: true,
         _count: {
           select: {
             hang_hoas: {
@@ -1501,6 +1576,7 @@ export class DanhMucService {
       id: n.id,
       maNhom: n.ma_nhom,
       tenNhom: n.ten_nhom,
+      hinhAnhMacDinh: n.hinh_anh_mac_dinh ?? null,
       soSanPham: n._count.hang_hoas,
     }));
   }
@@ -1564,6 +1640,7 @@ export class DanhMucService {
         id: true,
         ma_hang: true,
         ten_hang: true,
+        hinh_anh: true,
         nhom_hang_id: true,
         loai_hang: true,
         don_vi_co_so: true,
@@ -1572,7 +1649,9 @@ export class DanhMucService {
         ton_toi_thieu: true,
         nhom_hang: {
           select: {
+            ma_nhom: true,
             ten_nhom: true,
+            hinh_anh_mac_dinh: true,
             trang_thai: true,
           },
         },
@@ -1664,8 +1743,11 @@ export class DanhMucService {
         id: h.id,
         maHang: h.ma_hang,
         tenHang: h.ten_hang,
+        hinhAnh: h.hinh_anh ?? null,
         nhomHangId: h.nhom_hang_id,
+        maNhom: h.nhom_hang?.ma_nhom || '',
         tenNhom: h.nhom_hang?.ten_nhom || '—',
+        hinhAnhMacDinhNhom: h.nhom_hang?.hinh_anh_mac_dinh ?? null,
         loaiHang: h.loai_hang,
         donViCoSo: h.don_vi_co_so,
         maVachChinh:
@@ -1735,6 +1817,7 @@ export class DanhMucService {
         id: true,
         ma_hang: true,
         ten_hang: true,
+        hinh_anh: true,
         nhom_hang_id: true,
         loai_hang: true,
         don_vi_co_so: true,
@@ -1743,7 +1826,9 @@ export class DanhMucService {
         ton_toi_thieu: true,
         nhom_hang: {
           select: {
+            ma_nhom: true,
             ten_nhom: true,
+            hinh_anh_mac_dinh: true,
             trang_thai: true,
           },
         },
@@ -1826,8 +1911,11 @@ export class DanhMucService {
       id: h.id,
       maHang: h.ma_hang,
       tenHang: h.ten_hang,
+      hinhAnh: h.hinh_anh ?? null,
       nhomHangId: h.nhom_hang_id,
+      maNhom: h.nhom_hang?.ma_nhom || '',
       tenNhom: h.nhom_hang?.ten_nhom || '—',
+      hinhAnhMacDinhNhom: h.nhom_hang?.hinh_anh_mac_dinh ?? null,
       loaiHang: h.loai_hang,
       donViCoSo: h.don_vi_co_so,
       maVachChinh:

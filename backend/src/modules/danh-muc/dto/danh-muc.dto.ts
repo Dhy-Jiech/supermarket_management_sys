@@ -27,6 +27,11 @@ export class TaoNhomHangDto {
   moTa?: string;
 
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsString()
+  hinhAnhMacDinh?: string | null;
+
+  @IsOptional()
   @IsBoolean()
   batBuocLo?: boolean;
 
@@ -59,6 +64,11 @@ export class CapNhatNhomHangDto {
   @IsOptional()
   @IsString()
   moTa?: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsString()
+  hinhAnhMacDinh?: string | null;
 
   @IsOptional()
   @IsBoolean()
@@ -136,6 +146,11 @@ export class TaoHangHoaDto {
   @IsString()
   maVach?: string;
 
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsString()
+  hinhAnh?: string | null;
+
   @IsString()
   @IsNotEmpty({ message: 'Nhóm hàng ID không được để trống' })
   nhomHangId: string;
@@ -182,6 +197,11 @@ export class CapNhatHangHoaDto {
   @IsOptional()
   @IsString()
   maVach?: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsString()
+  hinhAnh?: string | null;
 
   @IsOptional()
   @IsString()

@@ -20,6 +20,7 @@ export interface NhomHangQt {
   maNhom: string;
   tenNhom: string;
   moTa?: string | null;
+  hinhAnhMacDinh?: string | null;
   nguongAnToanMacDinh: number;
   mucCanhBao1: number;
   mucCanhBao2: number;
@@ -44,10 +45,13 @@ export interface HangHoaQt {
   maHang: string;
   tenHang: string;
   maVach: string | null;
+  hinhAnh?: string | null;
   loaiHang: string;
   donViCoSo: string;
   nhomHangId: string;
+  maNhom?: string;
   tenNhom?: string;
+  hinhAnhMacDinhNhom?: string | null;
   trangThaiNhom?: string;
   trangThai: string;
   tonToiThieu: number;
@@ -310,26 +314,71 @@ export interface KeHoachKiemKeQt {
   ngayKetThuc: string;
   loaiKiemKe: string;
   khuVuc?: string | null;
+  nhomHangId?: string | null;
   tenNhom?: string | null;
 }
 
-export interface PhieuKiemKeQt {
+export interface ChiTietDieuChinhQt {
   id: string;
-  maPhieu: string;
-  thoiGianBatDau: string;
-  chotLuc: string | null;
-  trangThai: string;
-  nguoiKiem?: string;
+  hangHoaId: string;
+  loHangId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  maLo: string;
+  hanSuDung: string | null;
+  trangThaiLo: string | null;
+  tonTruoc: number;
+  tonSau: number;
+  chenhLech: number;
+  giaVon: number;
 }
 
 export interface PhieuDieuChinhQt {
   id: string;
   maPhieu: string;
+  phieuKiemKeId?: string | null;
+  maPhieuKiemKe?: string | null;
   lyDo: string;
   giaTriTruoc: number;
   giaTriSau: number;
   trangThai: string;
+  nguoiLap?: string | null;
+  nguoiDuyet?: string | null;
   taoLuc: string;
+  chiTietList: ChiTietDieuChinhQt[];
+}
+
+export interface ChiTietPhieuKiemKeQt {
+  id: string;
+  hangHoaId: string;
+  loHangId: string | null;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  tenNhom: string | null;
+  maLo: string | null;
+  hanSuDung: string | null;
+  trangThaiHanLo: string | null;
+  soNgayConLai: number | null;
+  tonHeThong: number;
+  slThucTe: number;
+  chenhLech: number;
+}
+
+export interface PhieuKiemKeQt {
+  id: string;
+  maPhieu: string;
+  loaiKiemKe?: string;
+  khuVuc?: string | null;
+  tenNhom?: string | null;
+  thoiGianBatDau: string;
+  chotLuc: string | null;
+  trangThai: string;
+  nguoiKiem?: string;
+  soDong?: number;
+  chiTietList?: ChiTietPhieuKiemKeQt[];
+  phieuDieuChinhs?: PhieuDieuChinhQt[];
 }
 
 export interface DongDoiSoatCaQt {

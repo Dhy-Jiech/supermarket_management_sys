@@ -3,9 +3,11 @@ import {
   LoaiHang,
   LyDoTraHang,
   PhuongThucTT,
+  TrangThaiCa,
   TrangThaiDonHang,
   TrangThaiHoaDon,
   TrangThaiPhieu,
+  TrangThaiXuLyChenhLech,
 } from '@prisma/client';
 import type {
   BaoCaoBanHangHieuSuat,
@@ -15,6 +17,7 @@ import type {
   BaoCaoTonKhoKiemKe,
   DoanhThuThuTrongTuanItem,
   HangBanXepHangItem,
+  KhoanThatThoatTaiChinhItem,
 } from '@sieuthi/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -992,6 +995,23 @@ export class BaoCaoPhanTichService {
       let gtThuaDot = 0;
       let gtThieuDot = 0;
 
+      // Nhóm theo từng mặt hàng (hang_hoa_id) để phân biệt Lệch lô FEFO (+3 lô cũ, -3 lô mới = 0 mất hàng) với Hao hụt mất hàng thực tế
+      const spDotMap = new Map<
+        string,
+        {
+          nhomHangId: string;
+          tenNhom: string;
+          slSoSach: number;
+          slThucTe: number;
+          gtSoSach: number;
+          tongSlGiam: number;
+          tongGtGiam: number;
+          tongSlTang: number;
+          tongGtTang: number;
+          donGiaMacDinh: number;
+        }
+      >();
+
       for (const ct of phieu.chi_tiet_kiem_kes) {
         const slSs = Number(ct.sl_so_sach);
         const slTt = Number(ct.sl_thuc_te);
@@ -999,32 +1019,73 @@ export class BaoCaoPhanTichService {
         const donGiaVon = Number(
           ct.lo_hang?.gia_von ?? ct.hang_hoa.lo_hangs[0]?.gia_von ?? 0,
         );
-
         const gtSs = Math.round(Math.max(0, slSs) * donGiaVon);
-        const gtThua = chenh > 0 ? Math.round(chenh * donGiaVon) : 0;
-        const gtThieu = chenh < 0 ? Math.round(Math.abs(chenh) * donGiaVon) : 0;
-
-        slSoSachDot = lamTron(slSoSachDot + slSs, 3);
-        slThucTeDot = lamTron(slThucTeDot + slTt, 3);
-        gtSoSachDot += gtSs;
-        gtThuaDot += gtThua;
-        gtThieuDot += gtThieu;
 
         const nhId = ct.hang_hoa.nhom_hang_id;
         const nhTen = ct.hang_hoa.nhom_hang?.ten_nhom || 'Chưa phân nhóm';
-        const nhMuc = kkNhomMap.get(nhId) || {
+        const spAgg = spDotMap.get(ct.hang_hoa_id) || {
           nhomHangId: nhId,
           tenNhom: nhTen,
+          slSoSach: 0,
+          slThucTe: 0,
+          gtSoSach: 0,
+          tongSlGiam: 0,
+          tongGtGiam: 0,
+          tongSlTang: 0,
+          tongGtTang: 0,
+          donGiaMacDinh: donGiaVon,
+        };
+        spAgg.slSoSach = lamTron(spAgg.slSoSach + slSs, 3);
+        spAgg.slThucTe = lamTron(spAgg.slThucTe + slTt, 3);
+        spAgg.gtSoSach += gtSs;
+        if (chenh < 0) {
+          spAgg.tongSlGiam = lamTron(spAgg.tongSlGiam + Math.abs(chenh), 3);
+          spAgg.tongGtGiam += Math.round(Math.abs(chenh) * donGiaVon);
+        } else if (chenh > 0) {
+          spAgg.tongSlTang = lamTron(spAgg.tongSlTang + chenh, 3);
+          spAgg.tongGtTang += Math.round(chenh * donGiaVon);
+        }
+        if (donGiaVon > 0 && spAgg.donGiaMacDinh === 0) {
+          spAgg.donGiaMacDinh = donGiaVon;
+        }
+        spDotMap.set(ct.hang_hoa_id, spAgg);
+      }
+
+      for (const spAgg of spDotMap.values()) {
+        const chenhRongSp = lamTron(spAgg.slThucTe - spAgg.slSoSach, 3);
+        const donGiaGiam =
+          spAgg.tongSlGiam > 0
+            ? spAgg.tongGtGiam / spAgg.tongSlGiam
+            : spAgg.donGiaMacDinh;
+        const donGiaTang =
+          spAgg.tongSlTang > 0
+            ? spAgg.tongGtTang / spAgg.tongSlTang
+            : spAgg.donGiaMacDinh;
+
+        const gtThieuRong =
+          chenhRongSp < 0 ? Math.round(Math.abs(chenhRongSp) * donGiaGiam) : 0;
+        const gtThuaRong =
+          chenhRongSp > 0 ? Math.round(chenhRongSp * donGiaTang) : 0;
+
+        slSoSachDot = lamTron(slSoSachDot + spAgg.slSoSach, 3);
+        slThucTeDot = lamTron(slThucTeDot + spAgg.slThucTe, 3);
+        gtSoSachDot += spAgg.gtSoSach;
+        gtThuaDot += gtThuaRong;
+        gtThieuDot += gtThieuRong;
+
+        const nhMuc = kkNhomMap.get(spAgg.nhomHangId) || {
+          nhomHangId: spAgg.nhomHangId,
+          tenNhom: spAgg.tenNhom,
           soDotSet: new Set<string>(),
           giaTriSoSach: 0,
           giaTriThua: 0,
           giaTriThieu: 0,
         };
         nhMuc.soDotSet.add(phieu.id);
-        nhMuc.giaTriSoSach += gtSs;
-        nhMuc.giaTriThua += gtThua;
-        nhMuc.giaTriThieu += gtThieu;
-        kkNhomMap.set(nhId, nhMuc);
+        nhMuc.giaTriSoSach += spAgg.gtSoSach;
+        nhMuc.giaTriThua += gtThuaRong;
+        nhMuc.giaTriThieu += gtThieuRong;
+        kkNhomMap.set(spAgg.nhomHangId, nhMuc);
       }
 
       tongSlSoSach = lamTron(tongSlSoSach + slSoSachDot, 3);
@@ -1114,7 +1175,14 @@ export class BaoCaoPhanTichService {
       query.denNgay,
     );
 
-    const [hoaDons, phieuDoiTras] = await Promise.all([
+    const [
+      hoaDons,
+      phieuDoiTras,
+      caLamViecs,
+      phieuHuyHangs,
+      phieuKiemKes,
+      phieuDieuChinhLes,
+    ] = await Promise.all([
       this.prisma.hoaDon.findMany({
         where: {
           chi_nhanh_id: chiNhanhId,
@@ -1141,6 +1209,74 @@ export class BaoCaoPhanTichService {
           chi_tiet_doi_tras: true,
         },
       }),
+      this.prisma.caLamViec.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          da_xoa_luc: null,
+          trang_thai: { in: [TrangThaiCa.DA_KET, TrangThaiCa.CHO_XAC_NHAN] },
+          OR: [
+            { thoi_gian_ket: { gte: tu, lte: den } },
+            { thoi_gian_ket: null, thoi_gian_mo: { gte: tu, lte: den } },
+          ],
+        },
+        include: {
+          nhan_vien: { select: { ho_ten: true, ten_dang_nhap: true } },
+          dong_doi_soats: true,
+        },
+        orderBy: { thoi_gian_mo: 'desc' },
+      }),
+      this.prisma.phieuHuyHang.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          trang_thai: TrangThaiPhieu.HOAN_TAT,
+          thoi_gian: { gte: tu, lte: den },
+        },
+        include: {
+          nguoi_lap: { select: { ho_ten: true, ten_dang_nhap: true } },
+        },
+        orderBy: { thoi_gian: 'desc' },
+      }),
+      this.prisma.phieuKiemKe.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          thoi_gian_bat_dau: { gte: tu, lte: den },
+          trang_thai: { not: TrangThaiPhieu.DA_HUY },
+        },
+        include: {
+          nguoi_kiem: { select: { ho_ten: true, ten_dang_nhap: true } },
+          ke_hoach: {
+            include: { nhom_hang: { select: { ten_nhom: true } } },
+          },
+          chi_tiet_kiem_kes: {
+            include: {
+              lo_hang: { select: { gia_von: true } },
+              hang_hoa: {
+                include: {
+                  lo_hangs: { select: { gia_von: true }, take: 1 },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { thoi_gian_bat_dau: 'desc' },
+      }),
+      this.prisma.phieuDieuChinh.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          phieu_kiem_ke_id: null,
+          trang_thai: {
+            in: [TrangThaiPhieu.DA_DUYET, TrangThaiPhieu.HOAN_TAT],
+          },
+          tao_luc: { gte: tu, lte: den },
+        },
+        include: {
+          nguoi_lap: { select: { ho_ten: true, ten_dang_nhap: true } },
+          chi_tiet_dieu_chinhs: {
+            include: { lo_hang: { select: { gia_von: true } } },
+          },
+        },
+        orderBy: { tao_luc: 'desc' },
+      }),
     ]);
 
     let doanhThuGop = 0;
@@ -1156,8 +1292,27 @@ export class BaoCaoPhanTichService {
         giamTruDoanhThu: number;
         doanhThuThuan: number;
         giaVonHangBan: number;
+        thatThoatQuyKetCa: number;
+        haoHutKho: number;
       }
     >();
+
+    const layHoacTaoMucNgay = (ngay: string) => {
+      let muc = ngayMap.get(ngay);
+      if (!muc) {
+        muc = {
+          ngay,
+          doanhThuGop: 0,
+          giamTruDoanhThu: 0,
+          doanhThuThuan: 0,
+          giaVonHangBan: 0,
+          thatThoatQuyKetCa: 0,
+          haoHutKho: 0,
+        };
+        ngayMap.set(ngay, muc);
+      }
+      return muc;
+    };
 
     for (const hd of hoaDons) {
       const dtGop = Number(hd.tong_tien);
@@ -1174,18 +1329,11 @@ export class BaoCaoPhanTichService {
       tongGiaVonBan += gvHd;
 
       const { ngay } = layThoiGianVn(hd.thoi_gian);
-      const muc = ngayMap.get(ngay) || {
-        ngay,
-        doanhThuGop: 0,
-        giamTruDoanhThu: 0,
-        doanhThuThuan: 0,
-        giaVonHangBan: 0,
-      };
+      const muc = layHoacTaoMucNgay(ngay);
       muc.doanhThuGop += dtGop;
       muc.giamTruDoanhThu += giamHd;
       muc.doanhThuThuan += dtBan;
       muc.giaVonHangBan += gvHd;
-      ngayMap.set(ngay, muc);
     }
 
     let tongHoanTra = 0;
@@ -1198,24 +1346,252 @@ export class BaoCaoPhanTichService {
       tongGiaVonTraTot += gvTra;
 
       const { ngay } = layThoiGianVn(pdt.thoi_gian);
-      const muc = ngayMap.get(ngay) || {
-        ngay,
-        doanhThuGop: 0,
-        giamTruDoanhThu: 0,
-        doanhThuThuan: 0,
-        giaVonHangBan: 0,
-      };
+      const muc = layHoacTaoMucNgay(ngay);
       muc.giamTruDoanhThu += hoan;
       muc.doanhThuThuan -= hoan;
       muc.giaVonHangBan -= gvTra;
-      ngayMap.set(ngay, muc);
     }
+
+    // 1. Thất thoát / Chênh lệch quỹ kết ca (Nguyên tắc thận trọng: chỉ trừ thiếu quỹ < 0 vào Lợi nhuận; thừa quỹ > 0 hiển thị riêng đối soát)
+    let thatThoatQuyKetCa = 0;
+    let thatThoatQuyDaXacNhan = 0;
+    let thatThoatQuyChoXuLy = 0;
+    let soCaThieuQuy = 0;
+    let tienThuaQuyDoiSoat = 0;
+    let soCaThuaQuy = 0;
+
+    const danhSachKhoanThatThoat: KhoanThatThoatTaiChinhItem[] = [];
+
+    for (const ca of caLamViecs) {
+      if (
+        ca.trang_thai_xu_ly_chenh_lech === TrangThaiXuLyChenhLech.DA_TIM_DU
+      ) {
+        continue;
+      }
+
+      const tongChenhLechCa = ca.dong_doi_soats.reduce(
+        (acc, d) => acc + Number(d.chenh_lech),
+        0,
+      );
+      if (tongChenhLechCa === 0) continue;
+
+      const mocThoiGian = ca.thoi_gian_ket ?? ca.thoi_gian_mo;
+      const { ngay } = layThoiGianVn(mocThoiGian);
+      const tenNhanSu =
+        ca.nhan_vien?.ho_ten || ca.nhan_vien?.ten_dang_nhap || 'Thu ngân';
+      const lyDoGop =
+        ca.ly_do_chenh_lech ||
+        ca.dong_doi_soats
+          .map((d) => d.ly_do_giai_trinh)
+          .filter(Boolean)
+          .join('; ') ||
+        ca.ghi_chu_xu_ly_chenh_lech ||
+        'Chênh lệch kiểm đếm cuối ca';
+
+      if (tongChenhLechCa < 0) {
+        const soThieu = Math.abs(tongChenhLechCa);
+        thatThoatQuyKetCa += soThieu;
+        soCaThieuQuy += 1;
+
+        const daChot =
+          ca.trang_thai_xu_ly_chenh_lech ===
+          TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH;
+        if (daChot) {
+          thatThoatQuyDaXacNhan += soThieu;
+        } else {
+          thatThoatQuyChoXuLy += soThieu;
+        }
+
+        const muc = layHoacTaoMucNgay(ngay);
+        muc.thatThoatQuyKetCa += soThieu;
+
+        danhSachKhoanThatThoat.push({
+          id: `ca-${ca.id}`,
+          maChungTu: ca.ma_ca,
+          loai: 'THIEU_QUY_CA',
+          thoiGian: mocThoiGian.toISOString(),
+          ngay,
+          nhanSu: tenNhanSu,
+          soTien: soThieu,
+          tinhVaoThatThoat: true,
+          trangThai: daChot ? 'DA_XAC_NHAN_CHENH_LECH' : 'CHUA_XU_LY',
+          lyDo: ca.ghi_chu_xu_ly_chenh_lech
+            ? `${lyDoGop} (QL: ${ca.ghi_chu_xu_ly_chenh_lech})`
+            : lyDoGop,
+          dichDieuHuong: 'ca-hoa-don',
+        });
+      } else if (tongChenhLechCa > 0) {
+        tienThuaQuyDoiSoat += tongChenhLechCa;
+        soCaThuaQuy += 1;
+
+        danhSachKhoanThatThoat.push({
+          id: `ca-${ca.id}`,
+          maChungTu: ca.ma_ca,
+          loai: 'THUA_QUY_CA',
+          thoiGian: mocThoiGian.toISOString(),
+          ngay,
+          nhanSu: tenNhanSu,
+          soTien: tongChenhLechCa,
+          tinhVaoThatThoat: false,
+          trangThai: ca.trang_thai_xu_ly_chenh_lech,
+          lyDo: `${lyDoGop} (Tiền thừa đối soát — không cộng vào lợi nhuận)`,
+          dichDieuHuong: 'ca-hoa-don',
+        });
+      }
+    }
+
+    // 2. Hao hụt hàng hóa kho: Phiếu hủy hàng hoàn tất + Chênh lệch thiếu khi Kiểm kê / Điều chỉnh lẻ
+    let chiPhiHuyHang = 0;
+    for (const ph of phieuHuyHangs) {
+      const cp = Number(ph.chi_phi_hao_hut);
+      if (cp <= 0) continue;
+      chiPhiHuyHang += cp;
+
+      const { ngay } = layThoiGianVn(ph.thoi_gian);
+      const muc = layHoacTaoMucNgay(ngay);
+      muc.haoHutKho += cp;
+
+      danhSachKhoanThatThoat.push({
+        id: `huy-${ph.id}`,
+        maChungTu: ph.ma_phieu,
+        loai: 'HUY_HANG',
+        thoiGian: ph.thoi_gian.toISOString(),
+        ngay,
+        nhanSu:
+          ph.nguoi_lap?.ho_ten ||
+          ph.nguoi_lap?.ten_dang_nhap ||
+          ph.tao_boi ||
+          'Kho',
+        soTien: cp,
+        tinhVaoThatThoat: true,
+        trangThai: ph.trang_thai,
+        lyDo: ph.ly_do || 'Hủy hàng hết hạn / hư hỏng',
+        dichDieuHuong: 'kho-can-date',
+      });
+    }
+
+    let haoHutKiemKe = 0;
+    for (const pkk of phieuKiemKes) {
+      // Nhóm theo từng mặt hàng: nếu chỉ lệch lô FEFO (+3 lô cũ, -3 lô mới -> chênh ròng = 0) thì hao hụt mất hàng thực tế = 0 đ
+      const spMap = new Map<
+        string,
+        {
+          slSoSach: number;
+          slThucTe: number;
+          tongSlGiam: number;
+          tongGtGiam: number;
+          donGiaMacDinh: number;
+        }
+      >();
+      for (const ct of pkk.chi_tiet_kiem_kes) {
+        const slSs = Number(ct.sl_so_sach);
+        const slTt = Number(ct.sl_thuc_te);
+        const chenh = Number(ct.chenh_lech);
+        const donGiaVon = Number(
+          ct.lo_hang?.gia_von ?? ct.hang_hoa.lo_hangs[0]?.gia_von ?? 0,
+        );
+        const mucSp = spMap.get(ct.hang_hoa_id) || {
+          slSoSach: 0,
+          slThucTe: 0,
+          tongSlGiam: 0,
+          tongGtGiam: 0,
+          donGiaMacDinh: donGiaVon,
+        };
+        mucSp.slSoSach = lamTron(mucSp.slSoSach + slSs, 3);
+        mucSp.slThucTe = lamTron(mucSp.slThucTe + slTt, 3);
+        if (chenh < 0) {
+          mucSp.tongSlGiam = lamTron(mucSp.tongSlGiam + Math.abs(chenh), 3);
+          mucSp.tongGtGiam += Math.round(Math.abs(chenh) * donGiaVon);
+        }
+        if (donGiaVon > 0 && mucSp.donGiaMacDinh === 0) {
+          mucSp.donGiaMacDinh = donGiaVon;
+        }
+        spMap.set(ct.hang_hoa_id, mucSp);
+      }
+
+      let gtThieuDot = 0;
+      for (const mucSp of spMap.values()) {
+        const chenhRong = lamTron(mucSp.slThucTe - mucSp.slSoSach, 3);
+        if (chenhRong < 0) {
+          const donGiaGiam =
+            mucSp.tongSlGiam > 0
+              ? mucSp.tongGtGiam / mucSp.tongSlGiam
+              : mucSp.donGiaMacDinh;
+          gtThieuDot += Math.round(Math.abs(chenhRong) * donGiaGiam);
+        }
+      }
+      if (gtThieuDot <= 0) continue;
+
+      haoHutKiemKe += gtThieuDot;
+      const { ngay } = layThoiGianVn(pkk.thoi_gian_bat_dau);
+      const muc = layHoacTaoMucNgay(ngay);
+      muc.haoHutKho += gtThieuDot;
+
+      const phamVi = pkk.ke_hoach?.nhom_hang?.ten_nhom || 'Toàn cửa hàng';
+      danhSachKhoanThatThoat.push({
+        id: `kk-${pkk.id}`,
+        maChungTu: pkk.ma_phieu,
+        loai: 'HAO_HUT_KIEM_KE',
+        thoiGian: pkk.thoi_gian_bat_dau.toISOString(),
+        ngay,
+        nhanSu:
+          pkk.nguoi_kiem?.ho_ten ||
+          pkk.nguoi_kiem?.ten_dang_nhap ||
+          pkk.tao_boi ||
+          'Kiểm kê',
+        soTien: gtThieuDot,
+        tinhVaoThatThoat: true,
+        trangThai: pkk.trang_thai,
+        lyDo: `Chênh lệch thiếu kiểm kê (${phamVi})`,
+        dichDieuHuong: 'kiem-ke',
+      });
+    }
+
+    for (const pdc of phieuDieuChinhLes) {
+      let gtAm = 0;
+      for (const ct of pdc.chi_tiet_dieu_chinhs) {
+        const chenh = Number(ct.chenh_lech);
+        if (chenh < 0) {
+          gtAm += Math.round(Math.abs(chenh) * Number(ct.lo_hang?.gia_von ?? 0));
+        }
+      }
+      if (gtAm <= 0) continue;
+
+      haoHutKiemKe += gtAm;
+      const { ngay } = layThoiGianVn(pdc.tao_luc);
+      const muc = layHoacTaoMucNgay(ngay);
+      muc.haoHutKho += gtAm;
+
+      danhSachKhoanThatThoat.push({
+        id: `dc-${pdc.id}`,
+        maChungTu: pdc.ma_phieu,
+        loai: 'HAO_HUT_KIEM_KE',
+        thoiGian: pdc.tao_luc.toISOString(),
+        ngay,
+        nhanSu:
+          pdc.nguoi_lap?.ho_ten ||
+          pdc.nguoi_lap?.ten_dang_nhap ||
+          pdc.tao_boi ||
+          'Kho',
+        soTien: gtAm,
+        tinhVaoThatThoat: true,
+        trangThai: pdc.trang_thai,
+        lyDo: pdc.ly_do || 'Điều chỉnh giảm tồn kho',
+        dichDieuHuong: 'kiem-ke',
+      });
+    }
+
+    danhSachKhoanThatThoat.sort((a, b) =>
+      b.thoiGian.localeCompare(a.thoiGian),
+    );
 
     const doanhThuThuan = tongDoanhThuBanThucThu - tongHoanTra;
     const giaVonHangBan = tongGiaVonBan - tongGiaVonTraTot;
-    // Theo thống nhất nghiệp vụ: Lợi nhuận gộp = Doanh thu gộp - Giá vốn; Lợi nhuận ròng (theo dữ liệu bán hàng) chỉ trừ chiết khấu/voucher và hoàn trả (không trừ hao hụt kho hay chi phí vận hành ngoài schema)
     const loiNhuanGop = doanhThuGop - giaVonHangBan;
-    const loiNhuanRong = doanhThuThuan - giaVonHangBan;
+    const loiNhuanTuBanHang = doanhThuThuan - giaVonHangBan;
+    const tongHaoHutKho = chiPhiHuyHang + haoHutKiemKe;
+    const tongThatThoat = thatThoatQuyKetCa + tongHaoHutKho;
+    const loiNhuanRong = loiNhuanTuBanHang - tongThatThoat;
 
     const bienLoiNhuanGopPhanTram = chiaAnToan(
       loiNhuanGop * 100,
@@ -1230,15 +1606,23 @@ export class BaoCaoPhanTichService {
 
     const xuHuongTheoNgay = Array.from(ngayMap.values())
       .sort((a, b) => a.ngay.localeCompare(b.ngay))
-      .map((m) => ({
-        ngay: m.ngay,
-        doanhThuGop: m.doanhThuGop,
-        giamTruDoanhThu: m.giamTruDoanhThu,
-        doanhThuThuan: m.doanhThuThuan,
-        giaVonHangBan: m.giaVonHangBan,
-        loiNhuanGop: m.doanhThuGop - m.giaVonHangBan,
-        loiNhuanRong: m.doanhThuThuan - m.giaVonHangBan,
-      }));
+      .map((m) => {
+        const lnBanHang = m.doanhThuThuan - m.giaVonHangBan;
+        const ttNgay = m.thatThoatQuyKetCa + m.haoHutKho;
+        return {
+          ngay: m.ngay,
+          doanhThuGop: m.doanhThuGop,
+          giamTruDoanhThu: m.giamTruDoanhThu,
+          doanhThuThuan: m.doanhThuThuan,
+          giaVonHangBan: m.giaVonHangBan,
+          loiNhuanGop: m.doanhThuGop - m.giaVonHangBan,
+          loiNhuanTuBanHang: lnBanHang,
+          thatThoatQuyKetCa: m.thatThoatQuyKetCa,
+          haoHutKho: m.haoHutKho,
+          tongThatThoat: ttNgay,
+          loiNhuanRong: lnBanHang - ttNgay,
+        };
+      });
 
     return {
       tuNgay: tu.toISOString(),
@@ -1252,13 +1636,25 @@ export class BaoCaoPhanTichService {
         doanhThuThuan,
         giaVonHangBan,
         loiNhuanGop,
+        loiNhuanTuBanHang,
+        thatThoatQuyKetCa,
+        thatThoatQuyDaXacNhan,
+        thatThoatQuyChoXuLy,
+        soCaThieuQuy,
+        tienThuaQuyDoiSoat,
+        soCaThuaQuy,
+        chiPhiHuyHang,
+        haoHutKiemKe,
+        tongHaoHutKho,
+        tongThatThoat,
         loiNhuanRong,
         bienLoiNhuanGopPhanTram,
         bienLoiNhuanRongPhanTram,
         chuThichCongThuc:
-          'Lợi nhuận gộp = Doanh thu gộp − Giá vốn hàng bán (COGS). Lợi nhuận ròng tạm tính = Doanh thu thuần (đã trừ chiết khấu, khuyến mãi, voucher và hoàn đổi trả) − Giá vốn hàng bán; chưa bao gồm hao hụt kiểm kê/hủy hàng và chi phí vận hành cố định (lương, mặt bằng, điện nước) do CSDL chưa có bảng chi phí vận hành riêng.',
+          'Lợi nhuận gộp = Doanh thu gộp − Giá vốn hàng bán (COGS). Lợi nhuận từ bán hàng = Doanh thu thuần − Giá vốn hàng bán. Lợi nhuận ròng thực tế = Lợi nhuận từ bán hàng − Thất thoát quỹ kết ca − Hao hụt hủy hàng & kiểm kê kho (theo nguyên tắc thận trọng: tiền thừa quỹ chỉ hiển thị đối soát, không cộng ảo vào lợi nhuận; khi Quản lý xác nhận Đã tìm đủ tiền thì chênh lệch ca tự động về 0 đ).',
       },
       xuHuongTheoNgay,
+      danhSachKhoanThatThoat,
     };
   }
 }

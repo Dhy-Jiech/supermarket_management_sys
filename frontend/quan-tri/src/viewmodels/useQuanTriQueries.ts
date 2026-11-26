@@ -255,8 +255,14 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
   });
 
   const taoNhomHang = useMutation({
-    mutationFn: (body: { maNhom?: string; tenNhom: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number }) =>
-      quanTriApi.taoNhomHang(body),
+    mutationFn: (body: {
+      maNhom?: string;
+      tenNhom: string;
+      moTa?: string;
+      hinhAnhMacDinh?: string | null;
+      mucCanhBao1?: number;
+      mucCanhBao2?: number;
+    }) => quanTriApi.taoNhomHang(body),
     onSuccess: () => {
       message.success('Đã thêm nhóm hàng mới');
       void qc.invalidateQueries({ queryKey: ['danh-muc'] });
@@ -265,10 +271,19 @@ export function useDanhMucQueries(tuKhoa?: string, chiLayDaXoa = false) {
   });
 
   const capNhatNhomHang = useMutation({
-    mutationFn: (p: { id: string; tenNhom?: string; moTa?: string; mucCanhBao1?: number; mucCanhBao2?: number; trangThai?: string }) =>
+    mutationFn: (p: {
+      id: string;
+      tenNhom?: string;
+      moTa?: string;
+      hinhAnhMacDinh?: string | null;
+      mucCanhBao1?: number;
+      mucCanhBao2?: number;
+      trangThai?: string;
+    }) =>
       quanTriApi.capNhatNhomHang(p.id, {
         tenNhom: p.tenNhom,
         moTa: p.moTa,
+        hinhAnhMacDinh: p.hinhAnhMacDinh,
         mucCanhBao1: p.mucCanhBao1,
         mucCanhBao2: p.mucCanhBao2,
         trangThai: p.trangThai,
@@ -788,14 +803,39 @@ export function useKiemKeQueries() {
   const duyetDieuChinh = useMutation({
     mutationFn: (p: { id: string; dongY: boolean; lyDoTuChoi?: string }) =>
       quanTriApi.duyetPhieuDieuChinh(p.id, p.dongY, p.lyDoTuChoi),
-    onSuccess: () => {
-      message.success('Đã xử lý phiếu điều chỉnh tồn kho');
+    onSuccess: (_res, vars) => {
+      message.success(
+        vars.dongY
+          ? 'Đã duyệt & cân bằng tồn kho theo lô FEFO'
+          : 'Đã từ chối phiếu điều chỉnh tồn kho',
+      );
       void qc.invalidateQueries({ queryKey: ['kiem-ke'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
     },
     onError: (err: Error) => message.error(err.message),
   });
 
-  return { keHoach, phieuKiemKe, phieuDieuChinh, taoKeHoach, duyetDieuChinh };
+  const canBangKho = useMutation({
+    mutationFn: (p: { id: string; lyDo?: string }) =>
+      quanTriApi.canBangKhoKiemKe(p.id, p.lyDo),
+    onSuccess: () => {
+      message.success('Đã duyệt & cân bằng kho theo lô FEFO hoàn tất');
+      void qc.invalidateQueries({ queryKey: ['kiem-ke'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  return {
+    keHoach,
+    phieuKiemKe,
+    phieuDieuChinh,
+    taoKeHoach,
+    duyetDieuChinh,
+    canBangKho,
+  };
 }
 
 export function useCaVaHoaDonQueries(boLocHoaDon?: {

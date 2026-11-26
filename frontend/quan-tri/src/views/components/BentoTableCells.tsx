@@ -1,33 +1,41 @@
 import React from 'react';
 import { layNhanTrangThai, layNhanTrangThaiDonHang } from '@sieuthi/shared';
-import { Package } from 'lucide-react';
-import { STROKE_WIDTH_CHUAN } from './BieuTuong';
+import { ProductImage } from './ProductImage';
 
 export interface OAnhSanPhamProps {
   ten: string;
   phuDe?: React.ReactNode;
   anhUrl?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   ma?: string;
 }
 
 /**
  * Ô hiển thị sản phẩm chuẩn Bento Table:
- * - Ảnh thumbnail bo góc 12px (fallback icon/monogram sắc nét)
+ * - Ảnh thumbnail bo góc 12px (tự động chuyển sang ảnh minh họa theo Danh mục khi trống hoặc lỗi)
  * - Tên sản phẩm đậm + dòng thông tin phụ màu xám (SKU / Nhóm / ĐVT)
  */
-export const OAnhSanPham: React.FC<OAnhSanPhamProps> = ({ ten, phuDe, anhUrl, ma }) => {
-  const chuCai = (ten || ma || 'SP').trim().slice(0, 2).toUpperCase();
+export const OAnhSanPham: React.FC<OAnhSanPhamProps> = ({
+  ten,
+  phuDe,
+  anhUrl,
+  hinhAnhMacDinhNhom,
+  maNhom,
+  tenNhom,
+}) => {
   return (
     <div className="qt-cell-product">
-      <div className="qt-product-thumb" aria-hidden="true">
-        {anhUrl ? (
-          <img src={anhUrl} alt={ten} />
-        ) : (
-          <span className="qt-product-thumb-fallback" title={chuCai}>
-            <Package size={16} strokeWidth={STROKE_WIDTH_CHUAN} />
-          </span>
-        )}
-      </div>
+      <ProductImage
+        tenSanPham={ten}
+        hinhAnh={anhUrl}
+        hinhAnhMacDinhNhom={hinhAnhMacDinhNhom}
+        maNhom={maNhom}
+        tenNhom={tenNhom}
+        kichThuoc={44}
+        boGoc={12}
+      />
       <div className="qt-cell-product-meta">
         <div className="qt-cell-product-name" title={ten}>
           {ten}

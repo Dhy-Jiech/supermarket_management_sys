@@ -319,8 +319,11 @@ export const posApi = {
     maHang: string;
     tenHang: string;
     maVach: string;
+    hinhAnh?: string | null;
     nhomHangId: string;
+    maNhom?: string;
     tenNhom: string;
+    hinhAnhMacDinhNhom?: string | null;
     loaiHang: string;
     donViCoSo: string;
     tenDonVi: string;
@@ -345,13 +348,36 @@ export const posApi = {
       dong: Array<{
         hangHoaId: string;
         loHangId?: string | null;
-        slThucTe: number;
+        chenhLech: number;
+        slThucTe?: number;
         ghiChu?: string;
       }>;
     },
     idempotencyKey: string,
   ): Promise<Record<string, unknown>> {
     return goiApi('/phieu-dieu-chinh', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body,
+    });
+  },
+
+  canBangKhoKiemKe(
+    phieuId: string,
+    body: {
+      lyDo?: string;
+      dong?: Array<{
+        id?: string;
+        hangHoaId: string;
+        loHangId?: string | null;
+        slThucTe: number;
+        thoiGianDem?: string;
+        ghiChu?: string;
+      }>;
+    },
+    idempotencyKey: string,
+  ): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/can-bang-kho`, {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body,

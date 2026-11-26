@@ -513,6 +513,7 @@ model NhomHang {
   ma_nhom              String     @db.VarChar(50)
   ten_nhom             String     @db.VarChar(100)
   mo_ta                String?    @db.VarChar(255)
+  hinh_anh_mac_dinh    String?    @db.Text
   bat_buoc_lo          Boolean    @default(false)
   bat_buoc_han_dung    Boolean    @default(false)
   kieu_kiem_ke         KieuKiemKe @default(NHANH)
@@ -545,6 +546,7 @@ model HangHoa {
   ten_hang             String    @db.VarChar(255)
   ten_khong_dau        String    @db.VarChar(255)
   ma_vach              String?   @db.VarChar(50) // Mã vạch đơn vị cơ sở
+  hinh_anh             String?   @db.Text
   loai_hang            LoaiHang  @default(THUONG)
   don_vi_co_so         String    @db.VarChar(50)
   ton_toi_thieu        Decimal   @default(0) @db.Decimal(12, 3)

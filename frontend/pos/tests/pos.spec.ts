@@ -773,4 +773,107 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     });
     expect(choPhepQrOffline).toBe(false);
   });
+
+  it('16. Kiểm kê POS theo Lô FEFO: ép kiểu an toàn chống NaN (kể cả Decimal {s,e,d}) và quét mã vạch phân biệt 1 lô vs nhiều lô', async () => {
+    const {
+      epSoKiemKeAnToan,
+      chuanHoaPhieuKiemKePos,
+      useKiemKePosStore,
+    } = await import('../src/viewmodels/useKiemKePosStore');
+
+    // 1. Không bao giờ trả về NaN với mọi định dạng Decimal / string / null / undefined
+    expect(epSoKiemKeAnToan({ s: 1, e: 1, d: [10] })).toBe(10);
+    expect(epSoKiemKeAnToan({ s: 1, e: 0, d: [3, 5000000] })).toBe(3.5);
+    expect(epSoKiemKeAnToan('24.5')).toBe(24.5);
+    expect(epSoKiemKeAnToan(undefined, 0)).toBe(0);
+    expect(epSoKiemKeAnToan(null, 0)).toBe(0);
+    expect(Number.isNaN(epSoKiemKeAnToan({ foo: 'bar' }))).toBe(false);
+
+    // 2. Chuẩn hóa phiếu kiểm kê gồm SP 1 lô (Bánh mì) và SP 2 lô FEFO (Sữa tươi: Lô A tồn 0, Lô B tồn 10)
+    const phieuChuan = chuanHoaPhieuKiemKePos({
+      id: 'pkk-01',
+      ma_phieu: 'PKK-FEFO-01',
+      trang_thai: 'CHO_DUYET',
+      ke_hoach: { loai_kiem_ke: 'CHI_TIET', khu_vuc: 'Quầy mát' },
+      chi_tiet_kiem_kes: [
+        {
+          id: 'dong-1lo',
+          hang_hoa_id: 'hh-banh',
+          lo_hang_id: 'lo-banh-1',
+          sl_so_sach: { s: 1, e: 0, d: [5] },
+          sl_thuc_te: { s: 1, e: 0, d: [5] },
+          hang_hoa: {
+            id: 'hh-banh',
+            ma_hang: 'BM01',
+            ten_hang: 'Bánh mì tươi',
+            ma_vach: '8931111222233',
+            don_vi_co_so: 'Gói',
+          },
+          lo_hang: { id: 'lo-banh-1', ma_lo: 'LO-BM-01', han_su_dung: '2026-12-10T00:00:00.000Z' },
+        },
+        {
+          id: 'dong-sua-lo-a',
+          hang_hoa_id: 'hh-sua',
+          lo_hang_id: 'lo-sua-a',
+          sl_so_sach: { s: 1, e: 0, d: [0] },
+          sl_thuc_te: { s: 1, e: 0, d: [0] },
+          hang_hoa: {
+            id: 'hh-sua',
+            ma_hang: 'SUA01',
+            ten_hang: 'Sữa tươi Vinamilk 1L',
+            ma_vach: '8934673100112',
+            don_vi_co_so: 'Hộp',
+            don_vi_quy_dois: [{ ma_vach: '8934673100999', ten_dv: 'Thùng 12' }],
+          },
+          lo_hang: { id: 'lo-sua-a', ma_lo: 'LO-SUA-CU', han_su_dung: '2026-12-01T00:00:00.000Z' },
+        },
+        {
+          id: 'dong-sua-lo-b',
+          hang_hoa_id: 'hh-sua',
+          lo_hang_id: 'lo-sua-b',
+          sl_so_sach: { s: 1, e: 1, d: [10] },
+          sl_thuc_te: { s: 1, e: 1, d: [10] },
+          hang_hoa: {
+            id: 'hh-sua',
+            ma_hang: 'SUA01',
+            ten_hang: 'Sữa tươi Vinamilk 1L',
+            ma_vach: '8934673100112',
+            don_vi_co_so: 'Hộp',
+          },
+          lo_hang: { id: 'lo-sua-b', ma_lo: 'LO-SUA-MOI', han_su_dung: '2027-02-15T00:00:00.000Z' },
+        },
+      ],
+    });
+
+    expect(phieuChuan.dong[0].slSoSach).toBe(5);
+    expect(phieuChuan.dong[1].slSoSach).toBe(0);
+    expect(phieuChuan.dong[2].slSoSach).toBe(10);
+    expect(phieuChuan.dong.every((d) => !Number.isNaN(d.slSoSach) && !Number.isNaN(d.chenhLech))).toBe(true);
+
+    useKiemKePosStore.setState({
+      phieuHienTai: phieuChuan,
+      daSuaIds: {},
+      daDemIds: {},
+      hangHoaDangQuetId: null,
+      dongVuaQuetId: null,
+    });
+
+    // Quét sản phẩm chỉ có 1 lô -> tự động +1 (5 -> 6)
+    const kq1Lo = useKiemKePosStore.getState().quetMaVachKiemKe('8931111222233');
+    expect(kq1Lo.timThay).toBe(true);
+    expect(kq1Lo.soLoKhop).toBe(1);
+    expect(
+      useKiemKePosStore.getState().phieuHienTai!.dong.find((d) => d.id === 'dong-1lo')!.slThucTe,
+    ).toBe(6);
+
+    // Quét sản phẩm có >= 2 lô (kể cả quét mã vạch Thùng quy đổi) -> KHÔNG tự cộng bừa vào 1 lô mà gom lọc sản phẩm & focus lô FEFO gần hạn nhất!
+    const kqNhieuLo = useKiemKePosStore.getState().quetMaVachKiemKe('8934673100999');
+    expect(kqNhieuLo.timThay).toBe(true);
+    expect(kqNhieuLo.soLoKhop).toBe(2);
+    expect(useKiemKePosStore.getState().hangHoaDangQuetId).toBe('hh-sua');
+    expect(useKiemKePosStore.getState().dongVuaQuetId).toBe('dong-sua-lo-a');
+    expect(
+      useKiemKePosStore.getState().phieuHienTai!.dong.find((d) => d.id === 'dong-sua-lo-a')!.slThucTe,
+    ).toBe(0);
+  });
 });

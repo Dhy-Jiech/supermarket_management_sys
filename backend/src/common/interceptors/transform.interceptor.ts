@@ -5,12 +5,49 @@ import {
   CallHandler,
   StreamableFile,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 export interface Response<T> {
   thanhCong: boolean;
   duLieu: T;
+}
+
+function laDoiTuongDecimal(val: unknown): number | null {
+  if (!val || typeof val !== 'object') return null;
+  if (Prisma.Decimal.isDecimal(val)) {
+    return (val as Prisma.Decimal).toNumber();
+  }
+  const coToNumber = val as {
+    toNumber?: () => number;
+    s?: unknown;
+    e?: unknown;
+    d?: unknown;
+  };
+  if (typeof coToNumber.toNumber === 'function') {
+    const n = coToNumber.toNumber();
+    return Number.isFinite(n) ? n : 0;
+  }
+  // Phòng vệ trường hợp Decimal đã bị clone mất prototype thành { s, e, d }
+  if (
+    typeof coToNumber.s === 'number' &&
+    typeof coToNumber.e === 'number' &&
+    Array.isArray(coToNumber.d)
+  ) {
+    try {
+      const dec = Object.assign(new Prisma.Decimal(0), {
+        s: coToNumber.s,
+        e: coToNumber.e,
+        d: coToNumber.d,
+      });
+      const n = dec.toNumber();
+      return Number.isFinite(n) ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return null;
 }
 
 function chuanHoaDuLieuJson(val: unknown): unknown {
@@ -23,12 +60,9 @@ function chuanHoaDuLieuJson(val: unknown): unknown {
     return val.map(chuanHoaDuLieuJson);
   }
   if (typeof val === 'object') {
-    const coToNumber = val as { toNumber?: () => number; constructor?: { name?: string } };
-    if (
-      typeof coToNumber.toNumber === 'function' &&
-      coToNumber.constructor?.name === 'Decimal'
-    ) {
-      return coToNumber.toNumber();
+    const soDecimal = laDoiTuongDecimal(val);
+    if (soDecimal !== null) {
+      return soDecimal;
     }
     const ketQua: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {

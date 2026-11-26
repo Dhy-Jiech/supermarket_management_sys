@@ -1662,6 +1662,9 @@ export class KhoService {
     input: DieuChinhTonLoInput,
   ): Promise<{
     loHangId: string;
+    maLo: string;
+    hanSuDung: Date | null;
+    trangThaiLo: TrangThaiLo;
     tonTruoc: number;
     tonSau: number;
     giaVon: bigint;
@@ -1673,7 +1676,7 @@ export class KhoService {
 
     if (input.loHangId) {
       const rows: any[] = await tx.$queryRaw`
-        SELECT id, hang_hoa_id, ma_lo, so_luong_ton, gia_von, trang_thai
+        SELECT id, hang_hoa_id, ma_lo, so_luong_ton, gia_von, trang_thai, han_su_dung, muc_canh_bao_1, muc_canh_bao_2
         FROM lo_hang
         WHERE id = ${input.loHangId}::uuid
           AND chi_nhanh_id = ${chiNhanhId}::uuid
@@ -1689,7 +1692,7 @@ export class KhoService {
     } else {
       // Nếu không chỉ định lô (kiểm kê NHANH): chọn lô đầu tiên theo FEFO hoặc tạo lô KHONG_LO
       const rows: any[] = await tx.$queryRaw`
-        SELECT id, hang_hoa_id, ma_lo, so_luong_ton, gia_von, trang_thai
+        SELECT id, hang_hoa_id, ma_lo, so_luong_ton, gia_von, trang_thai, han_su_dung, muc_canh_bao_1, muc_canh_bao_2
         FROM lo_hang
         WHERE chi_nhanh_id = ${chiNhanhId}::uuid
           AND hang_hoa_id = ${input.hangHoaId}::uuid
@@ -1718,6 +1721,9 @@ export class KhoService {
           so_luong_ton: 0,
           gia_von: BigInt(0),
           trang_thai: loMoi.trang_thai,
+          han_su_dung: null,
+          muc_canh_bao_1: loMoi.muc_canh_bao_1 ?? 7,
+          muc_canh_bao_2: loMoi.muc_canh_bao_2 ?? 15,
         };
       }
     }
@@ -1731,9 +1737,37 @@ export class KhoService {
       });
     }
 
+    // Đồng bộ lại trạng thái hạn sử dụng của lô (đặc biệt khi phục hồi lô cũ từ 0 -> > 0)
+    const dauNgay = new Date();
+    dauNgay.setHours(0, 0, 0, 0);
+    let trangThaiMoi: TrangThaiLo = TrangThaiLo.CON_HAN;
+    let soNgayConLai: number | null = null;
+
+    if (loRow.han_su_dung) {
+      const hsd = new Date(loRow.han_su_dung);
+      hsd.setHours(0, 0, 0, 0);
+      soNgayConLai = Math.ceil(
+        (hsd.getTime() - dauNgay.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      const muc1 = Number(loRow.muc_canh_bao_1 ?? 7);
+      const muc2 = Number(loRow.muc_canh_bao_2 ?? 15);
+      if (soNgayConLai < 0) {
+        trangThaiMoi = TrangThaiLo.HET_HAN;
+      } else if (tonSau > 0 && soNgayConLai <= muc1) {
+        trangThaiMoi = TrangThaiLo.CAN_DATE_1;
+      } else if (tonSau > 0 && soNgayConLai <= muc2) {
+        trangThaiMoi = TrangThaiLo.CAN_DATE_2;
+      } else {
+        trangThaiMoi = TrangThaiLo.CON_HAN;
+      }
+    }
+
     await tx.loHang.update({
       where: { id: loRow.id },
-      data: { so_luong_ton: tonSau },
+      data: {
+        so_luong_ton: tonSau,
+        trang_thai: trangThaiMoi,
+      },
     });
 
     await tx.bienDongTon.create({
@@ -1750,12 +1784,132 @@ export class KhoService {
       },
     });
 
+    // Nếu lô cũ vừa được phục hồi tồn (> 0) và đang cận hạn/hết hạn -> tự động phát sinh cảnh báo cận date FEFO
+    const hangHoa = await tx.hangHoa.findUnique({
+      where: { id: loRow.hang_hoa_id },
+      select: { id: true, ten_hang: true, ma_hang: true, ton_toi_thieu: true },
+    });
+
+    if (
+      tonSau > 0 &&
+      (trangThaiMoi === TrangThaiLo.CAN_DATE_1 ||
+        trangThaiMoi === TrangThaiLo.CAN_DATE_2 ||
+        trangThaiMoi === TrangThaiLo.HET_HAN)
+    ) {
+      const loaiCb =
+        trangThaiMoi === TrangThaiLo.HET_HAN
+          ? LoaiCanhBao.HET_HAN
+          : LoaiCanhBao.CAN_DATE;
+      const daCoCb = await tx.canhBao.findFirst({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          lo_hang_id: loRow.id,
+          loai: loaiCb,
+          da_xem: false,
+        },
+      });
+      if (!daCoCb) {
+        await tx.canhBao.create({
+          data: {
+            chi_nhanh_id: chiNhanhId,
+            loai: loaiCb,
+            nhom_thong_bao: 'TON_KHO',
+            muc_do_nghiem_trong:
+              trangThaiMoi === TrangThaiLo.HET_HAN ||
+              trangThaiMoi === TrangThaiLo.CAN_DATE_1
+                ? 'KHAN_CAP'
+                : 'CANH_BAO',
+            muc_do: trangThaiMoi === TrangThaiLo.CAN_DATE_2 ? 2 : 1,
+            tieu_de:
+              trangThaiMoi === TrangThaiLo.HET_HAN
+                ? `Lô ${loRow.ma_lo} đã quá hạn sau kiểm kê`
+                : `Lô ${loRow.ma_lo} cận hạn cần ưu tiên bán FEFO`,
+            noi_dung: `Lô ${loRow.ma_lo} của "${hangHoa?.ten_hang || ''}" hiện có tồn thực tế ${tonSau} (còn ${soNgayConLai ?? 0} ngày đến HSD). Cần ưu tiên xuất theo FEFO hoặc xả cận date.`,
+            hang_hoa_id: loRow.hang_hoa_id,
+            lo_hang_id: loRow.id,
+            so_ngay_con_lai: soNgayConLai,
+            ton_hien_tai: tonSau,
+          },
+        });
+      }
+    } else if (tonSau === 0) {
+      // Nếu lô giảm về 0 thì đóng các cảnh báo cận date chưa đọc của lô đó
+      await tx.canhBao.updateMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          lo_hang_id: loRow.id,
+          loai: { in: [LoaiCanhBao.CAN_DATE, LoaiCanhBao.HET_HAN] },
+          da_xem: false,
+        },
+        data: { da_xem: true },
+      });
+    }
+
+    // Đồng bộ lại cảnh báo tồn thấp tổng sản phẩm
+    if (hangHoa) {
+      const cacLoKhaDung = await tx.loHang.findMany({
+        where: {
+          chi_nhanh_id: chiNhanhId,
+          hang_hoa_id: loRow.hang_hoa_id,
+          trang_thai: { not: TrangThaiLo.HET_HAN },
+          so_luong_ton: { gt: 0 },
+          OR: [{ han_su_dung: null }, { han_su_dung: { gte: dauNgay } }],
+        },
+        select: { so_luong_ton: true },
+      });
+      const tongTonMoi = cacLoKhaDung.reduce(
+        (acc: number, l: any) => acc + Number(l.so_luong_ton),
+        0,
+      );
+      const tonToiThieu = Number(hangHoa.ton_toi_thieu ?? 0);
+      if (tongTonMoi > tonToiThieu) {
+        await tx.canhBao.updateMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            hang_hoa_id: loRow.hang_hoa_id,
+            loai: LoaiCanhBao.TON_THAP,
+            da_xem: false,
+          },
+          data: { da_xem: true },
+        });
+      } else if (tonToiThieu > 0 && tongTonMoi <= tonToiThieu) {
+        const daCoCbThap = await tx.canhBao.findFirst({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            hang_hoa_id: loRow.hang_hoa_id,
+            loai: LoaiCanhBao.TON_THAP,
+            da_xem: false,
+          },
+        });
+        if (!daCoCbThap) {
+          await tx.canhBao.create({
+            data: {
+              chi_nhanh_id: chiNhanhId,
+              loai: LoaiCanhBao.TON_THAP,
+              nhom_thong_bao: 'TON_KHO',
+              muc_do_nghiem_trong: 'CANH_BAO',
+              muc_do: 1,
+              tieu_de: `Tồn kho thấp sau kiểm kê: ${hangHoa.ten_hang}`,
+              noi_dung: `Sản phẩm "${hangHoa.ten_hang}" chỉ còn ${tongTonMoi} (định mức tối thiểu ${tonToiThieu}).`,
+              hang_hoa_id: loRow.hang_hoa_id,
+              ton_hien_tai: tongTonMoi,
+              ton_toi_thieu: tonToiThieu,
+              sl_de_xuat_mua: Math.max(0, 2 * tonToiThieu - tongTonMoi),
+            },
+          });
+        }
+      }
+    }
+
     const giaVon = BigInt(loRow.gia_von ?? 0);
     const giaTriTruoc = BigInt(Math.round(tonTruoc * Number(giaVon)));
     const giaTriSau = BigInt(Math.round(tonSau * Number(giaVon)));
 
     return {
       loHangId: loRow.id,
+      maLo: String(loRow.ma_lo || ''),
+      hanSuDung: loRow.han_su_dung ? new Date(loRow.han_su_dung) : null,
+      trangThaiLo: trangThaiMoi,
       tonTruoc,
       tonSau,
       giaVon,

@@ -10,6 +10,7 @@ export interface NhomHangPosTraCuu {
   id: string;
   maNhom: string;
   tenNhom: string;
+  hinhAnhMacDinh?: string | null;
   soSanPham: number;
 }
 
@@ -35,8 +36,11 @@ export interface SanPhamPosTraCuu {
   id: string;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
   nhomHangId: string;
+  maNhom?: string;
   tenNhom: string;
+  hinhAnhMacDinhNhom?: string | null;
   loaiHang: string;
   donViCoSo: string;
   maVachChinh: string | null;

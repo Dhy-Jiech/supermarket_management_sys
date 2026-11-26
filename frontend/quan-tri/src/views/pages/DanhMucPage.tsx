@@ -4,6 +4,7 @@ import {
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
+  LinkOutlined,
   MobileOutlined,
   PlusOutlined,
   RollbackOutlined,
@@ -11,8 +12,14 @@ import {
   SearchOutlined,
   StopOutlined,
   SwapOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
-import { layNhanTrangThai, type GoiYSanPhamTuMaVach, type SanPhamNoiBoTomTat } from '@sieuthi/shared';
+import {
+  DANH_SACH_ANH_DU_PHONG_DANH_MUC,
+  layNhanTrangThai,
+  type GoiYSanPhamTuMaVach,
+  type SanPhamNoiBoTomTat,
+} from '@sieuthi/shared';
 import {
   Alert,
   Button,
@@ -30,6 +37,7 @@ import {
   Tabs,
   Table,
   Tag,
+  Upload,
   message,
 } from 'antd';
 import type { DonViQuyDoiQt, HangHoaQt, NhomHangQt } from '../../models/types';
@@ -38,6 +46,7 @@ import { quanTriApi } from '../../models/services/quanTriApi';
 import { useDanhMucQueries } from '../../viewmodels/useQuanTriQueries';
 import { useMayQuetDanhMuc } from '../../viewmodels/useMayQuetDanhMuc';
 import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
+import { ProductImage } from '../components/ProductImage';
 import {
   MayQuetDanhMucModal,
   type KetQuaXuLyQuetDanhMuc,
@@ -105,6 +114,64 @@ export const DanhMucPage: React.FC = () => {
   const [moModalQuetMa, setMoModalQuetMa] = useState(false);
   const [goiYOpenFoodFacts, setGoiYOpenFoodFacts] = useState<GoiYSanPhamTuMaVach | null>(null);
   const [canhBaoTrungMa, setCanhBaoTrungMa] = useState<SanPhamNoiBoTomTat | null>(null);
+  const [cheDoNhapAnh, setCheDoNhapAnh] = useState<'UPLOAD' | 'URL'>('UPLOAD');
+  const [dangTaiAnhLen, setDangTaiAnhLen] = useState(false);
+  const [dangTaiAnhNhom, setDangTaiAnhNhom] = useState(false);
+
+  const hinhAnhXemTruoc = Form.useWatch('hinhAnh', formHang) as string | null | undefined;
+  const nhomIdDangChonForm = Form.useWatch('nhomHangId', formHang) as string | undefined;
+  const tenHangForm = Form.useWatch('tenHang', formHang) as string | undefined;
+  const hinhAnhNhomForm = Form.useWatch('hinhAnhMacDinh', formNhom) as string | null | undefined;
+  const tenNhomForm = Form.useWatch('tenNhom', formNhom) as string | undefined;
+
+  const nhomDangChonObj = useMemo(
+    () => (nhomHang.data || []).find((n) => n.id === nhomIdDangChonForm) ?? null,
+    [nhomHang.data, nhomIdDangChonForm],
+  );
+
+  const kiemTraFileAnhTruocUpload = (file: File): boolean => {
+    const hopLeMime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(
+      file.type.toLowerCase(),
+    );
+    const hopLeExt = /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!hopLeMime && !hopLeExt) {
+      message.error('Chỉ chấp nhận định dạng ảnh JPG, JPEG, PNG hoặc WEBP.');
+      return false;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      message.error('Dung lượng ảnh tối đa là 5MB.');
+      return false;
+    }
+    return true;
+  };
+
+  const xuLyUploadFileAnhSanPham = async (file: File) => {
+    if (!kiemTraFileAnhTruocUpload(file)) return;
+    setDangTaiAnhLen(true);
+    try {
+      const kq = await quanTriApi.uploadAnhSanPham(file, 'san-pham');
+      formHang.setFieldValue('hinhAnh', kq.url);
+      message.success('Đã tải ảnh sản phẩm lên thành công');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Tải ảnh lên thất bại');
+    } finally {
+      setDangTaiAnhLen(false);
+    }
+  };
+
+  const xuLyUploadFileAnhNhom = async (file: File) => {
+    if (!kiemTraFileAnhTruocUpload(file)) return;
+    setDangTaiAnhNhom(true);
+    try {
+      const kq = await quanTriApi.uploadAnhSanPham(file, 'danh-muc');
+      formNhom.setFieldValue('hinhAnhMacDinh', kq.url);
+      message.success('Đã tải ảnh đại diện danh mục lên');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Tải ảnh danh mục thất bại');
+    } finally {
+      setDangTaiAnhNhom(false);
+    }
+  };
 
   const moFormSuaTuSanPhamNoiBo = (sp: SanPhamNoiBoTomTat) => {
     const timTrongDs = (hangHoa.data || []).find((h) => h.id === sp.hangHoaId);
@@ -117,6 +184,7 @@ export const DanhMucPage: React.FC = () => {
         tenHang: timTrongDs.tenHang,
         nhomHangId: timTrongDs.nhomHangId,
         maVach: timTrongDs.maVach,
+        hinhAnh: timTrongDs.hinhAnh ?? null,
         loaiHang: timTrongDs.loaiHang,
         donViCoSo: timTrongDs.donViCoSo,
         tonToiThieu: timTrongDs.tonToiThieu,
@@ -177,16 +245,21 @@ export const DanhMucPage: React.FC = () => {
         setMoHangModal(true);
       }
 
-      // Trường hợp 2: Chưa có trong DB, tìm thấy trên Open Food Facts -> Điền sẵn gợi ý (không tự lưu)
+      // Trường hợp 2: Chưa có trong DB, tìm thấy trên Open Food Facts -> Điền sẵn gợi ý & ảnh (không tự lưu)
       if (res.nguon === 'open_food_facts' && res.goiY) {
         const g = res.goiY;
+        const anhTuOff = g.imageUrl || g.anhUrl;
         setGoiYOpenFoodFacts(g);
+        if (anhTuOff) {
+          setCheDoNhapAnh('URL');
+        }
         const giaTriMoi = {
           maVach: mv,
           tenHang: g.tenHang || (dangMoSan ? formHang.getFieldValue('tenHang') : undefined),
           nhomHangId: g.nhomHangId || (dangMoSan ? formHang.getFieldValue('nhomHangId') : undefined),
           donViCoSo: g.donViCoSo || (dangMoSan ? formHang.getFieldValue('donViCoSo') : undefined) || 'Cái',
           loaiHang: (dangMoSan ? formHang.getFieldValue('loaiHang') : undefined) || 'THUONG',
+          hinhAnh: anhTuOff || (dangMoSan ? formHang.getFieldValue('hinhAnh') : undefined) || null,
         };
         formHang.setFieldsValue(giaTriMoi);
         // Đảm bảo sau khi Modal mount hoàn chỉnh vẫn giữ đúng mã vạch & gợi ý
@@ -273,12 +346,15 @@ export const DanhMucPage: React.FC = () => {
         giaNhap: Number(d.giaNhap ?? 0),
         maVach: d.maVach.trim() || undefined,
       }));
+    const hinhAnhPayload =
+      vals.hinhAnh && String(vals.hinhAnh).trim() ? String(vals.hinhAnh).trim() : null;
     if (hangDangSua) {
       await capNhatHangHoa.mutateAsync({
         id: hangDangSua.id,
         body: {
           tenHang: vals.tenHang,
           maVach: vals.maVach || undefined,
+          hinhAnh: hinhAnhPayload,
           nhomHangId: vals.nhomHangId,
           loaiHang: vals.loaiHang,
           donViCoSo: vals.donViCoSo,
@@ -290,6 +366,7 @@ export const DanhMucPage: React.FC = () => {
       await taoHangHoa.mutateAsync({
         tenHang: vals.tenHang,
         maVach: vals.maVach || undefined,
+        hinhAnh: hinhAnhPayload,
         nhomHangId: vals.nhomHangId,
         loaiHang: vals.loaiHang || 'THUONG',
         donViCoSo: vals.donViCoSo || 'Cái',
@@ -350,11 +427,16 @@ export const DanhMucPage: React.FC = () => {
 
   const xuLyLuuNhom = async () => {
     const vals = await formNhom.validateFields();
+    const hinhAnhMacDinh =
+      vals.hinhAnhMacDinh && String(vals.hinhAnhMacDinh).trim()
+        ? String(vals.hinhAnhMacDinh).trim()
+        : null;
     if (nhomDangSua) {
       await capNhatNhomHang.mutateAsync({
         id: nhomDangSua.id,
         tenNhom: vals.tenNhom,
         moTa: vals.moTa,
+        hinhAnhMacDinh,
         mucCanhBao1: Number(vals.mucCanhBao1 ?? 30),
         mucCanhBao2: Number(vals.mucCanhBao2 ?? 7),
       });
@@ -362,6 +444,7 @@ export const DanhMucPage: React.FC = () => {
       await taoNhomHang.mutateAsync({
         tenNhom: vals.tenNhom,
         moTa: vals.moTa,
+        hinhAnhMacDinh,
         mucCanhBao1: Number(vals.mucCanhBao1 ?? 30),
         mucCanhBao2: Number(vals.mucCanhBao2 ?? 7),
       });
@@ -540,11 +623,15 @@ export const DanhMucPage: React.FC = () => {
                       {
                         title: 'Sản phẩm',
                         dataIndex: 'tenHang',
-                        width: 290,
+                        width: 310,
                         render: (_, r) => (
                           <OAnhSanPham
                             ten={r.tenHang}
                             ma={r.maHang}
+                            anhUrl={r.hinhAnh}
+                            maNhom={r.maNhom}
+                            tenNhom={r.tenNhom}
+                            hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
                             phuDe={`${r.maHang}${r.tenNhom ? ` · ${r.tenNhom}` : ''}${r.maVach ? ` · ${r.maVach}` : ''}`}
                           />
                         ),
@@ -633,10 +720,16 @@ export const DanhMucPage: React.FC = () => {
                                   icon={<EditOutlined />}
                                   onClick={() => {
                                     setHangDangSua(r);
+                                    setCheDoNhapAnh(
+                                      r.hinhAnh && !r.hinhAnh.startsWith('/uploads/')
+                                        ? 'URL'
+                                        : 'UPLOAD',
+                                    );
                                     formHang.setFieldsValue({
                                       maHang: r.maHang,
                                       tenHang: r.tenHang,
                                       maVach: r.maVach,
+                                      hinhAnh: r.hinhAnh ?? null,
                                       nhomHangId: r.nhomHangId,
                                       loaiHang: r.loaiHang,
                                       donViCoSo: r.donViCoSo,
@@ -736,7 +829,30 @@ export const DanhMucPage: React.FC = () => {
                     pagination={{ pageSize: 10 }}
                     columns={[
                       { title: 'Mã nhóm', dataIndex: 'maNhom', width: 120 },
-                      { title: 'Tên nhóm hàng', dataIndex: 'tenNhom' },
+                      {
+                        title: 'Tên nhóm hàng & Ảnh đại diện',
+                        dataIndex: 'tenNhom',
+                        render: (_, r) => (
+                          <Space size={10}>
+                            <ProductImage
+                              tenSanPham={r.tenNhom}
+                              hinhAnhMacDinhNhom={r.hinhAnhMacDinh}
+                              maNhom={r.maNhom}
+                              tenNhom={r.tenNhom}
+                              kichThuoc={40}
+                              boGoc={10}
+                            />
+                            <div>
+                              <div style={{ fontWeight: 600 }}>{r.tenNhom}</div>
+                              {r.moTa && (
+                                <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                                  {r.moTa}
+                                </div>
+                              )}
+                            </div>
+                          </Space>
+                        ),
+                      },
                       { title: 'Số mặt hàng', dataIndex: 'soHangHoa', align: 'right', width: 120 },
                       {
                         title: 'Cảnh báo hạn mặc định (ngày)',
@@ -895,19 +1011,12 @@ export const DanhMucPage: React.FC = () => {
               alignItems: 'center',
             }}
           >
-            {goiYOpenFoodFacts.anhUrl && (
-              <img
-                src={goiYOpenFoodFacts.anhUrl}
-                alt={goiYOpenFoodFacts.tenHang}
-                style={{
-                  width: 56,
-                  height: 56,
-                  objectFit: 'contain',
-                  borderRadius: 8,
-                  background: '#FFFFFF',
-                  border: '1px solid #D1FAE5',
-                  flexShrink: 0,
-                }}
+            {(goiYOpenFoodFacts.imageUrl || goiYOpenFoodFacts.anhUrl) && (
+              <ProductImage
+                tenSanPham={goiYOpenFoodFacts.tenHang}
+                hinhAnh={goiYOpenFoodFacts.imageUrl || goiYOpenFoodFacts.anhUrl}
+                kichThuoc={56}
+                boGoc={10}
               />
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -968,6 +1077,122 @@ export const DanhMucPage: React.FC = () => {
               </Button>
             </Space.Compact>
           </Form.Item>
+          <Form.Item
+            label="Ảnh sản phẩm (Tự động từ mã vạch / Tải ảnh từ máy / Dán link URL)"
+            style={{ marginBottom: 14 }}
+          >
+            <Form.Item name="hinhAnh" noStyle>
+              <Input type="hidden" />
+            </Form.Item>
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 14,
+                border: '1px solid var(--ds-border)',
+                background: 'var(--ds-bg-subtle)',
+                display: 'flex',
+                gap: 14,
+                alignItems: 'flex-start',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <ProductImage
+                  tenSanPham={tenHangForm || 'Xem trước sản phẩm'}
+                  hinhAnh={hinhAnhXemTruoc}
+                  hinhAnhMacDinhNhom={nhomDangChonObj?.hinhAnhMacDinh}
+                  maNhom={nhomDangChonObj?.maNhom}
+                  tenNhom={nhomDangChonObj?.tenNhom}
+                  kichThuoc={84}
+                  boGoc={14}
+                />
+                <Tag
+                  color={hinhAnhXemTruoc ? 'green' : 'default'}
+                  style={{ margin: 0, fontSize: 11, borderRadius: 999 }}
+                >
+                  {hinhAnhXemTruoc ? 'Ảnh riêng SP' : 'Ảnh dự phòng DM'}
+                </Tag>
+              </div>
+
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <Segmented
+                    size="small"
+                    value={cheDoNhapAnh}
+                    onChange={(v) => setCheDoNhapAnh(v as 'UPLOAD' | 'URL')}
+                    options={[
+                      {
+                        value: 'UPLOAD',
+                        label: (
+                          <span>
+                            <UploadOutlined /> Tải ảnh từ máy
+                          </span>
+                        ),
+                      },
+                      {
+                        value: 'URL',
+                        label: (
+                          <span>
+                            <LinkOutlined /> Dán link URL
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                  {hinhAnhXemTruoc && (
+                    <Button
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() => formHang.setFieldValue('hinhAnh', null)}
+                    >
+                      Xóa ảnh
+                    </Button>
+                  )}
+                </div>
+
+                {cheDoNhapAnh === 'UPLOAD' ? (
+                  <Upload.Dragger
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    showUploadList={false}
+                    disabled={dangTaiAnhLen}
+                    beforeUpload={(file) => {
+                      void xuLyUploadFileAnhSanPham(file);
+                      return false;
+                    }}
+                    style={{ padding: '6px 10px', borderRadius: 12 }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0D3B2E' }}>
+                      {dangTaiAnhLen
+                        ? 'Đang tải ảnh lên máy chủ...'
+                        : 'Kéo thả hoặc bấm để chọn file ảnh (JPG, PNG, WEBP ≤ 5MB)'}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--ds-text-secondary)', marginTop: 2 }}>
+                      Để trống sẽ tự động dùng bộ ảnh minh họa sạch đẹp theo Nhóm hàng
+                    </div>
+                  </Upload.Dragger>
+                ) : (
+                  <Input
+                    allowClear
+                    prefix={<LinkOutlined />}
+                    placeholder="https://images.openfoodfacts.org/... hoặc /uploads/products/..."
+                    value={hinhAnhXemTruoc || ''}
+                    onChange={(e) =>
+                      formHang.setFieldValue('hinhAnh', e.target.value || null)
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          </Form.Item>
+
           <Form.Item name="loaiHang" label="Loại hàng" initialValue="THUONG">
             <Select
               options={[
@@ -1285,6 +1510,68 @@ export const DanhMucPage: React.FC = () => {
           </Form.Item>
           <Form.Item name="moTa" label="Mô tả">
             <Input />
+          </Form.Item>
+          <Form.Item
+            label="Ảnh đại diện mặc định cho Nhóm hàng (tùy chọn)"
+            extra="Dùng làm ảnh dự phòng cho mọi sản phẩm chưa có ảnh riêng trong nhóm này"
+          >
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <ProductImage
+                  tenSanPham={tenNhomForm || nhomDangSua?.tenNhom || 'Nhóm hàng'}
+                  hinhAnhMacDinhNhom={hinhAnhNhomForm}
+                  maNhom={nhomDangSua?.maNhom}
+                  tenNhom={tenNhomForm || nhomDangSua?.tenNhom}
+                  kichThuoc={56}
+                  boGoc={12}
+                />
+                <div style={{ flex: 1 }}>
+                  <Form.Item name="hinhAnhMacDinh" noStyle>
+                    <Select
+                      allowClear
+                      placeholder="Tự động nhận diện theo tên nhóm hàng (Khuyên dùng)"
+                      options={[
+                        ...DANH_SACH_ANH_DU_PHONG_DANH_MUC.map((item) => ({
+                          value: `preset:${item.khoa}`,
+                          label: `Minh họa KeyMart: ${item.tenHienThi}`,
+                        })),
+                        ...(hinhAnhNhomForm && !hinhAnhNhomForm.startsWith('preset:')
+                          ? [
+                              {
+                                value: hinhAnhNhomForm,
+                                label: `Ảnh tùy chỉnh: ${hinhAnhNhomForm}`,
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </Form.Item>
+                  <Space size={8} style={{ marginTop: 6 }}>
+                    <Upload
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      showUploadList={false}
+                      beforeUpload={(file) => {
+                        void xuLyUploadFileAnhNhom(file);
+                        return false;
+                      }}
+                    >
+                      <Button size="small" icon={<UploadOutlined />} loading={dangTaiAnhNhom}>
+                        Tải ảnh riêng
+                      </Button>
+                    </Upload>
+                    {hinhAnhNhomForm && (
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => formNhom.setFieldValue('hinhAnhMacDinh', null)}
+                      >
+                        Đặt lại tự động
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+              </div>
+            </Space>
           </Form.Item>
           <Form.Item name="mucCanhBao1" label="Cảnh báo cận hạn mức 1 (ngày)" initialValue={30}>
             <InputNumber min={1} style={{ width: '100%' }} />

@@ -16,10 +16,13 @@ export interface SanPhamPos {
   tenHang: string;
   tenKhongDau: string;
   maVach: string | null;
+  hinhAnh?: string | null;
   loaiHang: LoaiHangPos;
   donViCoSo: string;
   nhomHangId: string;
+  maNhom?: string;
   tenNhom?: string;
+  hinhAnhMacDinhNhom?: string | null;
   trangThai: string;
   trangThaiSanPham?: string;
   trangThaiNhom?: string;
@@ -298,14 +301,33 @@ export interface DongKiemKePos {
   maHang: string;
   tenHang: string;
   maVach: string | null;
+  danhSachMaVach?: string[];
+  nhomHangId?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   loHangId: string | null;
   maLo: string | null;
   hanSuDung: string | null;
+  trangThaiHanLo?: string | null;
+  soNgayConLai?: number | null;
   slSoSach: number;
   slThucTe: number;
   chenhLech: number;
   ghiChu: string;
+}
+
+export interface KetQuaBienDongLoKiemKe {
+  loHangId: string;
+  maLo: string;
+  hanSuDung?: string | null;
+  trangThaiLo?: string | null;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  tonTruoc: number;
+  tonSau: number;
+  chenhLech: number;
 }
 
 export interface PhieuKiemKePos {
@@ -313,6 +335,8 @@ export interface PhieuKiemKePos {
   maPhieu: string;
   trangThai: string;
   loaiKiemKe: 'NHANH' | 'CHI_TIET';
+  nhomHangId?: string | null;
+  tenNhom?: string | null;
   khuVuc?: string | null;
   chotLuc: string;
   dong: DongKiemKePos[];

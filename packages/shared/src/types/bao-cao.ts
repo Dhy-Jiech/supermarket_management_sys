@@ -231,6 +231,26 @@ export interface BaoCaoTonKhoKiemKe {
 // TAB 4: TÀI CHÍNH (LÃI / LỖ)
 // ============================================================================
 
+export type LoaiKhoanThatThoatTaiChinh =
+  | 'THIEU_QUY_CA'
+  | 'THUA_QUY_CA'
+  | 'HUY_HANG'
+  | 'HAO_HUT_KIEM_KE';
+
+export interface KhoanThatThoatTaiChinhItem {
+  id: string;
+  maChungTu: string;
+  loai: LoaiKhoanThatThoatTaiChinh;
+  thoiGian: string;
+  ngay: string;
+  nhanSu: string;
+  soTien: number;
+  tinhVaoThatThoat: boolean;
+  trangThai: string;
+  lyDo: string;
+  dichDieuHuong: 'ca-hoa-don' | 'kho-can-date' | 'kiem-ke';
+}
+
 export interface DiemXuHuongLaiLo {
   ngay: string;
   doanhThuGop: number;
@@ -238,6 +258,10 @@ export interface DiemXuHuongLaiLo {
   doanhThuThuan: number;
   giaVonHangBan: number;
   loiNhuanGop: number;
+  loiNhuanTuBanHang: number;
+  thatThoatQuyKetCa: number;
+  haoHutKho: number;
+  tongThatThoat: number;
   loiNhuanRong: number;
 }
 
@@ -253,11 +277,23 @@ export interface BaoCaoTaiChinhLaiLo {
     doanhThuThuan: number;
     giaVonHangBan: number;
     loiNhuanGop: number;
+    loiNhuanTuBanHang: number;
+    thatThoatQuyKetCa: number;
+    thatThoatQuyDaXacNhan: number;
+    thatThoatQuyChoXuLy: number;
+    soCaThieuQuy: number;
+    tienThuaQuyDoiSoat: number;
+    soCaThuaQuy: number;
+    chiPhiHuyHang: number;
+    haoHutKiemKe: number;
+    tongHaoHutKho: number;
+    tongThatThoat: number;
     loiNhuanRong: number;
     bienLoiNhuanGopPhanTram: number;
     bienLoiNhuanRongPhanTram: number;
     chuThichCongThuc: string;
   };
   xuHuongTheoNgay: DiemXuHuongLaiLo[];
+  danhSachKhoanThatThoat: KhoanThatThoatTaiChinhItem[];
 }
 

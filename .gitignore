@@ -13,6 +13,8 @@ storage/images/*
 !storage/images/.gitkeep
 storage/backups/*
 !storage/backups/.gitkeep
+backend/uploads/products/*
+backend/uploads/categories/*
 node_modules
 .agents/
 

@@ -18,6 +18,7 @@ import {
   coTheThemVaoGioTuTraCuu,
   useTraCuuHangStore,
 } from '../../viewmodels/useTraCuuHangStore';
+import { ProductImagePos } from './ProductImagePos';
 
 interface TraCuuHangPosViewProps {
   laOffline: boolean;
@@ -338,13 +339,26 @@ export const TraCuuHangPosView: React.FC<TraCuuHangPosViewProps> = ({
                       onClick={() => void moChiTiet(sp)}
                     >
                       <td>
-                        <div className="pos-lookup-prod-name">
-                          {sp.tenHang}
-                          {ngungBan && (
-                            <span className="pos-stock-badge pos-stock-stopped">Ngừng bán</span>
-                          )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <ProductImagePos
+                            tenSanPham={sp.tenHang}
+                            hinhAnh={sp.hinhAnh}
+                            hinhAnhMacDinhNhom={sp.hinhAnhMacDinhNhom}
+                            maNhom={sp.maNhom}
+                            tenNhom={sp.tenNhom}
+                            kichThuoc={44}
+                            boGoc={10}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="pos-lookup-prod-name">
+                              {sp.tenHang}
+                              {ngungBan && (
+                                <span className="pos-stock-badge pos-stock-stopped">Ngừng bán</span>
+                              )}
+                            </div>
+                            <div className="pos-lookup-prod-cat">{sp.tenNhom}</div>
+                          </div>
                         </div>
-                        <div className="pos-lookup-prod-cat">{sp.tenNhom}</div>
                       </td>
 
                       <td className="tabular-nums">
@@ -471,13 +485,24 @@ export const TraCuuHangPosView: React.FC<TraCuuHangPosViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="pos-modal-header">
-              <div>
-                <h2 id="pos-lookup-detail-title" style={{ margin: 0, fontSize: 17 }}>
-                  {chiTietDangXem.tenHang}
-                </h2>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Mã SKU: <strong>{chiTietDangXem.maHang}</strong> · Nhóm:{' '}
-                  <strong>{chiTietDangXem.tenNhom}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <ProductImagePos
+                  tenSanPham={chiTietDangXem.tenHang}
+                  hinhAnh={chiTietDangXem.hinhAnh}
+                  hinhAnhMacDinhNhom={chiTietDangXem.hinhAnhMacDinhNhom}
+                  maNhom={chiTietDangXem.maNhom}
+                  tenNhom={chiTietDangXem.tenNhom}
+                  kichThuoc={72}
+                  boGoc={14}
+                />
+                <div>
+                  <h2 id="pos-lookup-detail-title" style={{ margin: 0, fontSize: 17 }}>
+                    {chiTietDangXem.tenHang}
+                  </h2>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Mã SKU: <strong>{chiTietDangXem.maHang}</strong> · Nhóm:{' '}
+                    <strong>{chiTietDangXem.tenNhom}</strong>
+                  </div>
                 </div>
               </div>
               <button

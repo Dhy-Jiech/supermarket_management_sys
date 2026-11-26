@@ -35,6 +35,8 @@ import {
 import { quanTriApi } from '../../models/services/quanTriApi';
 import type {
   CaLamViecQt,
+  ChiTietDieuChinhQt,
+  ChiTietPhieuKiemKeQt,
   HoaDonQt,
   KeHoachKiemKeQt,
   KhachHangQt,
@@ -584,130 +586,316 @@ export const KhuyenMaiPage: React.FC = () => {
 };
 
 export const KiemKePage: React.FC = () => {
-  const { keHoach, phieuKiemKe, phieuDieuChinh, taoKeHoach, duyetDieuChinh } = useKiemKeQueries();
+  const {
+    keHoach,
+    phieuKiemKe,
+    phieuDieuChinh,
+    taoKeHoach,
+    duyetDieuChinh,
+    canBangKho,
+  } = useKiemKeQueries();
+  const { nhomHang } = useDanhMucQueries();
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
   const [moKeHoach, setMoKeHoach] = useState(false);
   const [formKh] = Form.useForm();
+
+  const [phieuDcXem, setPhieuDcXem] = useState<PhieuDieuChinhQt | null>(null);
+  const [lyDoTuChoiDc, setLyDoTuChoiDc] = useState('');
+
+  const [phieuKkXem, setPhieuKkXem] = useState<PhieuKiemKeQt | null>(null);
+  const [dangTaiChiTietKk, setDangTaiChiTietKk] = useState(false);
+  const [chiHienDongLechKk, setChiHienDongLechKk] = useState(false);
 
   const q = tuKhoa.trim().toLowerCase();
   const dsDieuChinh = useMemo(() => {
     return (phieuDieuChinh.data || []).filter((r) => {
       if (locTrangThai && r.trangThai !== locTrangThai) return false;
       if (!q) return true;
-      return r.maPhieu.toLowerCase().includes(q) || r.lyDo.toLowerCase().includes(q);
+      return (
+        r.maPhieu.toLowerCase().includes(q) ||
+        r.lyDo.toLowerCase().includes(q) ||
+        (r.maPhieuKiemKe || '').toLowerCase().includes(q) ||
+        r.chiTietList.some(
+          (ct) =>
+            ct.tenHang.toLowerCase().includes(q) ||
+            ct.maHang.toLowerCase().includes(q) ||
+            ct.maLo.toLowerCase().includes(q),
+        )
+      );
     });
   }, [phieuDieuChinh.data, locTrangThai, q]);
 
+  const dsPhieuKiemKe = useMemo(() => {
+    return (phieuKiemKe.data || []).filter((r) => {
+      if (locTrangThai && r.trangThai !== locTrangThai) return false;
+      if (!q) return true;
+      return (
+        r.maPhieu.toLowerCase().includes(q) ||
+        (r.nguoiKiem || '').toLowerCase().includes(q) ||
+        (r.khuVuc || '').toLowerCase().includes(q)
+      );
+    });
+  }, [phieuKiemKe.data, locTrangThai, q]);
+
+  const moChiTietPhieuKiemKe = async (id: string) => {
+    setDangTaiChiTietKk(true);
+    try {
+      const ct = await quanTriApi.layChiTietPhieuKiemKe(id);
+      setPhieuKkXem(ct);
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : 'Không tải được chi tiết phiếu kiểm kê',
+      );
+    } finally {
+      setDangTaiChiTietKk(false);
+    }
+  };
+
   const xuLyTaoKeHoach = async () => {
     const vals = await formKh.validateFields();
-    const ngay = vals.ngay as [{ toISOString: () => string }, { toISOString: () => string }] | undefined;
+    const ngay = vals.ngay as
+      | [{ toISOString: () => string }, { toISOString: () => string }]
+      | undefined;
     await taoKeHoach.mutateAsync({
-      maKh: vals.maKh,
-      loaiKiemKe: vals.loaiKiemKe || 'DOT_XUAT',
-      khuVuc: vals.khuVuc,
+      loaiKiemKe: vals.loaiKiemKe || 'CHI_TIET',
+      nhomHangId: vals.nhomHangId || undefined,
+      khuVuc: vals.khuVuc || undefined,
       ngayBatDau: ngay?.[0]?.toISOString() || new Date().toISOString(),
-      ngayKetThuc: ngay?.[1]?.toISOString() || new Date(Date.now() + 86400_000).toISOString(),
+      ngayKetThuc:
+        ngay?.[1]?.toISOString() || new Date(Date.now() + 86400_000).toISOString(),
     });
     formKh.resetFields();
     setMoKeHoach(false);
   };
 
+  // Xác định các sản phẩm bị lệch lô FEFO (cùng hangHoaId vừa có lô + vừa có lô -) trong Modal Phiếu điều chỉnh
+  const tapHangLechLoDc = useMemo(() => {
+    const map = new Map<string, { duong: boolean; am: boolean }>();
+    for (const ct of phieuDcXem?.chiTietList || []) {
+      const entry = map.get(ct.hangHoaId) || { duong: false, am: false };
+      if (ct.chenhLech > 0) entry.duong = true;
+      if (ct.chenhLech < 0) entry.am = true;
+      map.set(ct.hangHoaId, entry);
+    }
+    const res = new Set<string>();
+    for (const [hhId, v] of map) {
+      if (v.duong && v.am) res.add(hhId);
+    }
+    return res;
+  }, [phieuDcXem]);
+
+  const tapHangLechLoKk = useMemo(() => {
+    const map = new Map<string, { duong: boolean; am: boolean }>();
+    for (const ct of phieuKkXem?.chiTietList || []) {
+      const entry = map.get(ct.hangHoaId) || { duong: false, am: false };
+      if (ct.chenhLech > 0) entry.duong = true;
+      if (ct.chenhLech < 0) entry.am = true;
+      map.set(ct.hangHoaId, entry);
+    }
+    const res = new Set<string>();
+    for (const [hhId, v] of map) {
+      if (v.duong && v.am) res.add(hhId);
+    }
+    return res;
+  }, [phieuKkXem]);
+
+  const dsDongKkHienThi = useMemo(() => {
+    const goc = phieuKkXem?.chiTietList || [];
+    if (!chiHienDongLechKk) return goc;
+    return goc.filter((d) => Math.abs(d.chenhLech) >= 0.001);
+  }, [phieuKkXem, chiHienDongLechKk]);
+
+  const soDongLechKk = useMemo(
+    () =>
+      (phieuKkXem?.chiTietList || []).filter((d) => Math.abs(d.chenhLech) >= 0.001)
+        .length,
+    [phieuKkXem],
+  );
+
   return (
     <div>
       <div className="qt-page-header">
         <Typography.Title level={4} className="qt-page-title">
-          Kiểm kê cuốn chiếu & Phiếu điều chỉnh tồn
+          Kiểm kê cuốn chiếu & Cân bằng tồn kho theo Lô FEFO
         </Typography.Title>
         <Space wrap>
           <Input
             allowClear
             prefix={<SearchOutlined />}
-            placeholder="Tìm mã phiếu, lý do..."
-            style={{ width: 220 }}
+            placeholder="Tìm mã phiếu, sản phẩm, mã lô, lý do..."
+            style={{ width: 265 }}
             value={tuKhoa}
             onChange={(e) => setTuKhoa(e.target.value)}
           />
           <Select
             allowClear
             placeholder="Lọc trạng thái"
-            style={{ width: 160 }}
+            style={{ width: 170 }}
             value={locTrangThai}
             onChange={setLocTrangThai}
             options={[
               { value: 'CHO_DUYET', label: layNhanTrangThai('CHO_DUYET').nhan },
-              { value: 'DA_DUYET', label: layNhanTrangThai('DA_DUYET').nhan },
-              { value: 'TU_CHOI', label: layNhanTrangThai('TU_CHOI').nhan },
+              { value: 'HOAN_TAT', label: layNhanTrangThai('HOAN_TAT').nhan },
+              { value: 'KHONG_DUYET', label: layNhanTrangThai('KHONG_DUYET').nhan },
             ]}
           />
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setMoKeHoach(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              formKh.resetFields();
+              formKh.setFieldsValue({ loaiKiemKe: 'CHI_TIET' });
+              setMoKeHoach(true);
+            }}
+          >
             Lập kế hoạch kiểm kê
           </Button>
         </Space>
       </div>
-      <Card>
+      <Card className="qt-bento-table-card" bordered={false}>
         <Tabs
           items={[
             {
               key: 'dieu-chinh',
-              label: `Phiếu điều chỉnh (${dsDieuChinh.length})`,
+              label: `Phiếu điều chỉnh tồn (${dsDieuChinh.length})`,
               children: (
                 <Table<PhieuDieuChinhQt>
-                  size="small"
+                  size="middle"
                   loading={phieuDieuChinh.isLoading}
                   rowKey="id"
                   dataSource={dsDieuChinh}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 1020 }}
                   columns={[
-                    { title: 'Mã phiếu', dataIndex: 'maPhieu', width: 140 },
-                    { title: 'Lý do điều chỉnh', dataIndex: 'lyDo' },
                     {
-                      title: 'Giá trị trước → sau',
+                      title: 'Mã phiếu',
+                      dataIndex: 'maPhieu',
+                      width: 165,
+                      render: (v: string, r) => (
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{v}</div>
+                          {r.maPhieuKiemKe ? (
+                            <div style={{ fontSize: 11, color: 'var(--ds-text-secondary)' }}>
+                              Từ {r.maPhieuKiemKe}
+                            </div>
+                          ) : null}
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Số lô điều chỉnh',
+                      key: 'soLo',
+                      width: 145,
+                      render: (_, r) => {
+                        const coLechLo = (() => {
+                          const m = new Map<string, { d: boolean; a: boolean }>();
+                          for (const c of r.chiTietList) {
+                            const cur = m.get(c.hangHoaId) || { d: false, a: false };
+                            if (c.chenhLech > 0) cur.d = true;
+                            if (c.chenhLech < 0) cur.a = true;
+                            m.set(c.hangHoaId, cur);
+                          }
+                          return Array.from(m.values()).some((x) => x.d && x.a);
+                        })();
+                        return (
+                          <Space size={6} wrap>
+                            <Tag color="green">{r.chiTietList.length} lô</Tag>
+                            {coLechLo ? <Tag color="gold">Lệch lô FEFO</Tag> : null}
+                          </Space>
+                        );
+                      },
+                    },
+                    {
+                      title: 'Lý do điều chỉnh',
+                      dataIndex: 'lyDo',
+                      ellipsis: true,
+                    },
+                    {
+                      title: 'Giá trị vốn trước → sau',
                       key: 'gt',
-                      render: (_, r) =>
-                        `${dinhDangTienVnd(r.giaTriTruoc)} → ${dinhDangTienVnd(r.giaTriSau)}`,
+                      width: 215,
+                      render: (_, r) => {
+                        const chenhGt = r.giaTriSau - r.giaTriTruoc;
+                        return (
+                          <div className="tabular-nums">
+                            <div>
+                              {dinhDangTienVnd(r.giaTriTruoc)} →{' '}
+                              <strong>{dinhDangTienVnd(r.giaTriSau)}</strong>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color:
+                                  chenhGt < 0
+                                    ? '#DC2626'
+                                    : chenhGt > 0
+                                      ? '#D97706'
+                                      : '#15803D',
+                              }}
+                            >
+                              {chenhGt === 0
+                                ? 'Chênh lệch vốn: 0 đ'
+                                : `Chênh lệch vốn: ${chenhGt > 0 ? '+' : ''}${dinhDangTienVnd(chenhGt)}`}
+                            </div>
+                          </div>
+                        );
+                      },
+                    },
+                    {
+                      title: 'Thời gian',
+                      dataIndex: 'taoLuc',
+                      width: 145,
+                      render: (v) => (
+                        <span className="tabular-nums">{dinhDangNgayGioVn(v)}</span>
+                      ),
                     },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
                       width: 130,
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      render: (v) => <ChipTrangThai ma={v} />,
                     },
                     {
-                      title: 'Duyệt điều chỉnh',
-                      width: 175,
-                      render: (_, r) =>
-                        r.trangThai === 'CHO_DUYET' ? (
-                          <Space size={4}>
+                      title: 'Thao tác',
+                      key: 'thaoTac',
+                      width: 195,
+                      fixed: 'right',
+                      render: (_, r) => (
+                        <Space size={6}>
+                          <Button
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={() => {
+                              setLyDoTuChoiDc('');
+                              setPhieuDcXem(r);
+                            }}
+                          >
+                            Chi tiết
+                          </Button>
+                          {r.trangThai === 'CHO_DUYET' ? (
                             <Popconfirm
-                              title="Xác nhận duyệt phiếu điều chỉnh tồn kho này?"
-                              onConfirm={() => duyetDieuChinh.mutate({ id: r.id, dongY: true })}
+                              title="Duyệt & cân bằng tồn kho theo từng lô FEFO?"
+                              description="Hệ thống sẽ cập nhật tồn thực tế từng lô, ghi sổ biến động tồn và tự hoàn tất phiếu kiểm kê."
+                              okText="Duyệt & Cân bằng"
+                              cancelText="Hủy"
+                              onConfirm={() =>
+                                duyetDieuChinh.mutate({ id: r.id, dongY: true })
+                              }
                             >
-                              <Button size="small" type="primary" icon={<CheckOutlined />}>
+                              <Button
+                                size="small"
+                                type="primary"
+                                icon={<CheckOutlined />}
+                                loading={duyetDieuChinh.isPending}
+                              >
                                 Duyệt
                               </Button>
                             </Popconfirm>
-                            <Popconfirm
-                              title="Từ chối phiếu điều chỉnh này?"
-                              onConfirm={() =>
-                                duyetDieuChinh.mutate({
-                                  id: r.id,
-                                  dongY: false,
-                                  lyDoTuChoi: 'Từ chối trên cổng quản trị',
-                                })
-                              }
-                            >
-                              <Button size="small" danger icon={<CloseOutlined />}>
-                                Từ chối
-                              </Button>
-                            </Popconfirm>
-                          </Space>
-                        ) : (
-                          '—'
-                        ),
+                          ) : null}
+                        </Space>
+                      ),
                     },
                   ]}
                 />
@@ -715,25 +903,84 @@ export const KiemKePage: React.FC = () => {
             },
             {
               key: 'phieu-kk',
-              label: `Phiếu kiểm kê (${(phieuKiemKe.data || []).length})`,
+              label: `Phiếu kiểm kê (${dsPhieuKiemKe.length})`,
               children: (
                 <Table<PhieuKiemKeQt>
-                  size="small"
+                  size="middle"
                   loading={phieuKiemKe.isLoading}
                   rowKey="id"
-                  dataSource={phieuKiemKe.data || []}
+                  dataSource={dsPhieuKiemKe}
                   pagination={{ pageSize: 10 }}
+                  scroll={{ x: 960 }}
                   columns={[
-                    { title: 'Mã phiếu', dataIndex: 'maPhieu', width: 150 },
-                    { title: 'Người kiểm', dataIndex: 'nguoiKiem', render: (v) => v || '—' },
-                    { title: 'Bắt đầu lúc', dataIndex: 'thoiGianBatDau', render: (v) => dinhDangNgayGioVn(v) },
+                    {
+                      title: 'Mã phiếu',
+                      dataIndex: 'maPhieu',
+                      width: 175,
+                      render: (v: string, r) => (
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{v}</div>
+                          <div style={{ fontSize: 11, color: 'var(--ds-text-secondary)' }}>
+                            {r.tenNhom || r.khuVuc || 'Toàn cửa hàng'}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Kiểu kiểm kê',
+                      dataIndex: 'loaiKiemKe',
+                      width: 145,
+                      render: (v) =>
+                        v === 'CHI_TIET' ? (
+                          <Tag color="green">Theo lô FEFO</Tag>
+                        ) : (
+                          <Tag>{v ? layNhanTrangThai(v).nhan : 'Nhanh'}</Tag>
+                        ),
+                    },
+                    {
+                      title: 'Người kiểm',
+                      dataIndex: 'nguoiKiem',
+                      width: 155,
+                      render: (v) => (v ? <ONguoiPhuTrach ten={v} /> : '—'),
+                    },
+                    {
+                      title: 'Số dòng',
+                      dataIndex: 'soDong',
+                      width: 95,
+                      align: 'right',
+                      render: (v) => (
+                        <span className="tabular-nums">{Number(v || 0)} dòng</span>
+                      ),
+                    },
+                    {
+                      title: 'Bắt đầu lúc',
+                      dataIndex: 'thoiGianBatDau',
+                      width: 155,
+                      render: (v) => (
+                        <span className="tabular-nums">{dinhDangNgayGioVn(v)}</span>
+                      ),
+                    },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'trangThai',
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 130,
+                      render: (v) => <ChipTrangThai ma={v} />,
+                    },
+                    {
+                      title: 'Thao tác',
+                      key: 'thaoTac',
+                      width: 130,
+                      fixed: 'right',
+                      render: (_, r) => (
+                        <Button
+                          size="small"
+                          icon={<EyeOutlined />}
+                          loading={dangTaiChiTietKk}
+                          onClick={() => void moChiTietPhieuKiemKe(r.id)}
+                        >
+                          Chi tiết lô
+                        </Button>
+                      ),
                     },
                   ]}
                 />
@@ -744,23 +991,36 @@ export const KiemKePage: React.FC = () => {
               label: `Kế hoạch kiểm kê (${(keHoach.data || []).length})`,
               children: (
                 <Table<KeHoachKiemKeQt>
-                  size="small"
+                  size="middle"
                   loading={keHoach.isLoading}
                   rowKey="id"
                   dataSource={keHoach.data || []}
                   pagination={{ pageSize: 10 }}
                   columns={[
-                    { title: 'Mã kế hoạch', dataIndex: 'maKh', width: 140 },
+                    { title: 'Mã kế hoạch', dataIndex: 'maKh', width: 175 },
                     {
                       title: 'Loại kiểm kê',
                       dataIndex: 'loaiKiemKe',
-                      render: (v) => {
-                        const t = layNhanTrangThai(v);
-                        return <Tag color={t.mau}>{t.nhan}</Tag>;
-                      },
+                      width: 155,
+                      render: (v) =>
+                        v === 'CHI_TIET' ? (
+                          <Tag color="green">Chi tiết theo lô FEFO</Tag>
+                        ) : (
+                          <Tag>{layNhanTrangThai(v).nhan}</Tag>
+                        ),
                     },
-                    { title: 'Nhóm / Khu vực', key: 'kv', render: (_, r) => r.tenNhom || r.khuVuc || 'Toàn cửa hàng' },
-                    { title: 'Thời gian', key: 'tg', render: (_, r) => `${dinhDangNgayVn(r.ngayBatDau)} → ${dinhDangNgayVn(r.ngayKetThuc)}` },
+                    {
+                      title: 'Nhóm / Khu vực',
+                      key: 'kv',
+                      render: (_, r) => r.tenNhom || r.khuVuc || 'Toàn cửa hàng',
+                    },
+                    {
+                      title: 'Thời gian',
+                      key: 'tg',
+                      width: 210,
+                      render: (_, r) =>
+                        `${dinhDangNgayVn(r.ngayBatDau)} → ${r.ngayKetThuc ? dinhDangNgayVn(r.ngayKetThuc) : '—'}`,
+                    },
                   ]}
                 />
               ),
@@ -768,6 +1028,381 @@ export const KiemKePage: React.FC = () => {
           ]}
         />
       </Card>
+
+      {/* Modal Xem chi tiết & Duyệt Phiếu điều chỉnh (Trước điều chỉnh -> Sau điều chỉnh theo từng lô) */}
+      <Modal
+        title={
+          phieuDcXem
+            ? `Đối chiếu điều chỉnh tồn theo Lô FEFO — ${phieuDcXem.maPhieu}`
+            : 'Chi tiết phiếu điều chỉnh'
+        }
+        open={Boolean(phieuDcXem)}
+        onCancel={() => setPhieuDcXem(null)}
+        width={920}
+        footer={
+          phieuDcXem ? (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              {phieuDcXem.trangThai === 'CHO_DUYET' ? (
+                <Input
+                  placeholder="Nhập lý do nếu từ chối phiếu điều chỉnh..."
+                  value={lyDoTuChoiDc}
+                  onChange={(e) => setLyDoTuChoiDc(e.target.value)}
+                  style={{ maxWidth: 360 }}
+                />
+              ) : (
+                <span />
+              )}
+              <Space>
+                <Button onClick={() => setPhieuDcXem(null)}>Đóng</Button>
+                {phieuDcXem.trangThai === 'CHO_DUYET' ? (
+                  <>
+                    <Popconfirm
+                      title="Từ chối phiếu điều chỉnh này?"
+                      description="Tồn kho các lô sẽ giữ nguyên không thay đổi."
+                      okText="Xác nhận từ chối"
+                      cancelText="Hủy"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={async () => {
+                        await duyetDieuChinh.mutateAsync({
+                          id: phieuDcXem.id,
+                          dongY: false,
+                          lyDoTuChoi:
+                            lyDoTuChoiDc.trim() || 'Từ chối trên cổng quản trị',
+                        });
+                        setPhieuDcXem(null);
+                      }}
+                    >
+                      <Button
+                        danger
+                        icon={<CloseOutlined />}
+                        loading={duyetDieuChinh.isPending}
+                      >
+                        Từ chối
+                      </Button>
+                    </Popconfirm>
+                    <Button
+                      type="primary"
+                      icon={<CheckOutlined />}
+                      loading={duyetDieuChinh.isPending}
+                      onClick={async () => {
+                        await duyetDieuChinh.mutateAsync({
+                          id: phieuDcXem.id,
+                          dongY: true,
+                        });
+                        setPhieuDcXem(null);
+                      }}
+                    >
+                      Duyệt & Cân bằng kho ngay
+                    </Button>
+                  </>
+                ) : null}
+              </Space>
+            </div>
+          ) : null
+        }
+      >
+        {phieuDcXem ? (
+          <div>
+            <Descriptions
+              bordered
+              size="small"
+              column={2}
+              style={{ marginBottom: 16 }}
+            >
+              <Descriptions.Item label="Mã phiếu điều chỉnh">
+                <strong>{phieuDcXem.maPhieu}</strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Trạng thái">
+                <ChipTrangThai ma={phieuDcXem.trangThai} />
+              </Descriptions.Item>
+              <Descriptions.Item label="Phiếu kiểm kê nguồn">
+                {phieuDcXem.maPhieuKiemKe || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Người lập / Duyệt">
+                {phieuDcXem.nguoiLap || '—'}
+                {phieuDcXem.nguoiDuyet ? ` → ${phieuDcXem.nguoiDuyet}` : ''}
+              </Descriptions.Item>
+              <Descriptions.Item label="Giá trị vốn trước → sau" span={2}>
+                <span className="tabular-nums">
+                  {dinhDangTienVnd(phieuDcXem.giaTriTruoc)} →{' '}
+                  <strong>{dinhDangTienVnd(phieuDcXem.giaTriSau)}</strong>
+                  {tapHangLechLoDc.size > 0 ? (
+                    <Tag color="gold" style={{ marginLeft: 10 }}>
+                      Có điều chỉnh lệch lô FEFO ({tapHangLechLoDc.size} sản phẩm)
+                    </Tag>
+                  ) : null}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Lý do / Giải trình" span={2}>
+                {phieuDcXem.lyDo}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Table<ChiTietDieuChinhQt>
+              size="small"
+              rowKey="id"
+              pagination={false}
+              dataSource={phieuDcXem.chiTietList}
+              scroll={{ y: 360 }}
+              columns={[
+                {
+                  title: 'Sản phẩm',
+                  key: 'sp',
+                  render: (_, ct) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        {ct.maHang} · ĐVT: {ct.donViCoSo}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Lô hàng & HSD',
+                  key: 'lo',
+                  width: 190,
+                  render: (_, ct) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Lô: {ct.maLo}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        HSD: {ct.hanSuDung ? dinhDangNgayVn(ct.hanSuDung) : 'Không HSD'}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Trước điều chỉnh → Sau điều chỉnh',
+                  key: 'truocSau',
+                  width: 225,
+                  align: 'right',
+                  render: (_, ct) => (
+                    <span className="tabular-nums" style={{ fontSize: 14 }}>
+                      <span>{ct.tonTruoc}</span>
+                      <span style={{ margin: '0 8px', color: 'var(--ds-text-secondary)' }}>
+                        →
+                      </span>
+                      <strong style={{ color: '#0D3B2E' }}>{ct.tonSau}</strong>{' '}
+                      <span style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        {ct.donViCoSo}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  title: 'Chênh lệch lô',
+                  key: 'chenh',
+                  width: 155,
+                  align: 'right',
+                  render: (_, ct) => (
+                    <Space direction="vertical" size={2} style={{ alignItems: 'flex-end' }}>
+                      <Tag
+                        color={
+                          ct.chenhLech > 0
+                            ? 'orange'
+                            : ct.chenhLech < 0
+                              ? 'red'
+                              : 'green'
+                        }
+                        style={{ margin: 0, fontWeight: 700 }}
+                      >
+                        {ct.chenhLech > 0 ? `+${ct.chenhLech}` : ct.chenhLech}{' '}
+                        {ct.donViCoSo}
+                      </Tag>
+                      {tapHangLechLoDc.has(ct.hangHoaId) ? (
+                        <span style={{ fontSize: 11, color: '#B45309', fontWeight: 600 }}>
+                          Bù trừ lệch lô FEFO
+                        </span>
+                      ) : null}
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal Xem chi tiết Phiếu kiểm kê theo từng lô & Cân bằng kho */}
+      <Modal
+        title={
+          phieuKkXem
+            ? `Chi tiết Phiếu kiểm kê theo Lô FEFO — ${phieuKkXem.maPhieu}`
+            : 'Chi tiết phiếu kiểm kê'
+        }
+        open={Boolean(phieuKkXem)}
+        onCancel={() => setPhieuKkXem(null)}
+        width={960}
+        footer={
+          phieuKkXem ? (
+            <Space>
+              <Button onClick={() => setPhieuKkXem(null)}>Đóng</Button>
+              {phieuKkXem.trangThai !== 'HOAN_TAT' ? (
+                <Button
+                  type="primary"
+                  icon={<CheckOutlined />}
+                  loading={canBangKho.isPending}
+                  onClick={async () => {
+                    await canBangKho.mutateAsync({
+                      id: phieuKkXem.id,
+                      lyDo: `Duyệt & cân bằng kho từ phiếu ${phieuKkXem.maPhieu} trên Cổng Quản trị`,
+                    });
+                    setPhieuKkXem(null);
+                  }}
+                >
+                  {soDongLechKk > 0
+                    ? `Duyệt & Cân bằng kho (${soDongLechKk} lô lệch)`
+                    : 'Hoàn tất phiếu kiểm kê (Khớp 100%)'}
+                </Button>
+              ) : null}
+            </Space>
+          ) : null
+        }
+      >
+        {phieuKkXem ? (
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 12,
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <Space wrap>
+                <ChipTrangThai ma={phieuKkXem.trangThai} />
+                <span>
+                  Người kiểm: <strong>{phieuKkXem.nguoiKiem || '—'}</strong>
+                </span>
+                <span>
+                  Chốt sổ lúc:{' '}
+                  <strong>
+                    {phieuKkXem.chotLuc
+                      ? dinhDangNgayGioVn(phieuKkXem.chotLuc)
+                      : dinhDangNgayGioVn(phieuKkXem.thoiGianBatDau)}
+                  </strong>
+                </span>
+                {tapHangLechLoKk.size > 0 ? (
+                  <Tag color="gold">
+                    Phát hiện lệch lô FEFO ({tapHangLechLoKk.size} sản phẩm)
+                  </Tag>
+                ) : null}
+              </Space>
+              <Space>
+                <span style={{ fontSize: 13 }}>Chỉ hiện lô có chênh lệch ({soDongLechKk})</span>
+                <Switch
+                  size="small"
+                  checked={chiHienDongLechKk}
+                  onChange={setChiHienDongLechKk}
+                />
+              </Space>
+            </div>
+
+            <Table<ChiTietPhieuKiemKeQt>
+              size="small"
+              rowKey="id"
+              pagination={{ pageSize: 10 }}
+              dataSource={dsDongKkHienThi}
+              scroll={{ y: 380 }}
+              columns={[
+                {
+                  title: 'Sản phẩm',
+                  key: 'sp',
+                  render: (_, ct) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        {ct.maHang} · ĐVT: {ct.donViCoSo}
+                        {ct.tenNhom ? ` · ${ct.tenNhom}` : ''}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Lô hàng & Hạn sử dụng',
+                  key: 'lo',
+                  width: 210,
+                  render: (_, ct) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>
+                        {ct.maLo ? `Lô: ${ct.maLo}` : 'Tổng sản phẩm'}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        {ct.hanSuDung
+                          ? `HSD: ${dinhDangNgayVn(ct.hanSuDung)}`
+                          : 'Không quản lý HSD'}
+                        {ct.trangThaiHanLo === 'HET_HAN' ? (
+                          <Tag color="red" style={{ marginLeft: 6 }}>
+                            Quá hạn
+                          </Tag>
+                        ) : ct.trangThaiHanLo === 'CAN_DATE_1' ||
+                          ct.trangThaiHanLo === 'CAN_DATE_2' ? (
+                          <Tag color="orange" style={{ marginLeft: 6 }}>
+                            Cận hạn
+                          </Tag>
+                        ) : null}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Tồn hệ thống → Thực tế',
+                  key: 'ton',
+                  width: 205,
+                  align: 'right',
+                  render: (_, ct) => (
+                    <span className="tabular-nums" style={{ fontSize: 14 }}>
+                      <span>{ct.tonHeThong}</span>
+                      <span style={{ margin: '0 8px', color: 'var(--ds-text-secondary)' }}>
+                        →
+                      </span>
+                      <strong>{ct.slThucTe}</strong> {ct.donViCoSo}
+                    </span>
+                  ),
+                },
+                {
+                  title: 'Chênh lệch',
+                  key: 'cl',
+                  width: 150,
+                  align: 'right',
+                  render: (_, ct) => (
+                    <Space direction="vertical" size={2} style={{ alignItems: 'flex-end' }}>
+                      <Tag
+                        color={
+                          ct.chenhLech > 0
+                            ? 'orange'
+                            : ct.chenhLech < 0
+                              ? 'red'
+                              : 'green'
+                        }
+                        style={{ margin: 0, fontWeight: 700 }}
+                      >
+                        {ct.chenhLech === 0
+                          ? 'Khớp (0)'
+                          : `${ct.chenhLech > 0 ? '+' : ''}${ct.chenhLech} ${ct.donViCoSo}`}
+                      </Tag>
+                      {tapHangLechLoKk.has(ct.hangHoaId) && ct.chenhLech !== 0 ? (
+                        <span style={{ fontSize: 11, color: '#B45309', fontWeight: 600 }}>
+                          Lệch lô FEFO
+                        </span>
+                      ) : null}
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+      </Modal>
 
       <Modal
         title="Lập kế hoạch kiểm kê mới"
@@ -777,19 +1412,38 @@ export const KiemKePage: React.FC = () => {
         confirmLoading={taoKeHoach.isPending}
       >
         <Form form={formKh} layout="vertical">
-          <Form.Item name="maKh" label="Mã kế hoạch" rules={[{ required: true }]}>
-            <Input placeholder="KK-2026-01" />
-          </Form.Item>
-          <Form.Item name="loaiKiemKe" label="Loại kiểm kê" initialValue="DOT_XUAT">
+          <Form.Item
+            name="loaiKiemKe"
+            label="Kiểu kiểm kê"
+            initialValue="CHI_TIET"
+            rules={[{ required: true }]}
+          >
             <Select
               options={[
-                { value: 'THEO_NHOM', label: layNhanTrangThai('THEO_NHOM').nhan },
-                { value: 'TOAN_BO', label: layNhanTrangThai('TOAN_BO').nhan },
-                { value: 'DOT_XUAT', label: layNhanTrangThai('DOT_XUAT').nhan },
+                {
+                  value: 'CHI_TIET',
+                  label: 'Chi tiết theo từng Lô hàng FEFO & HSD (Khuyên dùng)',
+                },
+                {
+                  value: 'NHANH',
+                  label: 'Kiểm kê nhanh theo tổng mặt hàng',
+                },
               ]}
             />
           </Form.Item>
-          <Form.Item name="khuVuc" label="Khu vực / Ghi chú">
+          <Form.Item name="nhomHangId" label="Nhóm hàng (để trống nếu kiểm toàn cửa hàng)">
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Toàn bộ nhóm hàng"
+              options={(nhomHang.data || []).map((n) => ({
+                value: n.id,
+                label: `${n.maNhom} - ${n.tenNhom}`,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item name="khuVuc" label="Khu vực / Ghi chú kệ hàng">
             <Input placeholder="Quầy đồ uống / Kệ lạnh..." />
           </Form.Item>
           <Form.Item name="ngay" label="Khoảng thời gian" rules={[{ required: true }]}>

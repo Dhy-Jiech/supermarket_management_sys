@@ -436,11 +436,164 @@ describe('Hệ thống Báo cáo Phân tích & Biểu đồ (4 Tab, 10 Nhóm Ch�
     });
     expect(tcRes.tongHop.doanhThuGop).toBeGreaterThanOrEqual(100000);
     expect(tcRes.tongHop.giaVonHangBan).toBeGreaterThanOrEqual(60000);
-    expect(tcRes.tongHop.loiNhuanRong).toBe(
+    expect(tcRes.tongHop.loiNhuanTuBanHang).toBe(
       tcRes.tongHop.doanhThuThuan - tcRes.tongHop.giaVonHangBan,
     );
-    expect(tcRes.tongHop.chuThichCongThuc).toContain('chiết khấu');
+    expect(tcRes.tongHop.haoHutKiemKe).toBeGreaterThanOrEqual(12000);
+    expect(tcRes.tongHop.tongThatThoat).toBe(
+      tcRes.tongHop.thatThoatQuyKetCa + tcRes.tongHop.tongHaoHutKho,
+    );
+    expect(tcRes.tongHop.loiNhuanRong).toBe(
+      tcRes.tongHop.loiNhuanTuBanHang - tcRes.tongHop.tongThatThoat,
+    );
+    expect(tcRes.tongHop.chuThichCongThuc).toContain('Thất thoát quỹ kết ca');
     expect(tcRes.xuHuongTheoNgay.length).toBeGreaterThanOrEqual(1);
+    expect(tcRes.danhSachKhoanThatThoat.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('5. Tab 4 P&L bóc tách chính xác Thất thoát quỹ kết ca (chờ xử lý vs xác nhận vs Đã tìm đủ = 0đ), Tiền thừa đối soát (không cộng ảo LN) & Hủy hàng kho', async () => {
+    const ts = Date.now();
+    const cnRieng = await prisma.chiNhanh.create({
+      data: {
+        ma: `CN-PL-${ts.toString().slice(-6)}`,
+        ten: `Chi nhánh test P&L ${ts}`,
+        tao_boi: 'test',
+      },
+    });
+    const qlMau = await prisma.taiKhoan.findUniqueOrThrow({
+      where: { ten_dang_nhap: 'admin' },
+    });
+    const nv1 = await prisma.taiKhoan.create({
+      data: {
+        chi_nhanh_id: cnRieng.id,
+        ma_tk: `NV1-PL-${ts.toString().slice(-6)}`,
+        ho_ten: 'Thu ngân P&L 1',
+        ten_dang_nhap: `pl_nv1_${ts}`,
+        mat_khau_bam: qlMau.mat_khau_bam,
+        vai_tro_id: qlMau.vai_tro_id,
+      },
+    });
+    const nv2 = await prisma.taiKhoan.create({
+      data: {
+        chi_nhanh_id: cnRieng.id,
+        ma_tk: `NV2-PL-${ts.toString().slice(-6)}`,
+        ho_ten: 'Thu ngân P&L 2',
+        ten_dang_nhap: `pl_nv2_${ts}`,
+        mat_khau_bam: qlMau.mat_khau_bam,
+        vai_tro_id: qlMau.vai_tro_id,
+      },
+    });
+
+    const nhom = await danhMucService.taoNhom(cnRieng.id, 'Admin', {
+      maNhom: `NH-PL-${ts.toString().slice(-6)}`,
+      tenNhom: `Nhóm P&L ${ts}`,
+      batBuocLo: true,
+      batBuocHanDung: false,
+      kieuKiemKe: KieuKiemKe.CHI_TIET,
+    });
+    const sp = await danhMucService.taoHangHoa(cnRieng.id, 'Admin', {
+      maHang: `SP-PL-${ts.toString().slice(-6)}`,
+      tenHang: `Sữa hộp P&L ${ts}`,
+      nhomHangId: nhom.id,
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Hộp',
+      giaBan: 20000,
+      tonToiThieu: 2,
+    });
+    const dv = await prisma.donViQuyDoi.findFirstOrThrow({
+      where: { hang_hoa_id: sp.id, la_co_so: true },
+    });
+    const lo = await prisma.loHang.create({
+      data: {
+        chi_nhanh_id: cnRieng.id,
+        hang_hoa_id: sp.id,
+        ma_lo: `LO-PL-${ts}`,
+        so_luong_ton: 30,
+        gia_von: BigInt(12000),
+        trang_thai: 'CON_HAN',
+        tao_boi: 'test',
+      },
+    });
+
+    // Ca 1: Bán 5 hộp = 100.000đ (giá vốn 60.000đ -> LN bán hàng = 40.000đ), kết ca thiếu 15.000đ (đang CHUA_XU_LY)
+    const ca1 = await caLamViecService.moCa(cnRieng.id, nv1.id, {
+      quyDauCa: 500000,
+      mayId: 'POS-PL-01',
+    });
+    const hdId = crypto.randomUUID();
+    await banHangService.taoHoaDon(cnRieng.id, nv1.id, 'QUAN_LY', undefined, hdId, {
+      id: hdId,
+      caId: ca1.id,
+      maMay: 'POS-PL-01',
+      dong: [{ hangHoaId: sp.id, donViId: dv.id, soLuong: 5, donGia: 20000 }],
+      thanhToan: [{ phuongThuc: PhuongThucTT.TIEN_MAT, soTien: 100000, tienKhachDua: 100000 }],
+    });
+    // Dự kiến tiền mặt = 600.000đ, đếm được 585.000đ -> thiếu 15.000đ
+    await caLamViecService.ketCa(cnRieng.id, nv1.id, 'QUAN_LY', ca1.id, {
+      tienDem: { tienMat: 585000 },
+      lyDoChenhLech: 'Thối nhầm tiền lẻ',
+    });
+
+    // Ca 2: Đếm thừa 10.000đ (500.000 -> 510.000) -> Tiền thừa chỉ hiện đối soát, KHÔNG cộng ảo vào Lợi nhuận!
+    const ca2 = await caLamViecService.moCa(cnRieng.id, nv2.id, {
+      quyDauCa: 500000,
+      mayId: 'POS-PL-02',
+    });
+    await caLamViecService.ketCa(cnRieng.id, nv2.id, 'QUAN_LY', ca2.id, {
+      tienDem: { tienMat: 510000 },
+      lyDoChenhLech: 'Khách không lấy tiền lẻ thối',
+    });
+
+    // Phiếu hủy hàng hoàn tất: hủy 1 hộp hỏng (chi phí hao hụt = 12.000đ)
+    await prisma.phieuHuyHang.create({
+      data: {
+        chi_nhanh_id: cnRieng.id,
+        ma_phieu: `PHH-PL-${ts.toString().slice(-6)}`,
+        nguoi_lap_id: nv1.id,
+        ly_do: 'Vỡ hộp trên kệ',
+        chi_phi_hao_hut: BigInt(12000),
+        trang_thai: 'HOAN_TAT',
+        tao_boi: 'Thu ngân P&L 1',
+        chi_tiet_huy_hangs: {
+          create: {
+            lo_hang_id: lo.id,
+            so_luong: 1,
+            ly_do_chi_tiet: 'LOI',
+          },
+        },
+      },
+    });
+
+    const homNay = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const bcTruoc = await baoCaoPhanTich.baoCaoTaiChinhLaiLo(cnRieng.id, {
+      tuNgay: homNay,
+      denNgay: homNay,
+    });
+
+    expect(bcTruoc.tongHop.doanhThuThuan).toBe(100000);
+    expect(bcTruoc.tongHop.giaVonHangBan).toBe(60000);
+    expect(bcTruoc.tongHop.loiNhuanTuBanHang).toBe(40000);
+    expect(bcTruoc.tongHop.thatThoatQuyKetCa).toBe(15000);
+    expect(bcTruoc.tongHop.thatThoatQuyChoXuLy).toBe(15000);
+    expect(bcTruoc.tongHop.thatThoatQuyDaXacNhan).toBe(0);
+    expect(bcTruoc.tongHop.tienThuaQuyDoiSoat).toBe(10000); // Hiển thị riêng, không cộng vào LN
+    expect(bcTruoc.tongHop.chiPhiHuyHang).toBe(12000);
+    expect(bcTruoc.tongHop.tongThatThoat).toBe(27000); // 15.000 + 12.000
+    expect(bcTruoc.tongHop.loiNhuanRong).toBe(13000); // 40.000 - 27.000
+
+    // Khi Quản lý bấm "Đã tìm đủ tiền" (DA_TIM_DU) cho Ca 1 -> Thất thoát quỹ tự về 0đ, LN ròng tăng lại lên 28.000đ!
+    await caLamViecService.xuLyChenhLech(cnRieng.id, nv1.id, ca1.id, {
+      trangThaiXuLyChenhLech: 'DA_TIM_DU' as any,
+      ghiChuXuLyChenhLech: 'Đã tìm thấy tờ 10k + 5k kẹt dưới khay',
+    });
+
+    const bcSauTimDu = await baoCaoPhanTich.baoCaoTaiChinhLaiLo(cnRieng.id, {
+      tuNgay: homNay,
+      denNgay: homNay,
+    });
+    expect(bcSauTimDu.tongHop.thatThoatQuyKetCa).toBe(0);
+    expect(bcSauTimDu.tongHop.tongThatThoat).toBe(12000); // Chỉ còn hủy hàng 12.000đ
+    expect(bcSauTimDu.tongHop.loiNhuanRong).toBe(28000);
   });
 });
 

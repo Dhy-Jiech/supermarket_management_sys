@@ -102,6 +102,9 @@ export type NguonTraCuuGoiY = 'local' | 'open_food_facts' | 'not_found';
 export interface GoiYSanPhamTuMaVach {
   tenHang: string;
   thuongHieu?: string;
+  /** URL ảnh sản phẩm trích xuất từ Open Food Facts (ưu tiên image_front_url) */
+  imageUrl?: string;
+  /** Alias tương thích ngược cho imageUrl */
   anhUrl?: string;
   moTa?: string;
   donViCoSo?: string;
@@ -118,6 +121,8 @@ export interface SanPhamNoiBoTomTat {
   maVach: string;
   nhomHangId: string;
   tenNhom: string;
+  hinhAnh?: string | null;
+  imageUrl?: string | null;
   loaiHang: string;
   donViCoSo: string;
   tenDonVi: string;

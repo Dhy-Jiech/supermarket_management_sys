@@ -1,5 +1,5 @@
 import { useMemo, useState, type RefObject } from 'react';
-import { Barcode, Package, Plus, Scale, Search, Tag } from 'lucide-react';
+import { Barcode, Package, Plus, Search, Tag } from 'lucide-react';
 import type { DongGioHang } from '../../models/types';
 import {
   danhMucPosRepo,
@@ -7,6 +7,7 @@ import {
 } from '../../models/repositories/danhMucKhoRepository';
 import { dinhDangTienVnd } from '../../models/utils/chuanHoa';
 import { STROKE_WIDTH_POS } from './BieuTuongPos';
+import { ProductImagePos } from './ProductImagePos';
 
 interface DanhSachHangPosProps {
   oTimRef: RefObject<HTMLInputElement>;
@@ -195,13 +196,15 @@ export function DanhSachHangPos({
                   }}
                 >
                   <div className="pos-product-card-top">
-                    <div className="pos-product-thumb" aria-hidden="true">
-                      {sp.loaiHang === 'CAN_KY' ? (
-                        <Scale size={18} strokeWidth={STROKE_WIDTH_POS} />
-                      ) : (
-                        <Package size={18} strokeWidth={STROKE_WIDTH_POS} />
-                      )}
-                    </div>
+                    <ProductImagePos
+                      tenSanPham={sp.tenHang}
+                      hinhAnh={sp.hinhAnh}
+                      hinhAnhMacDinhNhom={sp.hinhAnhMacDinhNhom}
+                      maNhom={sp.maNhom}
+                      tenNhom={sp.tenNhom}
+                      kichThuoc={52}
+                      boGoc={12}
+                    />
 
                     <div className="pos-product-badges">
                       {slTrongGio > 0 && (

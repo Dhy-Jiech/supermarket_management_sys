@@ -26,6 +26,7 @@ import {
   DongDemKiemKeItemDto,
   TaoPhieuDieuChinhDto,
   KhongDuyetPhieuDieuChinhDto,
+  CanBangKhoKiemKeDto,
 } from './dto/kiem-ke.dto';
 import { TrangThaiPhieu } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -159,6 +160,31 @@ export class KiemKeController {
     @Param('id') id: string,
   ) {
     return this.kiemKeService.hoanTatPhieuKiemKe(nguoiDung.chiNhanhId, id);
+  }
+
+  @Post('phieu-kiem-ke/:id/can-bang-kho')
+  @Quyen('kho.duyet')
+  @GhiNhatKy('CAN_BANG_KHO_KIEM_KE', 'PHIEU_KIEM_KE')
+  @ApiOperation({
+    summary:
+      'FR-KK-05..07: Duyệt & Cân bằng tồn kho trực tiếp theo từng lô FEFO cho phiếu kiểm kê (dành cho Quản lý có kho.duyet)',
+  })
+  canBangKhoTuPhieuKiemKe(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: CanBangKhoKiemKeDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Req() req?: any,
+  ) {
+    const nguoiDuyetId = req?.nguoiDuyetId || nguoiDung.id;
+    return this.kiemKeService.canBangKhoTuPhieuKiemKe(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDuyetId,
+      nguoiDung.hoTen,
+      dto || {},
+      idempotencyKey,
+    );
   }
 
   @Get('phieu-kiem-ke')

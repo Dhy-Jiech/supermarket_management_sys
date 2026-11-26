@@ -132,12 +132,44 @@ export class DongPhieuDieuChinhDto {
   @IsString()
   loHangId?: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description: 'Số lượng chênh lệch có dấu (+ tăng tồn, - giảm tồn)',
     example: -2,
   })
+  @IsOptional()
   @IsNumber()
-  chenhLech: number;
+  chenhLech?: number;
+
+  @ApiPropertyOptional({
+    description: 'Số lượng thực tế kiểm đếm (dự phòng khi client gửi slThucTe)',
+    example: 7,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  slThucTe?: number;
+
+  @ApiPropertyOptional({ description: 'Ghi chú dòng điều chỉnh' })
+  @IsOptional()
+  @IsString()
+  ghiChu?: string;
+}
+
+export class CanBangKhoKiemKeDto {
+  @ApiPropertyOptional({ description: 'Lý do điều chỉnh cân bằng kho' })
+  @IsOptional()
+  @IsString()
+  lyDo?: string;
+
+  @ApiPropertyOptional({
+    description: 'Danh sách dòng kiểm đếm cập nhật trước khi cân bằng kho',
+    type: [DongDemKiemKeItemDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DongDemKiemKeItemDto)
+  dong?: DongDemKiemKeItemDto[];
 }
 
 export class TaoPhieuDieuChinhDto {

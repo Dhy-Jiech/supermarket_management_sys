@@ -14,6 +14,7 @@ import {
   DongDemKiemKeItemDto,
   TaoPhieuDieuChinhDto,
   KhongDuyetPhieuDieuChinhDto,
+  CanBangKhoKiemKeDto,
 } from './dto/kiem-ke.dto';
 import {
   KieuKiemKe,
@@ -23,12 +24,101 @@ import {
   Prisma,
 } from '@prisma/client';
 
+function epSo(val: unknown, macDinh = 0): number {
+  if (val === null || val === undefined) return macDinh;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : macDinh;
+  if (typeof val === 'bigint') return Number(val);
+  if (typeof val === 'string') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : macDinh;
+  }
+  if (typeof val === 'object') {
+    const obj = val as { toNumber?: () => number };
+    if (typeof obj.toNumber === 'function') {
+      const n = obj.toNumber();
+      return Number.isFinite(n) ? n : macDinh;
+    }
+  }
+  return macDinh;
+}
+
 @Injectable()
 export class KiemKeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly khoService: KhoService,
   ) {}
+
+  private chuanHoaPhieuKiemKe(phieu: any) {
+    if (!phieu) return phieu;
+    const dauNgay = new Date();
+    dauNgay.setHours(0, 0, 0, 0);
+
+    const chiTiets = Array.isArray(phieu.chi_tiet_kiem_kes)
+      ? phieu.chi_tiet_kiem_kes.map((ct: any) => {
+          const tonChot = epSo(ct.ton_chot, 0);
+          const slSoSach = epSo(ct.sl_so_sach ?? ct.ton_chot, tonChot);
+          const slThucTe = epSo(ct.sl_thuc_te, slSoSach);
+          const chenhLech = Number((slThucTe - slSoSach).toFixed(3));
+          const hh = ct.hang_hoa || null;
+          const lo = ct.lo_hang || null;
+
+          const dsMaVach = new Set<string>();
+          if (hh?.ma_vach) dsMaVach.add(String(hh.ma_vach));
+          if (Array.isArray(hh?.don_vi_quy_dois)) {
+            for (const dv of hh.don_vi_quy_dois) {
+              if (dv?.ma_vach) dsMaVach.add(String(dv.ma_vach));
+            }
+          }
+
+          let soNgayConLai: number | null = null;
+          let trangThaiHanLo: string | null = lo?.trang_thai ?? null;
+          if (lo?.han_su_dung) {
+            const hsd = new Date(lo.han_su_dung);
+            hsd.setHours(0, 0, 0, 0);
+            soNgayConLai = Math.ceil(
+              (hsd.getTime() - dauNgay.getTime()) / 86400_000,
+            );
+            const muc1 = epSo(lo.muc_canh_bao_1, 7);
+            const muc2 = epSo(lo.muc_canh_bao_2, 15);
+            if (soNgayConLai < 0) trangThaiHanLo = TrangThaiLo.HET_HAN;
+            else if (soNgayConLai <= muc1) trangThaiHanLo = TrangThaiLo.CAN_DATE_1;
+            else if (soNgayConLai <= muc2) trangThaiHanLo = TrangThaiLo.CAN_DATE_2;
+            else trangThaiHanLo = TrangThaiLo.CON_HAN;
+          }
+
+          return {
+            ...ct,
+            ton_chot: tonChot,
+            sl_so_sach: slSoSach,
+            sl_thuc_te: slThucTe,
+            chenh_lech: chenhLech,
+            tonHeThong: slSoSach,
+            tonChot,
+            slSoSach,
+            slThucTe,
+            chenhLech,
+            danhSachMaVach: Array.from(dsMaVach),
+            nhomHangId: hh?.nhom_hang_id ?? hh?.nhom_hang?.id ?? null,
+            tenNhom: hh?.nhom_hang?.ten_nhom ?? null,
+            soNgayConLai,
+            trangThaiHanLo,
+            lo_hang: lo
+              ? {
+                  ...lo,
+                  so_luong_ton: epSo(lo.so_luong_ton, 0),
+                  gia_von: epSo(lo.gia_von, 0),
+                }
+              : null,
+          };
+        })
+      : undefined;
+
+    return {
+      ...phieu,
+      ...(chiTiets !== undefined ? { chi_tiet_kiem_kes: chiTiets } : {}),
+    };
+  }
 
   // ============================================================================
   // 1. KẾ HOẠCH KIỂM KÊ & NHẮC LỊCH (FR-KK-01)
@@ -243,10 +333,15 @@ export class KiemKeService {
         }
 
         const chotLuc = new Date();
+        const mocQuaHan30Ngay = new Date();
+        mocQuaHan30Ngay.setHours(0, 0, 0, 0);
+        mocQuaHan30Ngay.setDate(mocQuaHan30Ngay.getDate() - 30);
+
         const hangHoas = await tx.hangHoa.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
             da_xoa_luc: null,
+            da_xoa_vinh_vien_luc: null,
             trang_thai: 'DANG_BAN',
             loai_hang: { notIn: [LoaiHang.DICH_VU, LoaiHang.COMBO] },
             ...(keHoach.nhom_hang_id
@@ -254,7 +349,19 @@ export class KiemKeService {
               : {}),
           },
           include: {
+            nhom_hang: { select: { id: true, ten_nhom: true } },
+            don_vi_quy_dois: {
+              where: { da_xoa_vinh_vien_luc: null },
+              select: { id: true, ma_vach: true, ten_dv: true, la_co_so: true },
+            },
             lo_hangs: {
+              where: {
+                OR: [
+                  { so_luong_ton: { gt: 0 } },
+                  { han_su_dung: null },
+                  { han_su_dung: { gte: mocQuaHan30Ngay } },
+                ],
+              },
               orderBy: [{ han_su_dung: 'asc' }, { ngay_nhap: 'asc' }],
             },
           },
@@ -276,7 +383,7 @@ export class KiemKeService {
           if (keHoach.loai_kiem_ke === KieuKiemKe.CHI_TIET) {
             if (hh.lo_hangs.length > 0) {
               for (const lo of hh.lo_hangs) {
-                const tonLo = Number(lo.so_luong_ton);
+                const tonLo = epSo(lo.so_luong_ton, 0);
                 chiTietInput.push({
                   hang_hoa_id: hh.id,
                   lo_hang_id: lo.id,
@@ -303,7 +410,7 @@ export class KiemKeService {
           } else {
             // NHANH: Đếm tổng theo mặt hàng (nhưng nếu có đúng 1 lô thì lưu lo_hang_id để tiện truy vết, hoặc để null)
             const tongTon = hh.lo_hangs.reduce(
-              (acc, l) => acc + Number(l.so_luong_ton),
+              (acc, l) => acc + epSo(l.so_luong_ton, 0),
               0,
             );
             const loDaiDien =
@@ -337,17 +444,25 @@ export class KiemKeService {
             },
           },
           include: {
-            ke_hoach: true,
+            ke_hoach: { include: { nhom_hang: true } },
             chi_tiet_kiem_kes: {
               include: {
-                hang_hoa: true,
+                hang_hoa: {
+                  include: {
+                    nhom_hang: { select: { id: true, ten_nhom: true } },
+                    don_vi_quy_dois: {
+                      where: { da_xoa_vinh_vien_luc: null },
+                      select: { id: true, ma_vach: true, ten_dv: true, la_co_so: true },
+                    },
+                  },
+                },
                 lo_hang: true,
               },
             },
           },
         });
 
-        return phieu;
+        return this.chuanHoaPhieuKiemKe(phieu);
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
@@ -620,13 +735,18 @@ export class KiemKeService {
       });
     }
 
-    // Nếu truyền phieuKiemKeId nhưng chưa truyền mảng dong[], tự động đối soát và lấy các dòng có chênh lệch
-    let danhSachDongInput = dto.dong ? [...dto.dong] : [];
-    if (danhSachDongInput.length === 0 && dto.phieuKiemKeId) {
-      const ketQuaDoiSoat = await this.doiSoatPhieuKiemKe(
+    // Nếu truyền phieuKiemKeId: luôn chạy đối soát mới nhất để hỗ trợ cả client gửi chenhLech hoặc slThucTe
+    let ketQuaDoiSoat: Awaited<ReturnType<KiemKeService['doiSoatPhieuKiemKe']>> | null =
+      null;
+    if (dto.phieuKiemKeId) {
+      ketQuaDoiSoat = await this.doiSoatPhieuKiemKe(
         chiNhanhId,
         dto.phieuKiemKeId,
       );
+    }
+
+    let danhSachDongInput = dto.dong ? [...dto.dong] : [];
+    if (danhSachDongInput.length === 0 && ketQuaDoiSoat) {
       danhSachDongInput = ketQuaDoiSoat.danhSachChenhLech.map((d) => ({
         hangHoaId: d.hang_hoa_id,
         loHangId: d.lo_hang_id || undefined,
@@ -654,9 +774,6 @@ export class KiemKeService {
       }> = [];
 
       for (const d of danhSachDongInput) {
-        const chenhLech = Number(d.chenhLech.toFixed(3));
-        if (Math.abs(chenhLech) < 0.001) continue;
-
         let loHang: any = null;
         if (d.loHangId) {
           loHang = await tx.loHang.findFirst({
@@ -693,9 +810,35 @@ export class KiemKeService {
           }
         }
 
-        const tonHienTai = Number(loHang.so_luong_ton);
+        const tonHienTai = epSo(loHang.so_luong_ton, 0);
+        let chenhLechRaw =
+          typeof d.chenhLech === 'number' && Number.isFinite(d.chenhLech)
+            ? d.chenhLech
+            : undefined;
+
+        if (chenhLechRaw === undefined && ketQuaDoiSoat) {
+          const dongDs = ketQuaDoiSoat.tatCaDong.find(
+            (x) =>
+              x.hang_hoa_id === d.hangHoaId &&
+              (d.loHangId ? x.lo_hang_id === d.loHangId : true),
+          );
+          if (dongDs) {
+            chenhLechRaw = epSo(dongDs.chenhLech, 0);
+          }
+        }
+        if (
+          chenhLechRaw === undefined &&
+          typeof d.slThucTe === 'number' &&
+          Number.isFinite(d.slThucTe)
+        ) {
+          chenhLechRaw = d.slThucTe - tonHienTai;
+        }
+
+        const chenhLech = Number((chenhLechRaw ?? 0).toFixed(3));
+        if (Math.abs(chenhLech) < 0.001) continue;
+
         const tonSau = Number((tonHienTai + chenhLech).toFixed(3));
-        const giaVon = Number(loHang.gia_von);
+        const giaVon = epSo(loHang.gia_von, 0);
 
         tongGiaTriTruoc += BigInt(Math.round(tonHienTai * giaVon));
         tongGiaTriSau += BigInt(Math.round(tonSau * giaVon));
@@ -757,18 +900,89 @@ export class KiemKeService {
     });
   }
 
+  private async dinhKemTruocSauChoPhieuDieuChinh(
+    chiNhanhId: string,
+    danhSachPhieu: any[],
+  ) {
+    if (danhSachPhieu.length === 0) return [];
+    const idsHoanTat = danhSachPhieu
+      .filter((p) => p.trang_thai === TrangThaiPhieu.HOAN_TAT)
+      .map((p) => String(p.id));
+
+    const bienDongs =
+      idsHoanTat.length > 0
+        ? await this.prisma.bienDongTon.findMany({
+            where: {
+              chi_nhanh_id: chiNhanhId,
+              chung_tu_id: { in: idsHoanTat },
+            },
+          })
+        : [];
+
+    const bdtMap = new Map<string, { tonSau: number; soLuong: number }>();
+    for (const b of bienDongs) {
+      bdtMap.set(`${b.chung_tu_id}:${b.lo_hang_id}`, {
+        tonSau: epSo(b.ton_sau, 0),
+        soLuong: epSo(b.so_luong, 0),
+      });
+    }
+
+    return danhSachPhieu.map((p) => {
+      const daHoanTat = p.trang_thai === TrangThaiPhieu.HOAN_TAT;
+      const chiTiets = Array.isArray(p.chi_tiet_dieu_chinhs)
+        ? p.chi_tiet_dieu_chinhs.map((ct: any) => {
+            const chenh = epSo(ct.chenh_lech, 0);
+            const tonLoHienTai = epSo(ct.lo_hang?.so_luong_ton, 0);
+            const lichSu = bdtMap.get(`${p.id}:${ct.lo_hang_id}`);
+            const tonSau = daHoanTat
+              ? lichSu
+                ? lichSu.tonSau
+                : tonLoHienTai
+              : Math.max(0, Number((tonLoHienTai + chenh).toFixed(3)));
+            const tonTruoc = daHoanTat
+              ? Number((tonSau - chenh).toFixed(3))
+              : tonLoHienTai;
+            const giaVon = epSo(ct.lo_hang?.gia_von, 0);
+
+            return {
+              ...ct,
+              chenh_lech: chenh,
+              chenhLech: chenh,
+              tonTruoc,
+              tonSau,
+              giaVon,
+              maHang: ct.hang_hoa?.ma_hang ?? '',
+              tenHang: ct.hang_hoa?.ten_hang ?? '',
+              donViCoSo: ct.hang_hoa?.don_vi_co_so ?? 'Cái',
+              maLo: ct.lo_hang?.ma_lo ?? '',
+              hanSuDung: ct.lo_hang?.han_su_dung ?? null,
+              trangThaiLo: ct.lo_hang?.trang_thai ?? null,
+            };
+          })
+        : [];
+
+      return {
+        ...p,
+        gia_tri_truoc: epSo(p.gia_tri_truoc, 0),
+        gia_tri_sau: epSo(p.gia_tri_sau, 0),
+        chi_tiet_dieu_chinhs: chiTiets,
+      };
+    });
+  }
+
   async layDanhSachPhieuDieuChinh(
     chiNhanhId: string,
     phieuKiemKeId?: string,
     trangThai?: TrangThaiPhieu,
   ) {
-    return this.prisma.phieuDieuChinh.findMany({
+    const danhSach = await this.prisma.phieuDieuChinh.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
         ...(phieuKiemKeId ? { phieu_kiem_ke_id: phieuKiemKeId } : {}),
         ...(trangThai ? { trang_thai: trangThai } : {}),
       },
       include: {
+        phieu_kiem_ke: { select: { id: true, ma_phieu: true, trang_thai: true } },
         nguoi_lap: { select: { id: true, ho_ten: true, ten_dang_nhap: true } },
         nguoi_duyet: {
           select: { id: true, ho_ten: true, ten_dang_nhap: true },
@@ -782,12 +996,14 @@ export class KiemKeService {
       },
       orderBy: { tao_luc: 'desc' },
     });
+    return this.dinhKemTruocSauChoPhieuDieuChinh(chiNhanhId, danhSach);
   }
 
   async layChiTietPhieuDieuChinh(chiNhanhId: string, phieuId: string) {
     const phieu = await this.prisma.phieuDieuChinh.findFirst({
       where: { id: phieuId, chi_nhanh_id: chiNhanhId },
       include: {
+        phieu_kiem_ke: { select: { id: true, ma_phieu: true, trang_thai: true } },
         nguoi_lap: { select: { id: true, ho_ten: true, ten_dang_nhap: true } },
         nguoi_duyet: {
           select: { id: true, ho_ten: true, ten_dang_nhap: true },
@@ -806,7 +1022,10 @@ export class KiemKeService {
         thongDiep: `Không tìm thấy phiếu điều chỉnh ${phieuId}`,
       });
     }
-    return phieu;
+    const [ketQua] = await this.dinhKemTruocSauChoPhieuDieuChinh(chiNhanhId, [
+      phieu,
+    ]);
+    return ketQua;
   }
 
   /**
@@ -884,8 +1103,8 @@ export class KiemKeService {
         const kq = await this.khoService.dieuChinhTonLo(tx, chiNhanhId, {
           loHangId: dong.lo_hang_id,
           hangHoaId: dong.hang_hoa_id,
-          chenhLech: Number(dong.chenh_lech),
-          chungTuLoai: 'PHIEU_DIEU_CHINH',
+          chenhLech: epSo(dong.chenh_lech, 0),
+          chungTuLoai: 'DIEU_CHINH_KIEM_KE',
           chungTuId: phieu.id,
           creatorName: hoTenNguoiDuyet,
         });
@@ -895,8 +1114,14 @@ export class KiemKeService {
 
         chiTietBienDong.push({
           loHangId: kq.loHangId,
+          maLo: kq.maLo,
+          hanSuDung: kq.hanSuDung,
+          trangThaiLo: kq.trangThaiLo,
           hangHoaId: dong.hang_hoa_id,
-          chenhLech: Number(dong.chenh_lech),
+          maHang: dong.hang_hoa?.ma_hang ?? '',
+          tenHang: dong.hang_hoa?.ten_hang ?? '',
+          donViCoSo: dong.hang_hoa?.don_vi_co_so ?? 'Cái',
+          chenhLech: epSo(dong.chenh_lech, 0),
           tonTruoc: kq.tonTruoc,
           tonSau: kq.tonSau,
           giaTriTruoc: Number(kq.giaTriTruoc),
@@ -904,7 +1129,7 @@ export class KiemKeService {
         });
       }
 
-      // Bước 3: DA_DUYET -> HOAN_TAT
+      // Bước 3: DA_DUYET -> HOAN_TAT (đồng thời tự hoàn tất Phiếu kiểm kê nguồn nếu không còn phiếu điều chỉnh chờ duyệt)
       const phieuHoanTat = await tx.phieuDieuChinh.update({
         where: { id: phieu.id },
         data: {
@@ -919,6 +1144,22 @@ export class KiemKeService {
           },
         },
       });
+
+      if (phieu.phieu_kiem_ke_id) {
+        const conChoDuyetKhac = await tx.phieuDieuChinh.count({
+          where: {
+            phieu_kiem_ke_id: phieu.phieu_kiem_ke_id,
+            id: { not: phieu.id },
+            trang_thai: TrangThaiPhieu.CHO_DUYET,
+          },
+        });
+        if (conChoDuyetKhac === 0) {
+          await tx.phieuKiemKe.update({
+            where: { id: phieu.phieu_kiem_ke_id },
+            data: { trang_thai: TrangThaiPhieu.HOAN_TAT },
+          });
+        }
+      }
 
       await tx.nhatKyHeThong.create({
         data: {
@@ -962,7 +1203,10 @@ export class KiemKeService {
         },
       });
 
-      return phieuHoanTat;
+      return {
+        ...phieuHoanTat,
+        chiTietBienDong,
+      };
     });
   }
 
@@ -1049,7 +1293,7 @@ export class KiemKeService {
     keHoachId?: string,
     trangThai?: TrangThaiPhieu,
   ) {
-    return this.prisma.phieuKiemKe.findMany({
+    const danhSach = await this.prisma.phieuKiemKe.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
         ...(keHoachId ? { ke_hoach_id: keHoachId } : {}),
@@ -1061,9 +1305,11 @@ export class KiemKeService {
           select: { id: true, ho_ten: true, ten_dang_nhap: true },
         },
         phieu_dieu_chinhs: true,
+        _count: { select: { chi_tiet_kiem_kes: true } },
       },
       orderBy: { tao_luc: 'desc' },
     });
+    return danhSach.map((p) => this.chuanHoaPhieuKiemKe(p));
   }
 
   async layChiTietPhieuKiemKe(chiNhanhId: string, phieuId: string) {
@@ -1076,14 +1322,25 @@ export class KiemKeService {
         },
         chi_tiet_kiem_kes: {
           include: {
-            hang_hoa: true,
+            hang_hoa: {
+              include: {
+                nhom_hang: { select: { id: true, ten_nhom: true } },
+                don_vi_quy_dois: {
+                  where: { da_xoa_vinh_vien_luc: null },
+                  select: { id: true, ma_vach: true, ten_dv: true, la_co_so: true },
+                },
+              },
+            },
             lo_hang: true,
           },
         },
         phieu_dieu_chinhs: {
           include: {
-            chi_tiet_dieu_chinhs: true,
+            chi_tiet_dieu_chinhs: {
+              include: { hang_hoa: true, lo_hang: true },
+            },
           },
+          orderBy: { tao_luc: 'desc' },
         },
       },
     });
@@ -1093,7 +1350,88 @@ export class KiemKeService {
         thongDiep: `Không tìm thấy phiếu kiểm kê ${phieuId}`,
       });
     }
-    return phieu;
+    const phieuChuan = this.chuanHoaPhieuKiemKe(phieu);
+    if (Array.isArray(phieuChuan.phieu_dieu_chinhs) && phieuChuan.phieu_dieu_chinhs.length > 0) {
+      phieuChuan.phieu_dieu_chinhs = await this.dinhKemTruocSauChoPhieuDieuChinh(
+        chiNhanhId,
+        phieuChuan.phieu_dieu_chinhs,
+      );
+    }
+    return phieuChuan;
+  }
+
+  /**
+   * Cân bằng kho 1 bước dành cho Quản lý có quyền kho.duyet:
+   * Cập nhật số đếm (nếu gửi kèm) -> Đối soát -> Lập & Duyệt phiếu điều chỉnh -> Hoàn tất phiếu kiểm kê
+   */
+  async canBangKhoTuPhieuKiemKe(
+    chiNhanhId: string,
+    phieuId: string,
+    nguoiThucHienId: string,
+    hoTenNguoiThucHien: string,
+    dto: CanBangKhoKiemKeDto,
+    idempotencyKey?: string,
+  ) {
+    if (Array.isArray(dto?.dong) && dto.dong.length > 0) {
+      await this.capNhatDongKiemKe(
+        chiNhanhId,
+        phieuId,
+        hoTenNguoiThucHien,
+        dto.dong,
+      );
+    }
+
+    const doiSoat = await this.doiSoatPhieuKiemKe(chiNhanhId, phieuId);
+
+    if (doiSoat.soDongChenhLech === 0) {
+      const phieuHoanTat = await this.hoanTatPhieuKiemKe(chiNhanhId, phieuId);
+      return {
+        phieuKiemKe: this.chuanHoaPhieuKiemKe(phieuHoanTat),
+        phieuDieuChinh: null,
+        chiTietBienDong: [],
+      };
+    }
+
+    // Kiểm tra xem đã có phiếu điều chỉnh CHO_DUYET gắn với phiếu kiểm kê này chưa
+    const pdcChoDuyet = await this.prisma.phieuDieuChinh.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        phieu_kiem_ke_id: phieuId,
+        trang_thai: TrangThaiPhieu.CHO_DUYET,
+      },
+      orderBy: { tao_luc: 'desc' },
+    });
+
+    const phieuDieuChinhId = pdcChoDuyet
+      ? pdcChoDuyet.id
+      : (
+          await this.taoPhieuDieuChinh(
+            chiNhanhId,
+            nguoiThucHienId,
+            hoTenNguoiThucHien,
+            {
+              phieuKiemKeId: phieuId,
+              lyDo:
+                (dto?.lyDo || '').trim() ||
+                `Cân bằng tồn kho theo lô FEFO (${doiSoat.maPhieu})`,
+            },
+            idempotencyKey,
+          )
+        ).id;
+
+    const kqDuyet = await this.duyetPhieuDieuChinh(
+      chiNhanhId,
+      phieuDieuChinhId,
+      nguoiThucHienId,
+      hoTenNguoiThucHien,
+    );
+    const phieuSau = await this.layChiTietPhieuKiemKe(chiNhanhId, phieuId);
+
+    return {
+      phieuKiemKe: phieuSau,
+      phieuDieuChinh: kqDuyet,
+      chiTietBienDong: kqDuyet.chiTietBienDong || [],
+    };
   }
 
   /**

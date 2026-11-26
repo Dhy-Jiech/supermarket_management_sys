@@ -279,7 +279,7 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
         />
 
         <TheKpiBento
-          tieuDe={coQuyenTaiChinh ? 'Lợi nhuận ròng trong kỳ' : 'Số hóa đơn hoàn tất'}
+          tieuDe={coQuyenTaiChinh ? 'Lợi nhuận ròng thực tế' : 'Số hóa đơn hoàn tất'}
           giaTri={
             coQuyenTaiChinh
               ? dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.loiNhuanRong ?? 0)
@@ -287,11 +287,11 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
           }
           moTaPhu={
             coQuyenTaiChinh
-              ? `Biên lợi nhuận ròng ${bienLnRong.toFixed(1)}%`
+              ? `Biên LN ròng ${bienLnRong.toFixed(1)}% · Thất thoát -${dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.tongThatThoat ?? 0)}`
               : `UPT ${(banHangHieuSuat.data?.chiSoHoaDon.upt ?? 0).toLocaleString('vi-VN')} SP/đơn`
           }
           loading={coQuyenTaiChinh ? taiChinhLaiLo.isLoading : banHangHieuSuat.isLoading}
-          tooltipChiTiet="Xem phân tích tài chính Lãi/Lỗ"
+          tooltipChiTiet="Xem phân tích tài chính Lãi/Lỗ & thất thoát"
           onXemChiTiet={() => setTabDangChon(coQuyenTaiChinh ? 'tai-chinh' : 'ban-hang')}
         />
 
@@ -383,7 +383,11 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
       )}
 
       {tabDangChon === 'tai-chinh' && coQuyenTaiChinh && (
-        <TabTaiChinhLaiLo data={taiChinhLaiLo.data} loading={taiChinhLaiLo.isLoading} />
+        <TabTaiChinhLaiLo
+          data={taiChinhLaiLo.data}
+          loading={taiChinhLaiLo.isLoading}
+          onChuyenMuc={onChuyenMuc}
+        />
       )}
     </div>
   );

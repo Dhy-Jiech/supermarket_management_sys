@@ -8,6 +8,7 @@ import {
   phatAmThanhQuet,
 } from '../models/utils/amThanhQuet';
 import { useGioHangStore } from './useGioHangStore';
+import { useKiemKePosStore } from './useKiemKePosStore';
 
 const KHOA_BASE_URL_SCANNER = 'st_pos_scanner_base_url';
 const DEBOUNCE_TRUNG_MA_MS = 900;
@@ -219,6 +220,48 @@ export const useMayQuetKhongDayStore = create<MayQuetKhongDayState>((set, get) =
     }
 
     set({ maQuetGanNhat: ma, thoiDiemQuetGanNhat: now });
+
+    // Nếu đang mở màn hình Kiểm kê kho trên POS -> định tuyến mã vạch thẳng vào phiên Kiểm kê thay vì giỏ hàng bán
+    const kkState = useKiemKePosStore.getState();
+    if (kkState.dangMoModalKiemKe && kkState.phieuHienTai) {
+      const kqKk = kkState.quetMaVachKiemKe(ma);
+      const foundKk = Boolean(kqKk.timThay);
+      const msgKk =
+        kqKk.thongDiep ||
+        (foundKk
+          ? `Kiểm kê: ${kqKk.tenHang || ma}`
+          : `Mã "${ma}" không nằm trong phiếu kiểm kê`);
+
+      if (amThanhBat) {
+        phatAmThanhQuet(foundKk ? 'thanh-cong' : 'loi');
+      }
+
+      const mucKk: MucLichSuQuetPos = {
+        id: scanId || `${now}-${ma}`,
+        barcode: ma,
+        nguon,
+        found: foundKk,
+        productName: kqKk.tenHang,
+        message: msgKk,
+        thoiGian: new Date(now).toISOString(),
+      };
+      set((state) => ({
+        lichSuQuet: [mucKk, ...state.lichSuQuet].slice(0, 15),
+      }));
+
+      if (nguon === 'DIEN_THOAI' && sessionId) {
+        void mayQuetKhongDayClient.guiPhanHoi({
+          sessionId,
+          scanId,
+          barcode: ma,
+          found: foundKk,
+          productName: kqKk.tenHang,
+          message: msgKk,
+        });
+      }
+
+      return { found: foundKk, productName: kqKk.tenHang, message: msgKk };
+    }
 
     const kq = await useGioHangStore.getState().quetHoacNhapMaVach(ma);
 

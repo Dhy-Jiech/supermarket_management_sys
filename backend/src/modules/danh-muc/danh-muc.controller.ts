@@ -14,6 +14,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { DanhMucService } from './danh-muc.service';
 import {
   TaoNhomHangDto,
@@ -33,11 +40,46 @@ import { GhiNhatKy } from '../../common/decorators/nhat-ky.decorator';
 import { NguoiDungHienTai, ThongTinNguoiDung } from '../../common/decorators/nguoi-dung-hien-tai.decorator';
 import { NhatKyInterceptor } from '../../common/interceptors/nhat-ky.interceptor';
 
+@ApiTags('Danh mục, Hàng hóa & Ảnh sản phẩm')
+@ApiBearerAuth()
 @Controller()
 @UseGuards(JwtAuthGuard, QuyenGuard)
 @UseInterceptors(NhatKyInterceptor)
 export class DanhMucController {
   constructor(private readonly danhMucService: DanhMucService) {}
+
+  // 0. Upload ảnh sản phẩm / danh mục (chỉ dành cho Quản lý / Chủ cửa hàng có danh_muc.ghi)
+  @Post('uploads/san-pham')
+  @Quyen('danh_muc.ghi')
+  @GhiNhatKy('UPLOAD_ANH_SAN_PHAM', 'HANG_HOA')
+  @ApiOperation({
+    summary:
+      'Tải lên ảnh sản phẩm / ảnh đại diện danh mục (chỉ chấp nhận jpg, jpeg, png, webp, tối đa 5MB)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 6 * 1024 * 1024 },
+    }),
+  )
+  uploadAnhSanPham(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('loai') loai?: string,
+  ) {
+    return this.danhMucService.uploadAnhSanPham(
+      file,
+      loai === 'danh-muc' ? 'categories' : 'products',
+    );
+  }
 
   // 1. Nhóm hàng (FR-DM-01)
   @Get('nhom-hang')

@@ -236,5 +236,195 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
       choPhepCapNhatLai: false,
     });
   });
+
+  it('9. Báo cáo Tài chính P&L: nhận đầy đủ bóc tách thất thoát quỹ ca, hao hụt kho & nhãn trạng thái xử lý ca', async () => {
+    expect(layNhanTrangThai('CHUA_XU_LY').nhan).toBe('Chưa xử lý');
+    expect(layNhanTrangThai('DA_TIM_DU').nhan).toBe('Đã tìm đủ');
+    expect(layNhanTrangThai('DA_XAC_NHAN_CHENH_LECH').nhan).toBe('Đã xác nhận chênh lệch');
+
+    vi.spyOn(httpClient, 'get').mockResolvedValueOnce({
+      data: {
+        tuNgay: '2026-11-01T00:00:00.000Z',
+        denNgay: '2026-11-30T23:59:59.999Z',
+        tongHop: {
+          soHoaDon: 10,
+          soPhieuDoiTra: 0,
+          doanhThuGop: 1000000,
+          tongChietKhauVaVoucher: 50000,
+          tongHoanTra: 0,
+          doanhThuThuan: 950000,
+          giaVonHangBan: 650000,
+          loiNhuanGop: 350000,
+          loiNhuanTuBanHang: 300000,
+          thatThoatQuyKetCa: 20000,
+          thatThoatQuyDaXacNhan: 15000,
+          thatThoatQuyChoXuLy: 5000,
+          soCaThieuQuy: 2,
+          tienThuaQuyDoiSoat: 3000,
+          soCaThuaQuy: 1,
+          chiPhiHuyHang: 10000,
+          haoHutKiemKe: 5000,
+          tongHaoHutKho: 15000,
+          tongThatThoat: 35000,
+          loiNhuanRong: 265000,
+          bienLoiNhuanGopPhanTram: 35,
+          bienLoiNhuanRongPhanTram: 27.89,
+          chuThichCongThuc: 'P&L sau thất thoát',
+        },
+        xuHuongTheoNgay: [],
+        danhSachKhoanThatThoat: [
+          {
+            id: 'ca-1',
+            maChungTu: 'CA-001',
+            loai: 'THIEU_QUY_CA',
+            thoiGian: '2026-11-25T14:00:00.000Z',
+            ngay: '2026-11-25',
+            nhanSu: 'Thu ngân 01',
+            soTien: 15000,
+            tinhVaoThatThoat: true,
+            trangThai: 'DA_XAC_NHAN_CHENH_LECH',
+            lyDo: 'Thối nhầm tiền lẻ',
+            dichDieuHuong: 'ca-hoa-don',
+          },
+        ],
+      },
+    });
+
+    const kq = await quanTriApi.layBaoCaoTaiChinhLaiLo({
+      tuNgay: '2026-11-01',
+      denNgay: '2026-11-30',
+    });
+    expect(kq.tongHop.loiNhuanTuBanHang).toBe(300000);
+    expect(kq.tongHop.tongThatThoat).toBe(35000);
+    expect(kq.tongHop.loiNhuanRong).toBe(265000);
+    expect(kq.danhSachKhoanThatThoat).toHaveLength(1);
+    expect(kq.danhSachKhoanThatThoat[0].dichDieuHuong).toBe('ca-hoa-don');
+  });
+
+  it('10. Kiểm kê & Điều chỉnh lô FEFO trên Quản trị: chuẩn hóa Trước -> Sau từng lô, chống NaN Decimal và gọi API cân bằng kho', async () => {
+    vi.spyOn(httpClient, 'get').mockResolvedValueOnce({
+      data: [
+        {
+          id: 'pdc-fefo-1',
+          ma_phieu: 'PDC-FEFO-001',
+          phieu_kiem_ke: { id: 'pkk-1', ma_phieu: 'PKK-001' },
+          ly_do: 'Khách lấy lô date mới (lệch lô FEFO)',
+          gia_tri_truoc: 200000,
+          gia_tri_sau: 194000,
+          trang_thai: 'HOAN_TAT',
+          tao_luc: '2026-11-26T10:00:00.000Z',
+          chi_tiet_dieu_chinhs: [
+            {
+              id: 'ct-a',
+              hang_hoa_id: 'hh-1',
+              lo_hang_id: 'lo-a',
+              maHang: 'SP01',
+              tenHang: 'Sữa tươi 1L',
+              donViCoSo: 'Hộp',
+              maLo: 'LO-A-CU',
+              hanSuDung: '2026-12-01T00:00:00.000Z',
+              tonTruoc: { s: 1, e: 0, d: [0] },
+              tonSau: { s: 1, e: 0, d: [3] },
+              chenh_lech: { s: 1, e: 0, d: [3] },
+              giaVon: 18000,
+            },
+            {
+              id: 'ct-b',
+              hang_hoa_id: 'hh-1',
+              lo_hang_id: 'lo-b',
+              maHang: 'SP01',
+              tenHang: 'Sữa tươi 1L',
+              donViCoSo: 'Hộp',
+              maLo: 'LO-B-MOI',
+              hanSuDung: '2027-02-01T00:00:00.000Z',
+              tonTruoc: { s: 1, e: 1, d: [10] },
+              tonSau: { s: 1, e: 0, d: [7] },
+              chenh_lech: { s: -1, e: 0, d: [3] },
+              giaVon: 20000,
+            },
+          ],
+        },
+      ],
+    });
+
+    const dsPdc = await quanTriApi.layPhieuDieuChinh();
+    expect(dsPdc).toHaveLength(1);
+    expect(dsPdc[0].maPhieuKiemKe).toBe('PKK-001');
+    expect(dsPdc[0].chiTietList).toHaveLength(2);
+    expect(dsPdc[0].chiTietList[0]).toMatchObject({
+      maLo: 'LO-A-CU',
+      tonTruoc: 0,
+      tonSau: 3,
+      chenhLech: 3,
+    });
+    expect(dsPdc[0].chiTietList[1]).toMatchObject({
+      maLo: 'LO-B-MOI',
+      tonTruoc: 10,
+      tonSau: 7,
+      chenhLech: -3,
+    });
+
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValueOnce({ data: { ok: true } });
+    await quanTriApi.canBangKhoKiemKe('pkk-1', 'Duyệt cân bằng lô FEFO');
+    expect(postSpy).toHaveBeenCalledWith('/phieu-kiem-ke/pkk-1/can-bang-kho', {
+      lyDo: 'Duyệt cân bằng lô FEFO',
+    });
+  });
+
+  it('11. Quản lý ảnh sản phẩm trên Quản trị: ánh xạ hinhAnh & hinhAnhMacDinh và gọi multipart upload /uploads/san-pham', async () => {
+    vi.spyOn(httpClient, 'get').mockResolvedValueOnce({
+      data: {
+        danhSach: [
+          {
+            id: 'hh-img-1',
+            ma_hang: 'SP-IMG-01',
+            ten_hang: 'Sữa tươi Vinamilk 180ml',
+            ma_vach: '8938501000010',
+            hinh_anh: '/uploads/products/sp-1.webp',
+            loai_hang: 'THUONG',
+            don_vi_co_so: 'Hộp',
+            nhom_hang_id: 'nh-1',
+            nhom_hang: {
+              id: 'nh-1',
+              ma_nhom: 'NH-DOUONG',
+              ten_nhom: 'Nước giải khát & Sữa',
+              hinh_anh_mac_dinh: 'preset:DO_UONG_SUA',
+              trang_thai: 'DANG_BAN',
+            },
+            don_vi_quy_dois: [
+              { id: 'dv-1', ma_dv: 'HOP', ten_dv: 'Hộp', he_so_quy_doi: 1, gia_ban: 9000, la_co_so: true },
+            ],
+          },
+        ],
+      },
+    });
+
+    const dsHang = await quanTriApi.layHangHoa();
+    expect(dsHang[0].hinhAnh).toBe('/uploads/products/sp-1.webp');
+    expect(dsHang[0].maNhom).toBe('NH-DOUONG');
+    expect(dsHang[0].hinhAnhMacDinhNhom).toBe('preset:DO_UONG_SUA');
+
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValueOnce({
+      data: {
+        url: '/uploads/products/sp-new.png',
+        tenFile: 'sp-new.png',
+        kichThuoc: 1200,
+        dinhDang: 'png',
+      },
+    });
+
+    const fakeFile = new File([new Uint8Array([137, 80, 78, 71])], 'sp-new.png', {
+      type: 'image/png',
+    });
+    const kqUpload = await quanTriApi.uploadAnhSanPham(fakeFile, 'san-pham');
+    expect(kqUpload.url).toBe('/uploads/products/sp-new.png');
+    expect(postSpy).toHaveBeenCalledWith(
+      '/uploads/san-pham',
+      expect.any(FormData),
+      expect.objectContaining({
+        params: { loai: 'san-pham' },
+      }),
+    );
+  });
 });
 

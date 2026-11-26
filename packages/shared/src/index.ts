@@ -12,3 +12,4 @@ export * from './types/tra-cuu-pos.js';
 export * from './types/khuyen-mai.js';
 export * from './types/may-quet-khong-day.js';
 export * from './design-system/tokens.js';
+export * from './hinh-anh/anh-san-pham.js';

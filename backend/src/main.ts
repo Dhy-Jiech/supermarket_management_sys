@@ -2,10 +2,14 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { ganStaticUploads } from './common/utils/upload-anh.util';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
+
+  // 0. Phục vụ thư mục tĩnh /uploads/... (ảnh sản phẩm & bộ ảnh dự phòng danh mục KeyMart)
+  ganStaticUploads(app.getHttpAdapter().getInstance());
 
   // 1. Tiền tố API v1 theo quy định
   app.setGlobalPrefix('api/v1');

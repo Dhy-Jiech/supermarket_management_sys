@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { KhoService } from '../src/modules/kho/kho.service';
 import { BanHangService } from '../src/modules/ban-hang/ban-hang.service';
@@ -97,20 +98,44 @@ describe('4 Tác vụ SePay QR tự lưu Hóa đơn & Quản lý Ca làm việc'
     });
     nhanVienId = nv.id;
 
-    // Chọn 1 sản phẩm đang bán có đơn vị cơ sở và bổ sung lô tồn đủ bán
-    const hh = await prisma.hangHoa.findFirstOrThrow({
-      where: {
+    // Tạo nhóm hàng & sản phẩm test riêng trong chi nhánh cách ly
+    const nhom = await prisma.nhomHang.create({
+      data: {
         chi_nhanh_id: chiNhanhId,
-        da_xoa_luc: null,
-        da_xoa_vinh_vien_luc: null,
+        ma_nhom: `NH-SP-${ts.toString().slice(-6)}`,
+        ten_nhom: `Nhóm test SePay ${ts}`,
+        tao_boi: 'test',
+      },
+    });
+    giaBanSp = 5000;
+    const hh = await prisma.hangHoa.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        nhom_hang_id: nhom.id,
+        ma_hang: `SP-SEPAY-${ts.toString().slice(-6)}`,
+        ten_hang: `Sản phẩm test SePay ${ts}`,
+        ten_khong_dau: `san pham test sepay ${ts}`,
+        ma_vach: `893999${ts.toString().slice(-7)}`,
+        don_vi_co_so: 'Chai',
         trang_thai: 'DANG_BAN',
+        tao_boi: 'test',
+        don_vi_quy_dois: {
+          create: {
+            ma_dv: `DV-SP-${ts.toString().slice(-6)}`,
+            ten_dv: 'Chai',
+            he_so_quy_doi: 1,
+            ma_vach: `893999${ts.toString().slice(-7)}`,
+            la_co_so: true,
+            gia_ban: BigInt(giaBanSp),
+            gia_nhap: BigInt(3000),
+            tao_boi: 'test',
+          },
+        },
       },
       include: { don_vi_quy_dois: true },
     });
-    const dv = hh.don_vi_quy_dois.find((d) => d.la_co_so) ?? hh.don_vi_quy_dois[0];
     hangHoaId = hh.id;
-    donViId = dv.id;
-    giaBanSp = Number(dv.gia_ban);
+    donViId = hh.don_vi_quy_dois[0].id;
 
     await prisma.loHang.create({
       data: {
@@ -146,6 +171,7 @@ describe('4 Tác vụ SePay QR tự lưu Hóa đơn & Quản lý Ca làm việc'
       undefined,
       `idem-tm-${Date.now()}`,
       {
+        id: randomUUID(),
         caId: ca.id,
         maMay: 'POS-SEPAY-01',
         dong: [{ hangHoaId, donViId, soLuong: 1, donGia: giaBanSp }],
@@ -274,6 +300,7 @@ describe('4 Tác vụ SePay QR tự lưu Hóa đơn & Quản lý Ca làm việc'
       undefined,
       `idem-ca-sau-${Date.now()}`,
       {
+        id: randomUUID(),
         caId: caCu.id,
         maMay: 'POS-SEPAY-02',
         dong: [{ hangHoaId, donViId, soLuong: 1, donGia: giaBanSp }],
