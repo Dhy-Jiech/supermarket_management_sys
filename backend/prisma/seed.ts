@@ -65,7 +65,8 @@ async function main() {
     { ma: 'cau_hinh.diem_voucher', mo_ta: 'Cấu hình tích điểm, voucher' },
     { ma: 'khach_hang.quan_ly', mo_ta: 'Xem hồ sơ, lịch sử mua và điểm' },
     { ma: 'khach_hang.dieu_chinh_diem', mo_ta: 'Điều chỉnh điểm thủ công' },
-    { ma: 'ban_hang.tich_diem', mo_ta: 'Đăng ký khách, tích điểm, đổi điểm tại quầy' }
+    { ma: 'ban_hang.tich_diem', mo_ta: 'Đăng ký khách, tích điểm, đổi điểm tại quầy' },
+    { ma: 'don_online.xu_ly', mo_ta: 'Xem và xử lý đơn hàng đặt từ Website Online' }
   ];
 
   for (const q of danhSachQuyen) {
@@ -99,7 +100,8 @@ async function main() {
     'nhan_hang.ghi',
     'kiem_ke.thuc_hien',
     'ban_hang.tich_diem',
-    'gia.giam_tay' // Trong hạn mức thấp
+    'gia.giam_tay', // Trong hạn mức thấp
+    'don_online.xu_ly'
   ];
 
   for (const qMa of quyenNhanVien) {
@@ -158,7 +160,14 @@ async function main() {
     { nhom: 'QR', ten: 'qr.chu_ky_hoi_sepay_giay', giaTri: '10', kieu: 'NUMBER', moTa: 'Chu kỳ hỏi giao dịch SePay (giây)' },
     { nhom: 'PIN', ten: 'pin.so_lan_sai_toi_da', giaTri: '5', kieu: 'NUMBER', moTa: 'Số lần sai PIN tối đa trước khi khóa tạm' },
     { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thung_rac', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày giữ dữ liệu trong thùng rác trước khi xóa vĩnh viễn (mặc định: 30 ngày)' },
-    { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thong_bao', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày tự động giữ thông báo/cảnh báo trước khi dọn (15-30 ngày, mặc định: 30 ngày)' }
+    { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thong_bao', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày tự động giữ thông báo/cảnh báo trước khi dọn (15-30 ngày, mặc định: 30 ngày)' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.ten', giaTri: 'KeyMart — Siêu thị tươi sạch mỗi ngày', kieu: 'STRING', moTa: 'Tên hiển thị chính thức của cửa hàng trên Website & Hóa đơn' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.dia_chi', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ cửa hàng hiển thị trên Website' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.hotline', giaTri: '1900 8899', kieu: 'STRING', moTa: 'Số điện thoại Hotline CSKH trên Website' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.email', giaTri: 'hotro@keymart.vn', kieu: 'STRING', moTa: 'Email liên hệ CSKH trên Website' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.gio_mo_cua', giaTri: '07:00 - 22:00 (Thứ 2 - Chủ nhật)', kieu: 'STRING', moTa: 'Khung giờ hoạt động cửa hàng trên Website' },
+    { nhom: 'ONLINE', ten: 'online.phi_giao_hang', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí giao hàng tận nơi mặc định cho đơn online (VND)' },
+    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Mức tạm tính tối thiểu được miễn phí giao hàng tận nơi (VND)' }
   ];
 
   for (const ch of cauHinhMau) {

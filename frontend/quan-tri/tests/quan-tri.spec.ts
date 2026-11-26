@@ -426,5 +426,48 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
       }),
     );
   });
+
+  it('12. Quản trị Đơn hàng Online & Cờ Hiển thị trên Website: định tuyến menu RBAC và gọi đúng API /don-hang-online', async () => {
+    const kiemTraDonOnline = (q: string) => q === 'don_online.xu_ly';
+    expect(layMucMenuMacDinh(kiemTraDonOnline)).toBe('don-hang-online');
+    expect(layNhanTrangThai('CHO_XAC_NHAN').nhan).toBe('Chờ xác nhận');
+    expect(layNhanTrangThai('DANG_CHUAN_BI').nhan).toBe('Đang chuẩn bị');
+
+    vi.spyOn(httpClient, 'get').mockResolvedValueOnce({
+      data: {
+        danhSach: [
+          {
+            id: 'hh-web-1',
+            ma_hang: 'HH-WEB-01',
+            ten_hang: 'Gạo ST25 KeyMart 5kg',
+            hien_thi_online: false,
+            don_vi_quy_dois: [],
+          },
+        ],
+      },
+    });
+    const ds = await quanTriApi.layHangHoa();
+    expect(ds[0].hienThiOnline).toBe(false);
+
+    const patchSpy = vi.spyOn(httpClient, 'patch').mockResolvedValueOnce({
+      data: { id: 'dho-1', maDon: 'DHO-001', trangThai: 'HOAN_THANH' },
+    });
+    await quanTriApi.chuyenTrangThaiDonOnline('dho-1', { trangThaiMoi: 'HOAN_THANH' });
+    expect(patchSpy).toHaveBeenCalledWith('/don-hang-online/dho-1/trang-thai', {
+      trangThai: 'HOAN_THANH',
+    });
+
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValueOnce({
+      data: { id: 'dho-1', maDon: 'DHO-001', trangThaiThanhToan: 'DA_THANH_TOAN' },
+    });
+    await quanTriApi.xacNhanThanhToanTayDonOnline('dho-1', {
+      lyDo: 'Đã đối chiếu sao kê ngân hàng',
+      maThamChieuNganHang: 'FT999',
+    });
+    expect(postSpy).toHaveBeenCalledWith('/don-hang-online/dho-1/xac-nhan-thanh-toan', {
+      lyDo: 'Đã đối chiếu sao kê ngân hàng',
+      maThamChieuNganHang: 'FT999',
+    });
+  });
 });
 

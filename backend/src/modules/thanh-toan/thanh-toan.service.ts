@@ -8,6 +8,7 @@ import {
   UnprocessableEntityException,
   UnauthorizedException,
   BadRequestException,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../ports/dich-vu-thanh-toan.port';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { BanHangService } from '../ban-hang/ban-hang.service';
+import { BanHangOnlineService } from '../ban-hang-online/ban-hang-online.service';
 import type { TaoHoaDonDto } from '../ban-hang/dto/ban-hang.dto';
 import { TaoQrDto, XacNhanTayQrDto } from './dto/thanh-toan.dto';
 import {
@@ -40,6 +42,9 @@ export class ThanhToanService {
     private readonly dichVuThanhToan: DichVuThanhToan,
     private readonly realtimeGateway: RealtimeGateway,
     @Optional() private readonly banHangService?: BanHangService,
+    @Optional()
+    @Inject(forwardRef(() => BanHangOnlineService))
+    private readonly banHangOnlineService?: BanHangOnlineService,
   ) {}
 
   /**
@@ -444,9 +449,17 @@ export class ThanhToanService {
         return qrCapNhat;
       });
 
-      // Tác vụ 1: Tự động chốt và lưu chính thức HoaDon + trừ kho FEFO ngay tại backend
-      // (không phụ thuộc vào việc frontend POS gọi thêm API lưu hóa đơn)
-      const hdDaLuu = await this.tuDongLuuHoaDonChoQr(ketQua);
+      // Nếu QR gắn với Đơn hàng Online: tự cập nhật trạng thái thanh toán & chuyển sang Đang chuẩn bị
+      let hdDaLuu: { hoaDonId: string; maHoaDon: string } | null = null;
+      if (ketQua.don_hang_online_id && this.banHangOnlineService) {
+        await this.banHangOnlineService.xuLyWebhookThanhToanThanhCongChoDonOnline(
+          ketQua.don_hang_online_id,
+          giaoDich.maGiaoDich,
+        );
+      } else {
+        // Tác vụ 1: Tự động chốt và lưu chính thức HoaDon + trừ kho FEFO ngay tại backend cho quầy POS
+        hdDaLuu = await this.tuDongLuuHoaDonChoQr(ketQua);
+      }
 
       // Phát thông báo realtime tới máy POS tạo QR kèm hoaDonId & maHoaDon
       this.realtimeGateway.phatThanhToanQrXacNhan(ketQua.may_id, {

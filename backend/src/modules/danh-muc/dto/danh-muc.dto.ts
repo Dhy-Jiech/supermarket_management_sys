@@ -183,6 +183,10 @@ export class TaoHangHoaDto {
   tonToiThieu?: number;
 
   @IsOptional()
+  @IsBoolean()
+  hienThiOnline?: boolean;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => DonViQuyDoiDto)
@@ -223,6 +227,10 @@ export class CapNhatHangHoaDto {
   @IsOptional()
   @IsString()
   trangThai?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  hienThiOnline?: boolean;
 
   @IsOptional()
   @IsArray()

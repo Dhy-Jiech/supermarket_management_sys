@@ -19,6 +19,7 @@ import { BaoCaoModule } from './modules/bao-cao/bao-cao.module';
 import { KhachHangModule } from './modules/khach-hang/khach-hang.module';
 import { VanHanhModule } from './modules/van-hanh/van-hanh.module';
 import { ChatbotModule } from './modules/chatbot/chatbot.module';
+import { BanHangOnlineModule } from './modules/ban-hang-online/ban-hang-online.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { ChatbotModule } from './modules/chatbot/chatbot.module';
     KhachHangModule,
     VanHanhModule,
     ChatbotModule,
+    BanHangOnlineModule,
   ],
   providers: [
     {

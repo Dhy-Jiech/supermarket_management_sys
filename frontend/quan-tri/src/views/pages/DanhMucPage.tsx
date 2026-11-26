@@ -4,6 +4,7 @@ import {
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
+  GlobalOutlined,
   LinkOutlined,
   MobileOutlined,
   PlusOutlined,
@@ -34,6 +35,7 @@ import {
   Segmented,
   Select,
   Space,
+  Switch,
   Tabs,
   Table,
   Tag,
@@ -185,6 +187,7 @@ export const DanhMucPage: React.FC = () => {
         nhomHangId: timTrongDs.nhomHangId,
         maVach: timTrongDs.maVach,
         hinhAnh: timTrongDs.hinhAnh ?? null,
+        hienThiOnline: timTrongDs.hienThiOnline !== false,
         loaiHang: timTrongDs.loaiHang,
         donViCoSo: timTrongDs.donViCoSo,
         tonToiThieu: timTrongDs.tonToiThieu,
@@ -355,6 +358,7 @@ export const DanhMucPage: React.FC = () => {
           tenHang: vals.tenHang,
           maVach: vals.maVach || undefined,
           hinhAnh: hinhAnhPayload,
+          hienThiOnline: vals.hienThiOnline !== false,
           nhomHangId: vals.nhomHangId,
           loaiHang: vals.loaiHang,
           donViCoSo: vals.donViCoSo,
@@ -367,6 +371,7 @@ export const DanhMucPage: React.FC = () => {
         tenHang: vals.tenHang,
         maVach: vals.maVach || undefined,
         hinhAnh: hinhAnhPayload,
+        hienThiOnline: vals.hienThiOnline !== false,
         nhomHangId: vals.nhomHangId,
         loaiHang: vals.loaiHang || 'THUONG',
         donViCoSo: vals.donViCoSo || 'Cái',
@@ -678,6 +683,13 @@ export const DanhMucPage: React.FC = () => {
                           return (
                             <Space direction="vertical" size={4}>
                               <ChipTrangThai ma={v} />
+                              <Tag
+                                color={r.hienThiOnline !== false ? 'green' : 'default'}
+                                icon={<GlobalOutlined />}
+                                style={{ margin: 0, fontSize: 11, borderRadius: 999 }}
+                              >
+                                {r.hienThiOnline !== false ? 'Hiển thị Web' : 'Ẩn trên Web'}
+                              </Tag>
                               {r.trangThaiNhom === 'NGUNG_BAN' && (
                                 <ChipTrangThai ma="NGUNG_BAN" nhanTuyChinh="Nhóm ngừng bán" bienThe="danger" />
                               )}
@@ -725,16 +737,17 @@ export const DanhMucPage: React.FC = () => {
                                         ? 'URL'
                                         : 'UPLOAD',
                                     );
-                                    formHang.setFieldsValue({
-                                      maHang: r.maHang,
-                                      tenHang: r.tenHang,
-                                      maVach: r.maVach,
-                                      hinhAnh: r.hinhAnh ?? null,
-                                      nhomHangId: r.nhomHangId,
-                                      loaiHang: r.loaiHang,
-                                      donViCoSo: r.donViCoSo,
-                                      tonToiThieu: r.tonToiThieu,
-                                    });
+                                      formHang.setFieldsValue({
+                                        maHang: r.maHang,
+                                        tenHang: r.tenHang,
+                                        maVach: r.maVach,
+                                        hinhAnh: r.hinhAnh ?? null,
+                                        hienThiOnline: r.hienThiOnline !== false,
+                                        nhomHangId: r.nhomHangId,
+                                        loaiHang: r.loaiHang,
+                                        donViCoSo: r.donViCoSo,
+                                        tonToiThieu: r.tonToiThieu,
+                                      });
                                     setDonViQuyDoiForm(
                                       r.donViQuyDoi
                                         .filter((d) => !d.laCoSo)
@@ -1207,6 +1220,15 @@ export const DanhMucPage: React.FC = () => {
           </Form.Item>
           <Form.Item name="tonToiThieu" label="Tồn tối thiểu cảnh báo" initialValue={5}>
             <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="hienThiOnline"
+            label="Hiển thị trên Website bán hàng (KeyMart Online)"
+            valuePropName="checked"
+            initialValue={true}
+            extra="Bật để khách hàng nhìn thấy và đặt mua mặt hàng này trên Website KeyMart"
+          >
+            <Switch checkedChildren="Hiển thị trên Web" unCheckedChildren="Ẩn khỏi Web" />
           </Form.Item>
           {!hangDangSua && (
             <Form.Item name="giaBanCoSo" label="Giá bán cơ sở (đồng)" rules={[{ required: true }]}>

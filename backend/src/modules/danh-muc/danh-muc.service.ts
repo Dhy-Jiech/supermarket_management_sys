@@ -269,7 +269,7 @@ export class DanhMucService {
       // Truy vấn tìm kiếm không dấu với PostgreSQL unaccent (FR-DM-05)
       const hangHoas: any[] = await this.prisma.$queryRaw`
         SELECT h.id, h.ma_hang, h.ten_hang, h.ten_khong_dau, h.ma_vach, h.hinh_anh,
-               h.loai_hang, h.don_vi_co_so,
+               h.hien_thi_online, h.loai_hang, h.don_vi_co_so,
                h.ton_toi_thieu, h.trang_thai, h.nhom_hang_id, n.ten_nhom as nhom_hang_ten,
                n.ma_nhom as nhom_hang_ma,
                n.hinh_anh_mac_dinh as nhom_hang_hinh_anh_mac_dinh,
@@ -330,6 +330,7 @@ export class DanhMucService {
       return filteredHangHoas.map((h) => ({
         ...h,
         hinhAnh: h.hinh_anh ?? null,
+        hienThiOnline: Boolean(h.hien_thi_online ?? true),
         ton_toi_thieu: Number(h.ton_toi_thieu),
         tong_ton: Number(h.tong_ton),
         tongTon: Number(h.tong_ton),
@@ -390,6 +391,7 @@ export class DanhMucService {
         return {
           ...h,
           hinhAnh: h.hinh_anh ?? null,
+          hienThiOnline: Boolean(h.hien_thi_online ?? true),
           ton_toi_thieu: Number(h.ton_toi_thieu),
           don_vi_quy_dois: h.don_vi_quy_dois.map((d) => ({
             ...d,
@@ -872,6 +874,7 @@ export class DanhMucService {
     return {
       ...hang,
       hinhAnh: hang.hinh_anh ?? null,
+      hienThiOnline: Boolean(hang.hien_thi_online ?? true),
       ton_toi_thieu: Number(hang.ton_toi_thieu),
       don_vi_quy_dois: hang.don_vi_quy_dois.map((d) => ({
         ...d,
@@ -985,6 +988,7 @@ export class DanhMucService {
           ten_khong_dau: tenKhongDau,
           ma_vach: dto.maVach,
           hinh_anh: hinhAnhChuan,
+          hien_thi_online: dto.hienThiOnline ?? true,
           nhom_hang_id: dto.nhomHangId,
           loai_hang: dto.loaiHang,
           don_vi_co_so: dto.donViCoSo,
@@ -1084,6 +1088,7 @@ export class DanhMucService {
           ten_khong_dau: tenKhongDau,
           ma_vach: maVachMoi ?? dto.maVach,
           ...(hinhAnhMoi !== undefined ? { hinh_anh: hinhAnhMoi } : {}),
+          ...(dto.hienThiOnline !== undefined ? { hien_thi_online: dto.hienThiOnline } : {}),
           nhom_hang_id: dto.nhomHangId,
           loai_hang: dto.loaiHang,
           don_vi_co_so: donViCoSoMoi || undefined,

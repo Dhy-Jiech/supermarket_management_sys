@@ -110,13 +110,24 @@ export class BanHangService {
           orderBy: { so_diem_can: 'asc' },
         }),
         this.prisma.$queryRaw<Array<{ hang_hoa_id: string; ton_kha_dung: unknown }>>`
-          SELECT hang_hoa_id, COALESCE(SUM(so_luong_ton), 0) AS ton_kha_dung
-          FROM lo_hang
-          WHERE chi_nhanh_id = ${chiNhanhId}::uuid
-            AND trang_thai != 'HET_HAN'
-            AND so_luong_ton > 0
-            AND (han_su_dung IS NULL OR han_su_dung >= CURRENT_DATE)
-          GROUP BY hang_hoa_id;
+          SELECT l.hang_hoa_id,
+                 GREATEST(
+                   0,
+                   COALESCE(SUM(l.so_luong_ton), 0) - COALESCE((
+                     SELECT SUM(ct.so_luong_quy_doi)
+                     FROM chi_tiet_don_hang_online ct
+                     JOIN don_hang_online dho ON dho.id = ct.don_hang_online_id
+                     WHERE ct.chi_nhanh_id = ${chiNhanhId}::uuid
+                       AND ct.hang_hoa_id = l.hang_hoa_id
+                       AND dho.trang_thai IN ('CHO_XAC_NHAN', 'DANG_CHUAN_BI', 'DANG_GIAO')
+                   ), 0)
+                 ) AS ton_kha_dung
+          FROM lo_hang l
+          WHERE l.chi_nhanh_id = ${chiNhanhId}::uuid
+            AND l.trang_thai != 'HET_HAN'
+            AND l.so_luong_ton > 0
+            AND (l.han_su_dung IS NULL OR l.han_su_dung >= CURRENT_DATE)
+          GROUP BY l.hang_hoa_id;
         `,
         this.prisma.combo.findMany({
           where: { hang_hoa: { chi_nhanh_id: chiNhanhId } },
@@ -398,13 +409,25 @@ export class BanHangService {
       const dsHangId = Array.from(canXuatTheoHang.keys());
       for (const hhId of dsHangId) {
         const rows = await this.prisma.$queryRaw<Array<{ ton_kha_dung: unknown }>>`
-          SELECT COALESCE(SUM(so_luong_ton), 0) AS ton_kha_dung
-          FROM lo_hang
-          WHERE chi_nhanh_id = ${chiNhanhId}::uuid
-            AND hang_hoa_id = ${hhId}::uuid
-            AND trang_thai != 'HET_HAN'
-            AND so_luong_ton > 0
-            AND (han_su_dung IS NULL OR han_su_dung >= CURRENT_DATE);
+          SELECT GREATEST(
+            0,
+            COALESCE((
+              SELECT SUM(so_luong_ton)
+              FROM lo_hang
+              WHERE chi_nhanh_id = ${chiNhanhId}::uuid
+                AND hang_hoa_id = ${hhId}::uuid
+                AND trang_thai != 'HET_HAN'
+                AND so_luong_ton > 0
+                AND (han_su_dung IS NULL OR han_su_dung >= CURRENT_DATE)
+            ), 0) - COALESCE((
+              SELECT SUM(ct.so_luong_quy_doi)
+              FROM chi_tiet_don_hang_online ct
+              JOIN don_hang_online dho ON dho.id = ct.don_hang_online_id
+              WHERE ct.chi_nhanh_id = ${chiNhanhId}::uuid
+                AND ct.hang_hoa_id = ${hhId}::uuid
+                AND dho.trang_thai IN ('CHO_XAC_NHAN', 'DANG_CHUAN_BI', 'DANG_GIAO')
+            ), 0)
+          ) AS ton_kha_dung;
         `;
         const tonKhaDung = Number(Number(rows[0]?.ton_kha_dung || 0).toFixed(3));
         tonKhoCapNhat[hhId] = tonKhaDung;
@@ -1805,13 +1828,17 @@ export class BanHangService {
       maHd: hd.ma_hd,
       thoiGian: hd.thoi_gian.toISOString(),
       caId: hd.ca_id,
+      kenhBan: hd.kenh_ban,
+      phiGiaoHang: Number(hd.phi_giao_hang ?? 0n),
       nguoiBanId: hd.nguoi_ban_id,
       tenThuNgan: hd.nguoi_ban?.ho_ten || '—',
       khachHangId: hd.khach_hang_id,
       tongTien: Number(hd.tong_tien),
       tienGiam: Number(hd.tien_giam),
       tienGiamVoucher: Number(hd.tien_giam_voucher),
-      soTienPhaiTra: Number(hd.tong_tien - hd.tien_giam - hd.tien_giam_voucher),
+      soTienPhaiTra: Number(
+        hd.tong_tien + (hd.phi_giao_hang ?? 0n) - hd.tien_giam - hd.tien_giam_voucher,
+      ),
       trangThai: hd.trang_thai,
       soLanIn: hd.so_lan_in,
       boSungSauKetCa: hd.bo_sung_sau_ket_ca,
@@ -1950,13 +1977,18 @@ export class BanHangService {
           }
         : null,
       thoiGian: hoaDon.thoi_gian.toISOString(),
+      kenhBan: hoaDon.kenh_ban,
+      phiGiaoHang: Number(hoaDon.phi_giao_hang ?? 0n),
       trangThai: hoaDon.trang_thai,
       boSungSauKetCa: hoaDon.bo_sung_sau_ket_ca,
       tongThanhTienGoc: Number(hoaDon.tong_tien),
       tienGiam: Number(hoaDon.tien_giam),
       tienGiamVoucher: Number(hoaDon.tien_giam_voucher),
       soTienPhaiTra: Number(
-        hoaDon.tong_tien - hoaDon.tien_giam - hoaDon.tien_giam_voucher,
+        hoaDon.tong_tien +
+          (hoaDon.phi_giao_hang ?? 0n) -
+          hoaDon.tien_giam -
+          hoaDon.tien_giam_voucher,
       ),
       diemDung: hoaDon.diem_dung,
       diemTich: hoaDon.diem_tich,

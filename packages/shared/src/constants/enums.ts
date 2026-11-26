@@ -111,7 +111,38 @@ export enum LoaiCanhBao {
   TON_THAP = 'TON_THAP',
   GIA_NHAP = 'GIA_NHAP',
   HET_HAN = 'HET_HAN',
-  TON_AM = 'TON_AM'
+  TON_AM = 'TON_AM',
+  DON_ONLINE_MOI = 'DON_ONLINE_MOI'
+}
+
+export enum KenhBanHang {
+  POS = 'POS',
+  ONLINE = 'ONLINE'
+}
+
+export enum HinhThucNhanHangOnline {
+  GIAO_TAN_NOI = 'GIAO_TAN_NOI',
+  NHAN_TAI_QUAY = 'NHAN_TAI_QUAY'
+}
+
+export enum PhuongThucThanhToanOnline {
+  COD = 'COD',
+  SEPAY_QR = 'SEPAY_QR'
+}
+
+export enum TrangThaiDonHangOnline {
+  CHO_XAC_NHAN = 'CHO_XAC_NHAN',
+  DANG_CHUAN_BI = 'DANG_CHUAN_BI',
+  DANG_GIAO = 'DANG_GIAO',
+  HOAN_THANH = 'HOAN_THANH',
+  DA_HUY = 'DA_HUY'
+}
+
+export enum TrangThaiThanhToanOnline {
+  CHUA_THANH_TOAN = 'CHUA_THANH_TOAN',
+  CHO_THANH_TOAN = 'CHO_THANH_TOAN',
+  DA_THANH_TOAN = 'DA_THANH_TOAN',
+  HOAN_TIEN = 'HOAN_TIEN'
 }
 
 export enum LoaiBienDongTon {

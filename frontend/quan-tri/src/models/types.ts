@@ -46,6 +46,7 @@ export interface HangHoaQt {
   tenHang: string;
   maVach: string | null;
   hinhAnh?: string | null;
+  hienThiOnline?: boolean;
   loaiHang: string;
   donViCoSo: string;
   nhomHangId: string;
@@ -57,6 +58,44 @@ export interface HangHoaQt {
   tonToiThieu: number;
   donViQuyDoi: DonViQuyDoiQt[];
   daXoaLuc?: string | null;
+}
+
+export interface ThongKeDonOnlineQt {
+  choXacNhan: number;
+  dangChuanBi: number;
+  dangGiao: number;
+  hoanThanh: number;
+  daHuy: number;
+  canXuLy: number;
+}
+
+export interface DonHangOnlineTomTatQt {
+  id: string;
+  maDon: string;
+  hoTenNguoiNhan: string;
+  soDienThoai: string;
+  hinhThucNhan: string;
+  diaChiGiao: string | null;
+  khungGioNhan: string | null;
+  phuongThucThanhToan: string;
+  trangThai: string;
+  trangThaiThanhToan: string;
+  tamTinhGoc: number;
+  tongGiamGia: number;
+  phiGiaoHang: number;
+  tongThanhToan: number;
+  soDongSanPham: number;
+  hoaDonId: string | null;
+  maHoaDon: string | null;
+  taoLuc: string;
+}
+
+export interface KetQuaDanhSachDonOnlineQt {
+  items: DonHangOnlineTomTatQt[];
+  total: number;
+  page: number;
+  limit: number;
+  thongKe: ThongKeDonOnlineQt;
 }
 
 export interface HangHoaNccQt {

@@ -367,6 +367,7 @@ export const quanTriApi = {
           (r.hinh_anh ?? r.hinhAnh) != null
             ? str(r.hinh_anh ?? r.hinhAnh)
             : null,
+        hienThiOnline: Boolean(r.hien_thi_online ?? r.hienThiOnline ?? true),
         loaiHang: str(r.loai_hang ?? r.loaiHang, 'THUONG'),
         donViCoSo: str(r.don_vi_co_so ?? r.donViCoSo, 'Cái'),
         nhomHangId: str(r.nhom_hang_id ?? r.nhomHangId),
@@ -1458,6 +1459,75 @@ export const quanTriApi = {
   },
   async xoaCacheChatbot() {
     const res = await httpClient.post('/chatbot/cache/clear');
+    return res.data;
+  },
+
+  // Quản trị Đơn hàng Online (Website KeyMart)
+  async layThongKeNhanhDonOnline(): Promise<import('../types').ThongKeDonOnlineQt> {
+    const res = await httpClient.get<RawObj>('/don-hang-online/thong-ke-nhanh');
+    const d = res.data || {};
+    return {
+      choXacNhan: num(d.choXacNhan),
+      dangChuanBi: num(d.dangChuanBi),
+      dangGiao: num(d.dangGiao),
+      hoanThanh: num(d.hoanThanh),
+      daHuy: num(d.daHuy),
+      canXuLy: num(d.canXuLy),
+    };
+  },
+
+  async layDanhSachDonOnline(thamSo?: {
+    trangThai?: string;
+    trangThaiThanhToan?: string;
+    tuKhoa?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<import('../types').KetQuaDanhSachDonOnlineQt> {
+    const res = await httpClient.get<import('../types').KetQuaDanhSachDonOnlineQt>(
+      '/don-hang-online',
+      { params: thamSo },
+    );
+    return res.data;
+  },
+
+  async layChiTietDonOnline(
+    id: string,
+  ): Promise<import('@sieuthi/shared').DonHangOnlineView> {
+    const res = await httpClient.get<import('@sieuthi/shared').DonHangOnlineView>(
+      `/don-hang-online/${id}`,
+    );
+    return res.data;
+  },
+
+  async chuyenTrangThaiDonOnline(
+    id: string,
+    body: {
+      trangThaiMoi: 'DANG_CHUAN_BI' | 'DANG_GIAO' | 'HOAN_THANH' | 'DA_HUY';
+      lyDoHuy?: string;
+      choPhepDuoiGiaVon?: boolean;
+    },
+  ): Promise<import('@sieuthi/shared').DonHangOnlineView> {
+    const res = await httpClient.patch<import('@sieuthi/shared').DonHangOnlineView>(
+      `/don-hang-online/${id}/trang-thai`,
+      {
+        trangThai: body.trangThaiMoi,
+        ...(body.lyDoHuy ? { lyDoHuy: body.lyDoHuy } : {}),
+        ...(body.choPhepDuoiGiaVon !== undefined
+          ? { choPhepDuoiGiaVon: body.choPhepDuoiGiaVon }
+          : {}),
+      },
+    );
+    return res.data;
+  },
+
+  async xacNhanThanhToanTayDonOnline(
+    id: string,
+    body: { lyDo: string; maThamChieuNganHang?: string },
+  ): Promise<import('@sieuthi/shared').DonHangOnlineView> {
+    const res = await httpClient.post<import('@sieuthi/shared').DonHangOnlineView>(
+      `/don-hang-online/${id}/xac-nhan-thanh-toan`,
+      body,
+    );
     return res.data;
   },
 };

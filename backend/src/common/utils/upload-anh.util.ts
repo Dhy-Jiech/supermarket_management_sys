@@ -61,35 +61,35 @@ const MIME_TINH_THEO_DUOI: Record<string, string> = {
   '.svg': 'image/svg+xml; charset=utf-8',
 };
 
-/**
- * Gắn middleware phục vụ file tĩnh `/uploads/...` an toàn (không phụ thuộc package ngoài,
- * chặn tuyệt đối path traversal `..` & dotfiles, gắn `X-Content-Type-Options: nosniff`).
- */
-export function ganStaticUploads(expressApp: { use: (...args: any[]) => any }): void {
+export function taoMiddlewareStaticUploads() {
   const root = path.resolve(damBaoThuMucUploadsVaAnhDuPhong());
-  expressApp.use('/uploads', (req: any, res: any, next: any) => {
+  return (req: any, res: any, next: () => void) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return next();
     }
-    const rawPath = decodeURIComponent(String(req.path || req.url || '').split('?')[0]);
-    const relPath = rawPath.replace(/^\/+/, '');
+    const rawUrl = decodeURIComponent(
+      String(req.path || req.url || '').split('?')[0],
+    );
+    const stripped = rawUrl.startsWith('/uploads/')
+      ? rawUrl.slice('/uploads/'.length)
+      : rawUrl.replace(/^\/+/, '');
     if (
-      !relPath ||
-      relPath.includes('..') ||
-      relPath.includes('\\') ||
-      relPath.split('/').some((seg) => seg.startsWith('.'))
+      !stripped ||
+      stripped.includes('..') ||
+      stripped.includes('\\') ||
+      stripped.split('/').some((seg) => seg.startsWith('.'))
     ) {
       res.statusCode = 403;
       return res.end('Forbidden');
     }
 
-    const ext = path.extname(relPath).toLowerCase();
+    const ext = path.extname(stripped).toLowerCase();
     const mime = MIME_TINH_THEO_DUOI[ext];
     if (!mime) {
       return next();
     }
 
-    const fullPath = path.resolve(root, relPath);
+    const fullPath = path.resolve(root, stripped);
     if (!fullPath.startsWith(root + path.sep)) {
       res.statusCode = 403;
       return res.end('Forbidden');
@@ -112,7 +112,15 @@ export function ganStaticUploads(expressApp: { use: (...args: any[]) => any }): 
       stream.on('error', () => next());
       stream.pipe(res);
     });
-  });
+  };
+}
+
+/**
+ * Gắn middleware phục vụ file tĩnh `/uploads/...` an toàn (không phụ thuộc package ngoài,
+ * chặn tuyệt đối path traversal `..` & dotfiles, gắn `X-Content-Type-Options: nosniff`).
+ */
+export function ganStaticUploads(expressApp: { use: (...args: any[]) => any }): void {
+  expressApp.use('/uploads', taoMiddlewareStaticUploads());
 }
 
 /**

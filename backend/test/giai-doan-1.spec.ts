@@ -54,8 +54,9 @@ describe('Giai đoạn 1: Nền tảng (TaiKhoan, CauHinh, DanhMuc, KhuyenMai)',
       expect(res.refreshToken).toBeDefined();
       expect(res.nguoiDung.tenDangNhap).toBe('admin');
       expect(res.nguoiDung.batBuocDoiMk).toBe(true);
-      expect(res.nguoiDung.danhSachQuyen.length).toBe(20);
+      expect(res.nguoiDung.danhSachQuyen.length).toBe(21);
       expect(res.nguoiDung.danhSachQuyen).toContain('nhap_hang.nhap_gia');
+      expect(res.nguoiDung.danhSachQuyen).toContain('don_online.xu_ly');
     });
 
     it('FR-TK-01: Đăng nhập thất bại khi sai mật khẩu -> tăng số lần sai', async () => {

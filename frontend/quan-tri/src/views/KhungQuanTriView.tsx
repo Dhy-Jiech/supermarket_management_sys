@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { layNhanTrangThai } from '@sieuthi/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
 import {
   Badge,
   Button,
@@ -33,6 +34,7 @@ import {
   Clock,
   Database,
   Gift,
+  Globe,
   HelpCircle,
   Info,
   KeyRound,
@@ -60,6 +62,7 @@ import {
 import { BieuTuong, NutChuyenChuDe, STROKE_WIDTH_CHUAN } from './components/BieuTuong';
 import { ChatbotWidget } from './components/ChatbotWidget';
 import { DanhMucPage } from './pages/DanhMucPage';
+import { DonHangOnlinePage } from './pages/DonHangOnlinePage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
 import { MuaHangPage } from './pages/MuaHangPage';
@@ -80,6 +83,7 @@ export type MucMenu =
   | 'kiem-ke'
   | 'ca-hoa-don'
   | 'khach-hang'
+  | 'don-hang-online'
   | 'he-thong';
 
 export interface ThietLapMucMenu {
@@ -97,6 +101,13 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     label: 'Tổng quan',
     moTa: 'Báo cáo trực quan hiệu suất bán hàng, nhập hàng, tồn kho và tài chính',
     quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
+  },
+  {
+    key: 'don-hang-online',
+    icon: <Globe size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Đơn hàng Online',
+    moTa: 'Tiếp nhận, chuẩn bị, giao hàng và phát hành hóa đơn cho đơn đặt từ Website KeyMart',
+    quyen: ['don_online.xu_ly'],
   },
   {
     key: 'danh-muc',
@@ -171,7 +182,40 @@ function layChuCaiDau(hoTen?: string | null): string {
 }
 
 export const KhungQuanTriView: React.FC = () => {
+  const queryClient = useQueryClient();
   const { nguoiDung, dangXuat, coQuyen } = useAuthQuanTri();
+  const coQuyenDonOnline = coQuyen('don_online.xu_ly');
+
+  const thongKeDonOnlineQuery = useQuery({
+    queryKey: ['don-hang-online', 'thong-ke-nhanh'],
+    queryFn: () => quanTriApi.layThongKeNhanhDonOnline(),
+    enabled: coQuyenDonOnline,
+    refetchInterval: 20_000,
+  });
+
+  useEffect(() => {
+    if (!nguoiDung?.chiNhanhId || !coQuyenDonOnline) return;
+    const socket = io('/ws', { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      socket.emit('tham-gia-chi-nhanh', { chiNhanhId: nguoiDung.chiNhanhId });
+    });
+    socket.on('don-online.moi', (payload?: { maDon?: string; hoTenNguoiNhan?: string }) => {
+      message.info(
+        payload?.maDon
+          ? `Có đơn hàng Online mới #${payload.maDon} từ ${payload.hoTenNguoiNhan || 'khách hàng'}!`
+          : 'Có đơn hàng Online mới từ Website KeyMart!',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['don-hang-online'] });
+      void queryClient.invalidateQueries({ queryKey: ['thong-bao-header'] });
+    });
+    socket.on('don-online.cap-nhat', () => {
+      void queryClient.invalidateQueries({ queryKey: ['don-hang-online'] });
+      void queryClient.invalidateQueries({ queryKey: ['thong-bao-header'] });
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [nguoiDung?.chiNhanhId, coQuyenDonOnline, queryClient]);
   const [mucDangChon, setMucDangChon] = useState<MucMenu>(() => layMucMenuMacDinh(coQuyen));
   const [sidebarThuGon, setSidebarThuGon] = useState<boolean>(() => {
     try {
@@ -311,31 +355,31 @@ export const KhungQuanTriView: React.FC = () => {
   const menuChiaSeXuat: MenuProps['items'] = [
     ...(coQuyen('bao_cao.ban_hang_kho')
       ? [
-          {
-            key: 'xuat-dt-xlsx',
-            label: 'Xuất Doanh thu (Excel .xlsx)',
-            onClick: () => void xuLyXuatNhanh('doanh-thu', 'xlsx'),
-          },
-          {
-            key: 'xuat-dt-pdf',
-            label: 'Xuất Doanh thu (PDF)',
-            onClick: () => void xuLyXuatNhanh('doanh-thu', 'pdf'),
-          },
-          {
-            key: 'xuat-kho-xlsx',
-            label: 'Xuất Tồn kho (Excel .xlsx)',
-            onClick: () => void xuLyXuatNhanh('kho', 'xlsx'),
-          },
-        ]
+        {
+          key: 'xuat-dt-xlsx',
+          label: 'Xuất Doanh thu (Excel .xlsx)',
+          onClick: () => void xuLyXuatNhanh('doanh-thu', 'xlsx'),
+        },
+        {
+          key: 'xuat-dt-pdf',
+          label: 'Xuất Doanh thu (PDF)',
+          onClick: () => void xuLyXuatNhanh('doanh-thu', 'pdf'),
+        },
+        {
+          key: 'xuat-kho-xlsx',
+          label: 'Xuất Tồn kho (Excel .xlsx)',
+          onClick: () => void xuLyXuatNhanh('kho', 'xlsx'),
+        },
+      ]
       : []),
     ...(coQuyen('bao_cao.tai_chinh')
       ? [
-          {
-            key: 'xuat-tc-pdf',
-            label: 'Xuất Tài chính Lãi/Lỗ (PDF)',
-            onClick: () => void xuLyXuatNhanh('tai-chinh', 'pdf'),
-          },
-        ]
+        {
+          key: 'xuat-tc-pdf',
+          label: 'Xuất Tài chính Lãi/Lỗ (PDF)',
+          onClick: () => void xuLyXuatNhanh('tai-chinh', 'pdf'),
+        },
+      ]
       : []),
     { type: 'divider' as const },
     {
@@ -366,6 +410,8 @@ export const KhungQuanTriView: React.FC = () => {
     switch (mucDangChon) {
       case 'tong-quan':
         return <TongQuanPage onChuyenMuc={setMucDangChon} />;
+      case 'don-hang-online':
+        return <DonHangOnlinePage />;
       case 'danh-muc':
         return <DanhMucPage />;
       case 'mua-hang':
@@ -406,13 +452,17 @@ export const KhungQuanTriView: React.FC = () => {
     }
   };
 
-  const moTrangThongBao = (thongBao?: { id: string; daXem: boolean }) => {
+  const moTrangThongBao = (thongBao?: { id: string; daXem: boolean; loai?: string }) => {
     setMoThongBao(false);
-    setTabKhoMacDinh('canh-bao');
-    setThongBaoNoiBatId(thongBao?.id ?? null);
     if (thongBao && !thongBao.daXem) {
       danhDauDaXem.mutate(thongBao.id);
     }
+    if (thongBao?.loai === 'DON_ONLINE_MOI' && mucCoQuyenSet.has('don-hang-online')) {
+      setMucDangChon('don-hang-online');
+      return;
+    }
+    setTabKhoMacDinh('canh-bao');
+    setThongBaoNoiBatId(thongBao?.id ?? null);
     if (mucCoQuyenSet.has('kho-can-date')) {
       setMucDangChon('kho-can-date');
     } else {
@@ -576,13 +626,12 @@ export const KhungQuanTriView: React.FC = () => {
                     marginBottom: 4,
                     borderLeft: item.daXem
                       ? '3px solid transparent'
-                      : `3px solid ${
-                          item.mucDoNghiemTrong === 'KHAN_CAP'
-                            ? 'var(--ds-danger)'
-                            : item.mucDoNghiemTrong === 'CANH_BAO'
-                              ? 'var(--ds-warning)'
-                              : 'var(--ds-accent)'
-                        }`,
+                      : `3px solid ${item.mucDoNghiemTrong === 'KHAN_CAP'
+                        ? 'var(--ds-danger)'
+                        : item.mucDoNghiemTrong === 'CANH_BAO'
+                          ? 'var(--ds-warning)'
+                          : 'var(--ds-accent)'
+                      }`,
                   }}
                   actions={[
                     item.daXem ? (
@@ -814,15 +863,21 @@ export const KhungQuanTriView: React.FC = () => {
           <div className="qt-sidebar-section">
             {!sidebarThuGon && <div className="qt-sidebar-section-title">MENU CHÍNH</div>}
             <div className="qt-sidebar-group">
-              {menuChinh.map((item) =>
-                renderMucSidebar(
+              {menuChinh.map((item) => {
+                const soDonCanXuLy =
+                  item.key === 'don-hang-online'
+                    ? (thongKeDonOnlineQuery.data?.canXuLy ?? 0)
+                    : 0;
+                const nhanHienThi =
+                  soDonCanXuLy > 0 ? `${item.label} (${soDonCanXuLy})` : item.label;
+                return renderMucSidebar(
                   item.key,
                   item.icon,
-                  item.label,
+                  nhanHienThi,
                   item.key === mucDangChon,
                   () => setMucDangChon(item.key),
-                ),
-              )}
+                );
+              })}
             </div>
           </div>
 
