@@ -473,12 +473,12 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                     },
                     {
                       title: 'Thao tác',
-                      width: 195,
-                      fixed: 'right',
+                      width: 126,
                       render: (_, r) => (
-                        <Space size={6}>
+                        <Space direction="vertical" size={4} style={{ width: '100%' }}>
                           <Button
                             size="small"
+                            block
                             icon={<EditOutlined />}
                             onClick={() => {
                               setLoSuaCanhBao(r);
@@ -493,6 +493,7 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                           {r.slTon > 0 && (
                             <Button
                               size="small"
+                              block
                               danger
                               type={r.trangThai === 'HET_HAN' ? 'primary' : 'default'}
                               icon={<DeleteOutlined />}
@@ -642,14 +643,15 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                       },
                       {
                         title: 'Thao tác',
-                        width: 170,
+                        width: 122,
                         render: (_, r) => (
-                          <Space size={6}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             {r.daXem ? (
                               <ChipTrangThai ma="DA_XEM" nhanTuyChinh="Đã xem" bienThe="neutral" />
                             ) : (
                               <Button
                                 size="small"
+                                block
                                 icon={<CheckOutlined />}
                                 onClick={() => danhDauDaXem.mutate(r.id)}
                               >
@@ -665,11 +667,13 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                             >
                               <Button
                                 size="small"
+                                block
                                 danger
-                                type="text"
                                 aria-label="Xóa cảnh báo"
                                 icon={<DeleteOutlined />}
-                              />
+                              >
+                                Xóa
+                              </Button>
                             </Popconfirm>
                           </Space>
                         ),
@@ -707,15 +711,15 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                     },
                     {
                       title: 'Thao tác',
-                      width: 245,
-                      fixed: 'right',
+                      width: 132,
                       render: (_, r) => {
                         const dangChoDuyet =
                           r.trangThai === 'CHO_DUYET' || r.trangThai === 'CHO_XAC_NHAN';
                         return (
-                          <Space size={6}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             <Button
                               size="small"
+                              block
                               icon={<EyeOutlined />}
                               loading={dangTaiChiTietHuy}
                               onClick={() => void moChiTietPhieuHuy(r.id)}
@@ -733,6 +737,7 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                               >
                                 <Button
                                   size="small"
+                                  block
                                   type="primary"
                                   icon={<CheckOutlined />}
                                   loading={xacNhanHuy.isPending}
@@ -751,6 +756,7 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                               >
                                 <Button
                                   size="small"
+                                  block
                                   danger
                                   icon={<CloseOutlined />}
                                   loading={huyPhieuHuy.isPending}
