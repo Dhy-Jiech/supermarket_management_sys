@@ -234,7 +234,7 @@ export const DonHangOnlinePage: React.FC = () => {
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Tìm mã đơn (DHO...), SĐT hoặc tên khách..."
+              placeholder="Tìm mã đơn (DH...), SĐT hoặc tên khách..."
               style={{ width: 280 }}
               value={tuKhoa}
               onChange={(e) => {
@@ -276,6 +276,25 @@ export const DonHangOnlinePage: React.FC = () => {
             ]}
           />
         </div>
+
+        {danhSachQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 14, borderRadius: 12 }}
+            message="Không thể tải danh sách Đơn hàng Online"
+            description={
+              danhSachQuery.error instanceof Error
+                ? danhSachQuery.error.message
+                : 'Kết nối máy chủ bị gián đoạn hoặc phiên đăng nhập đã hết hạn.'
+            }
+            action={
+              <Button size="small" onClick={() => void danhSachQuery.refetch()}>
+                Thử tải lại
+              </Button>
+            }
+          />
+        )}
 
         <Table<DonHangOnlineTomTatQt>
           rowKey="id"

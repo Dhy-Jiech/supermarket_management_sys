@@ -658,7 +658,7 @@ export const KiemKePage: React.FC = () => {
       | [{ toISOString: () => string }, { toISOString: () => string }]
       | undefined;
     await taoKeHoach.mutateAsync({
-      loaiKiemKe: vals.loaiKiemKe || 'CHI_TIET',
+      loaiKiemKe: 'CHI_TIET',
       nhomHangId: vals.nhomHangId || undefined,
       khuVuc: vals.khuVuc || undefined,
       ngayBatDau: ngay?.[0]?.toISOString() || new Date().toISOString(),
@@ -745,7 +745,6 @@ export const KiemKePage: React.FC = () => {
             icon={<PlusOutlined />}
             onClick={() => {
               formKh.resetFields();
-              formKh.setFieldsValue({ loaiKiemKe: 'CHI_TIET' });
               setMoKeHoach(true);
             }}
           >
@@ -927,17 +926,6 @@ export const KiemKePage: React.FC = () => {
                       ),
                     },
                     {
-                      title: 'Kiểu kiểm kê',
-                      dataIndex: 'loaiKiemKe',
-                      width: 145,
-                      render: (v) =>
-                        v === 'CHI_TIET' ? (
-                          <Tag color="green">Theo lô FEFO</Tag>
-                        ) : (
-                          <Tag>{v ? layNhanTrangThai(v).nhan : 'Nhanh'}</Tag>
-                        ),
-                    },
-                    {
                       title: 'Người kiểm',
                       dataIndex: 'nguoiKiem',
                       width: 155,
@@ -998,17 +986,6 @@ export const KiemKePage: React.FC = () => {
                   pagination={{ pageSize: 10 }}
                   columns={[
                     { title: 'Mã kế hoạch', dataIndex: 'maKh', width: 175 },
-                    {
-                      title: 'Loại kiểm kê',
-                      dataIndex: 'loaiKiemKe',
-                      width: 155,
-                      render: (v) =>
-                        v === 'CHI_TIET' ? (
-                          <Tag color="green">Chi tiết theo lô FEFO</Tag>
-                        ) : (
-                          <Tag>{layNhanTrangThai(v).nhan}</Tag>
-                        ),
-                    },
                     {
                       title: 'Nhóm / Khu vực',
                       key: 'kv',
@@ -1412,25 +1389,6 @@ export const KiemKePage: React.FC = () => {
         confirmLoading={taoKeHoach.isPending}
       >
         <Form form={formKh} layout="vertical">
-          <Form.Item
-            name="loaiKiemKe"
-            label="Kiểu kiểm kê"
-            initialValue="CHI_TIET"
-            rules={[{ required: true }]}
-          >
-            <Select
-              options={[
-                {
-                  value: 'CHI_TIET',
-                  label: 'Chi tiết theo từng Lô hàng FEFO & HSD (Khuyên dùng)',
-                },
-                {
-                  value: 'NHANH',
-                  label: 'Kiểm kê nhanh theo tổng mặt hàng',
-                },
-              ]}
-            />
-          </Form.Item>
           <Form.Item name="nhomHangId" label="Nhóm hàng (để trống nếu kiểm toàn cửa hàng)">
             <Select
               allowClear

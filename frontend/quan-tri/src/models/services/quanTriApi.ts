@@ -879,6 +879,89 @@ export const quanTriApi = {
       };
     });
   },
+  async taoPhieuHuyHang(
+    body: {
+      lyDo?: string;
+      dong: Array<{
+        loHangId: string;
+        soLuong: number;
+        lyDoChiTiet: 'HET_HAN' | 'LOI';
+      }>;
+    },
+    idempotencyKey?: string,
+  ): Promise<{ id: string; maPhieu: string; trangThai: string; chiPhiHaoHut: number }> {
+    const key =
+      idempotencyKey ||
+      (typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : `phh-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    const res = await httpClient.post<RawObj>('/phieu-huy-hang', body, {
+      headers: { 'Idempotency-Key': key },
+    });
+    const d = res.data || {};
+    return {
+      id: str(d.id),
+      maPhieu: str(d.ma_phieu ?? d.maPhieu),
+      trangThai: str(d.trang_thai ?? d.trangThai),
+      chiPhiHaoHut: num(d.chi_phi_hao_hut ?? d.chiPhiHaoHut),
+    };
+  },
+  async layChiTietPhieuHuyHang(id: string): Promise<{
+    id: string;
+    maPhieu: string;
+    thoiGian: string;
+    lyDo: string;
+    chiPhiHaoHut: number;
+    trangThai: string;
+    nguoiLap?: string;
+    nguoiXacNhan?: string;
+    chiTietList: Array<{
+      id: string;
+      maHang: string;
+      tenHang: string;
+      donViCoSo: string;
+      maLo: string;
+      hanSuDung: string | null;
+      soLuong: number;
+      giaVon: number;
+      thanhTienHaoHut: number;
+      lyDoChiTiet: string;
+    }>;
+  }> {
+    const res = await httpClient.get<RawObj>(`/phieu-huy-hang/${id}`);
+    const r = res.data || {};
+    const nl = (r.nguoi_lap || {}) as RawObj;
+    const nxn = (r.nguoi_xac_nhan || {}) as RawObj;
+    const cts = Array.isArray(r.chi_tiet_huys) ? (r.chi_tiet_huys as RawObj[]) : [];
+    return {
+      id: str(r.id),
+      maPhieu: str(r.ma_phieu ?? r.maPhieu),
+      thoiGian: str(r.thoi_gian ?? r.tao_luc),
+      lyDo: str(r.ly_do ?? r.lyDo),
+      chiPhiHaoHut: num(r.chi_phi_hao_hut ?? r.chiPhiHaoHut),
+      trangThai: str(r.trang_thai ?? r.trangThai),
+      nguoiLap: nl.ho_ten ? str(nl.ho_ten) : undefined,
+      nguoiXacNhan: nxn.ho_ten ? str(nxn.ho_ten) : undefined,
+      chiTietList: cts.map((ct) => {
+        const lo = (ct.lo_hang || {}) as RawObj;
+        const hh = (lo.hang_hoa || {}) as RawObj;
+        const sl = num(ct.so_luong ?? ct.soLuong);
+        const gv = num(ct.gia_von ?? ct.giaVon ?? lo.gia_von);
+        return {
+          id: str(ct.id),
+          maHang: str(hh.ma_hang),
+          tenHang: str(hh.ten_hang),
+          donViCoSo: str(hh.don_vi_co_so, 'Cái'),
+          maLo: str(lo.ma_lo),
+          hanSuDung: lo.han_su_dung != null ? str(lo.han_su_dung) : null,
+          soLuong: sl,
+          giaVon: gv,
+          thanhTienHaoHut: Math.round(sl * gv),
+          lyDoChiTiet: str(ct.ly_do_chi_tiet ?? ct.lyDoChiTiet, 'HET_HAN'),
+        };
+      }),
+    };
+  },
   async xacNhanPhieuHuyHang(id: string) {
     const res = await httpClient.post(`/phieu-huy-hang/${id}/xac-nhan`);
     return res.data;

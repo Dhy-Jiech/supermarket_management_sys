@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShoppingCart,
   Smartphone,
+  Trash2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ interface ThanhTrenPosProps {
   onMoHangDoi: () => void;
   onMoNhanHang: () => void;
   onMoKiemKe: () => void;
+  onMoHuyHang: () => void;
   onMoKiemThu: () => void;
   onMoMayQuetDt: () => void;
   trangThaiMayQuetDt: 'idle' | 'waiting' | 'connected' | 'disconnected';
@@ -69,6 +71,7 @@ export function ThanhTrenPos({
   onMoHangDoi,
   onMoNhanHang,
   onMoKiemKe,
+  onMoHuyHang,
   onMoKiemThu,
   onMoMayQuetDt,
   trangThaiMayQuetDt,
@@ -291,6 +294,20 @@ export function ThanhTrenPos({
               >
                 <ClipboardList size={15} strokeWidth={STROKE_WIDTH_POS} />
                 <span>Kiểm kê tồn kho</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item"
+                disabled={laOffline}
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onMoHuyHang();
+                }}
+              >
+                <Trash2 size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Lập phiếu hủy hàng</span>
               </button>
 
               <button

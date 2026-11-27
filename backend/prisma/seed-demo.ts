@@ -16,6 +16,8 @@
 import {
   DonViGiamGia,
   HinhThucDoiTra,
+  HinhThucNhanHangOnline,
+  KenhBanHang,
   KenhGuiDon,
   KetQuaNhanHang,
   KieuKiemKe,
@@ -31,18 +33,24 @@ import {
   MucDoNghiemTrong,
   NhomThongBao,
   PhuongThucTT,
+  PhuongThucThanhToanOnline,
   PrismaClient,
   TrangThaiCa,
   TrangThaiDonHang,
+  TrangThaiDonHangOnline,
   TrangThaiHoaDon,
   TrangThaiLo,
   TrangThaiPhieu,
   TrangThaiPhieuNhan,
   TrangThaiQR,
+  TrangThaiThanhToanOnline,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
+/** Mốc thời gian trần tuyệt đối của lần chạy seed: mọi dữ liệu giao dịch/lịch sử đều phải <= MOC_HIEN_TAI */
+const MOC_HIEN_TAI = new Date();
+const MOC_TRAN_AN_TOAN = new Date(MOC_HIEN_TAI.getTime() - 60 * 1000); // lùi 1 phút để không bao giờ vượt hiện tại
 
 function boDauTiengViet(str: string): string {
   return str
@@ -54,27 +62,45 @@ function boDauTiengViet(str: string): string {
     .trim();
 }
 
-/** Trả về Date 00:00:00 UTC cộng/trừ số ngày so với hôm nay (dùng cho cột @db.Date). */
+/** Trả về Date 00:00:00 UTC cộng/trừ số ngày so với hôm nay (dùng cho cột @db.Date như hạn sử dụng / khuyến mãi). */
 function congNgay(soNgay: number): Date {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() + soNgay);
-  return d;
+  const vnNow = new Date(MOC_HIEN_TAI.getTime() + 7 * 3600 * 1000);
+  vnNow.setUTCDate(vnNow.getUTCDate() + soNgay);
+  const yyyy = vnNow.getUTCFullYear();
+  const mm = String(vnNow.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(vnNow.getUTCDate()).padStart(2, '0');
+  return new Date(`${yyyy}-${mm}-${dd}T00:00:00.000Z`);
 }
 
 /**
- * Tạo mốc thời gian chính xác theo giờ Việt Nam (UTC+7), cách hôm nay `soNgayTruoc` ngày (âm = quá khứ).
- * Ví dụ: thoiGianVn(-3, 14, 30) -> 3 ngày trước lúc 14:30 giờ VN.
+ * Tạo mốc thời gian quá khứ chính xác theo giờ Việt Nam (UTC+7), cách hôm nay `soNgay` ngày (<= 0).
+ * Bắt buộc kẹp trần <= MOC_TRAN_AN_TOAN để KHÔNG BAO GIỜ có bản ghi lịch sử nào vượt quá thời gian hiện tại.
  */
 function thoiGianVn(soNgay: number, gioVn: number, phutVn = 0): Date {
-  const nowVn = new Date(Date.now() + 7 * 3600 * 1000);
-  nowVn.setUTCDate(nowVn.getUTCDate() + soNgay);
+  const ngayAnToan = Math.min(0, soNgay);
+  const nowVn = new Date(MOC_HIEN_TAI.getTime() + 7 * 3600 * 1000);
+  nowVn.setUTCDate(nowVn.getUTCDate() + ngayAnToan);
   const yyyy = nowVn.getUTCFullYear();
   const mm = String(nowVn.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(nowVn.getUTCDate()).padStart(2, '0');
-  const hh = String(gioVn).padStart(2, '0');
-  const mi = String(phutVn).padStart(2, '0');
-  return new Date(`${yyyy}-${mm}-${dd}T${hh}:${mi}:00.000+07:00`);
+  const hh = String(Math.max(0, Math.min(23, gioVn))).padStart(2, '0');
+  const mi = String(Math.max(0, Math.min(59, phutVn))).padStart(2, '0');
+  const ketQua = new Date(`${yyyy}-${mm}-${dd}T${hh}:${mi}:00.000+07:00`);
+  if (ketQua.getTime() > MOC_TRAN_AN_TOAN.getTime()) {
+    return new Date(MOC_TRAN_AN_TOAN.getTime());
+  }
+  return ketQua;
+}
+
+/** Trả về mốc thời gian cách thời điểm hiện tại `soPhutTruoc` phút (luôn < hiện tại). */
+function truPhutTuHienTai(soPhutTruoc: number): Date {
+  return new Date(MOC_HIEN_TAI.getTime() - Math.max(1, soPhutTruoc) * 60 * 1000);
+}
+
+/** Số phút đã trôi qua trong ngày hôm nay theo giờ Việt Nam (0..1439). */
+function laySoPhutTrongNgayVnHienTai(): number {
+  const vn = new Date(MOC_HIEN_TAI.getTime() + 7 * 3600 * 1000);
+  return vn.getUTCHours() * 60 + vn.getUTCMinutes();
 }
 
 async function damBaoDuLieuNenTang() {
@@ -124,6 +150,7 @@ async function damBaoDuLieuNenTang() {
     { ma: 'khach_hang.quan_ly', mo_ta: 'Xem hồ sơ, lịch sử mua và điểm' },
     { ma: 'khach_hang.dieu_chinh_diem', mo_ta: 'Điều chỉnh điểm thủ công' },
     { ma: 'ban_hang.tich_diem', mo_ta: 'Đăng ký khách, tích điểm, đổi điểm tại quầy' },
+    { ma: 'don_online.xu_ly', mo_ta: 'Tiếp nhận, chuẩn bị, giao hàng, hoàn thành và hủy đơn hàng online' },
   ];
 
   for (const q of danhSachQuyen) {
@@ -139,7 +166,13 @@ async function damBaoDuLieuNenTang() {
     });
   }
 
-  for (const qMa of ['nhan_hang.ghi', 'kiem_ke.thuc_hien', 'ban_hang.tich_diem', 'gia.giam_tay']) {
+  for (const qMa of [
+    'nhan_hang.ghi',
+    'kiem_ke.thuc_hien',
+    'ban_hang.tich_diem',
+    'gia.giam_tay',
+    'don_online.xu_ly',
+  ]) {
     await prisma.vaiTroQuyen.upsert({
       where: { vai_tro_id_quyen_ma: { vai_tro_id: vaiTroNhanVien.id, quyen_ma: qMa } },
       update: {},
@@ -199,12 +232,55 @@ async function damBaoDuLieuNenTang() {
     },
   });
 
-  // Lịch làm việc tuần hiện tại (từ -2 đến +4 ngày)
-  for (let offset = -2; offset <= 4; offset++) {
+  const thuNgan02 = await prisma.taiKhoan.upsert({
+    where: { ten_dang_nhap: 'thungan02' },
+    update: {},
+    create: {
+      chi_nhanh_id: chiNhanh.id,
+      ma_tk: 'TK-NV03',
+      ho_ten: 'Phạm Thị Hoa (Thu ngân)',
+      ten_dang_nhap: 'thungan02',
+      mat_khau_bam: nvPass,
+      vai_tro_id: vaiTroNhanVien.id,
+      so_dien_thoai: '0909555666',
+      bat_buoc_doi_mk: false,
+      tao_boi: 'SEED_DEMO',
+    },
+  });
+
+  const kho02 = await prisma.taiKhoan.upsert({
+    where: { ten_dang_nhap: 'kho02' },
+    update: {},
+    create: {
+      chi_nhanh_id: chiNhanh.id,
+      ma_tk: 'TK-NV04',
+      ho_ten: 'Lê Đức Anh (Kho & Online)',
+      ten_dang_nhap: 'kho02',
+      mat_khau_bam: nvPass,
+      vai_tro_id: vaiTroNhanVien.id,
+      so_dien_thoai: '0909777888',
+      bat_buoc_doi_mk: false,
+      tao_boi: 'SEED_DEMO',
+    },
+  });
+
+  // Dọn lịch làm việc tương lai cũ do SEED_DEMO từng tạo (nếu có) để đảm bảo 100% lịch sử <= hôm nay
+  await prisma.lichLamViec.deleteMany({
+    where: {
+      chi_nhanh_id: chiNhanh.id,
+      tao_boi: 'SEED_DEMO',
+      ngay: { gt: congNgay(0) },
+    },
+  });
+
+  // Lịch làm việc 15 ngày quá khứ gần nhất (-14..0, tuyệt đối không vượt qua ngày hôm nay)
+  for (let offset = -14; offset <= 0; offset++) {
     const ngay = congNgay(offset);
     for (const [tk, bd, kt, gc] of [
       [thuNgan01, '07:00', '15:00', 'Ca sáng quầy POS-01'],
-      [kho01, '13:00', '21:00', 'Ca chiều kho & nhập hàng'],
+      [thuNgan02, '14:30', '21:30', 'Ca chiều quầy POS-02'],
+      [kho01, '07:30', '15:30', 'Ca sáng kho & nhập hàng'],
+      [kho02, '13:00', '21:00', 'Ca chiều kho & xử lý đơn Online'],
     ] as const) {
       const tonTai = await prisma.lichLamViec.findFirst({
         where: { chi_nhanh_id: chiNhanh.id, tai_khoan_id: tk.id, ngay, gio_bat_dau: bd },
@@ -242,6 +318,13 @@ async function damBaoDuLieuNenTang() {
     { nhom: 'PIN', ten: 'pin.so_lan_sai_toi_da', giaTri: '5', kieu: 'NUMBER', moTa: 'Số lần sai PIN tối đa trước khi khóa tạm' },
     { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thung_rac', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày giữ dữ liệu trong thùng rác trước khi xóa vĩnh viễn' },
     { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thong_bao', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày tự động giữ thông báo/cảnh báo trước khi dọn (15-30 ngày)' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.ten', giaTri: 'Siêu thị Mini KeyMart', kieu: 'STRING', moTa: 'Tên hiển thị cửa hàng trên Website & Hóa đơn' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.dia_chi', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ siêu thị hiển thị trên Website' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.hotline', giaTri: '1900 8899', kieu: 'STRING', moTa: 'Số hotline hỗ trợ khách hàng' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.email', giaTri: 'hotro@keymart.vn', kieu: 'STRING', moTa: 'Email liên hệ CSKH' },
+    { nhom: 'CUA_HANG', ten: 'cua_hang.gio_mo_cua', giaTri: '07:00 - 22:00 (Thứ 2 - Chủ nhật)', kieu: 'STRING', moTa: 'Khung giờ hoạt động của cửa hàng' },
+    { nhom: 'ONLINE', ten: 'online.phi_giao_hang', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí giao hàng tận nơi mặc định (VND)' },
+    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Giá trị đơn hàng tối thiểu được miễn phí giao hàng (VND)' },
   ];
 
   for (const ch of cauHinhMau) {
@@ -284,12 +367,12 @@ async function damBaoDuLieuNenTang() {
     voucherMap.set(vc.ma, hienCo.id);
   }
 
-  return { chiNhanh, admin, thuNgan01, kho01, voucherMap };
+  return { chiNhanh, admin, thuNgan01, thuNgan02, kho01, kho02, voucherMap };
 }
 
 async function main() {
-  console.log('=== BẮT ĐẦU NẠP DỮ LIỆU DEMO ĐẦY ĐỦ (IDEMPOTENT) ===');
-  const { chiNhanh, admin, thuNgan01, kho01, voucherMap } = await damBaoDuLieuNenTang();
+  console.log('=== BẮT ĐẦU NẠP DỮ LIỆU DEMO ĐẦY ĐỦ (IDEMPOTENT, 100% QUÁ KHỨ <= HIỆN TẠI) ===');
+  const { chiNhanh, admin, thuNgan01, thuNgan02, kho01, kho02, voucherMap } = await damBaoDuLieuNenTang();
   const cnId = chiNhanh.id;
 
   // ============================================================================
@@ -560,6 +643,220 @@ async function main() {
         { maLo: 'LO-DEMO-OMO-A', slTon: 12, giaVon: 118000, hanNgay: null, trangThai: TrangThaiLo.CON_HAN },
       ],
     },
+    // --- 15 sản phẩm mở rộng toàn bộ 6 ngành hàng (SP-DEMO-16 -> SP-DEMO-30) ---
+    {
+      maHang: 'SP-DEMO-16',
+      tenHang: 'Sữa tươi tiệt trùng TH True Milk ít đường 180ml',
+      nhomMa: 'NH-DOUONG',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Hộp',
+      maVach: '8938501000164',
+      giaBan: 10000,
+      tonToiThieu: 16,
+      donViPhu: [
+        { maDv: 'LOC4', tenDv: 'Lốc 4', heSo: 4, maVach: '8938502000161', giaBan: 38000 },
+        { maDv: 'THUNG48', tenDv: 'Thùng 48', heSo: 48, maVach: '8938503000168', giaBan: 435000 },
+      ],
+      loList: [
+        { maLo: 'LO-DEMO-THTM-A', slTon: 12, giaVon: 7800, hanNgay: 6, trangThai: TrangThaiLo.CAN_DATE_1 },
+        { maLo: 'LO-DEMO-THTM-B', slTon: 96, giaVon: 7900, hanNgay: 140, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-17',
+      tenHang: 'Nước tăng lực RedBull lon 250ml',
+      nhomMa: 'NH-DOUONG',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Lon',
+      maVach: '8938501000171',
+      giaBan: 14000,
+      tonToiThieu: 12,
+      donViPhu: [
+        { maDv: 'LOC6', tenDv: 'Lốc 6', heSo: 6, maVach: '8938502000178', giaBan: 81000 },
+        { maDv: 'THUNG24', tenDv: 'Thùng 24', heSo: 24, maVach: '8938503000175', giaBan: 310000 },
+      ],
+      loList: [
+        { maLo: 'LO-DEMO-REDBULL-A', slTon: 60, giaVon: 10800, hanNgay: 220, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-18',
+      tenHang: 'Cà phê sữa Highlands lon 235ml',
+      nhomMa: 'NH-DOUONG',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Lon',
+      maVach: '8938501000188',
+      giaBan: 15000,
+      tonToiThieu: 12,
+      donViPhu: [
+        { maDv: 'LOC6', tenDv: 'Lốc 6', heSo: 6, maVach: '8938502000185', giaBan: 86000 },
+      ],
+      loList: [
+        { maLo: 'LO-DEMO-HLCOFFEE-A', slTon: 42, giaVon: 11200, hanNgay: 175, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-19',
+      tenHang: 'Bánh quy kem Oreo Vani gói 119.6g',
+      nhomMa: 'NH-BANHKEO',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Gói',
+      maVach: '8938501000195',
+      giaBan: 19000,
+      tonToiThieu: 10,
+      donViPhu: [
+        { maDv: 'LOC6', tenDv: 'Lốc 6', heSo: 6, maVach: '8938502000192', giaBan: 108000 },
+      ],
+      loList: [
+        { maLo: 'LO-DEMO-OREO-A', slTon: 34, giaVon: 14200, hanNgay: 190, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-20',
+      tenHang: 'Hạt điều rang muối Bình Phước hũ 250g',
+      nhomMa: 'NH-BANHKEO',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Hũ',
+      maVach: '8938501000201',
+      giaBan: 98000,
+      tonToiThieu: 6,
+      loList: [
+        { maLo: 'LO-DEMO-HATDIEU-A', slTon: 16, giaVon: 74000, hanNgay: 160, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-21',
+      tenHang: 'Kẹo dẻo Haribo Goldbears gói 80g',
+      nhomMa: 'NH-BANHKEO',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Gói',
+      maVach: '8938501000218',
+      giaBan: 28000,
+      tonToiThieu: 8,
+      loList: [
+        { maLo: 'LO-DEMO-HARIBO-A', slTon: 7, giaVon: 20500, hanNgay: 21, trangThai: TrangThaiLo.CAN_DATE_2 },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-22',
+      tenHang: 'Mì khoai tây Omachi xốt bò hầm 80g',
+      nhomMa: 'NH-MIANLIEN',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Gói',
+      maVach: '8938501000225',
+      giaBan: 9500,
+      tonToiThieu: 24,
+      donViPhu: [
+        { maDv: 'THUNG30', tenDv: 'Thùng 30', heSo: 30, maVach: '8938502000222', giaBan: 268000 },
+      ],
+      loList: [
+        { maLo: 'LO-DEMO-OMACHI-A', slTon: 84, giaVon: 7400, hanNgay: 165, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-23',
+      tenHang: 'Gạo thơm đặc sản ST25 túi 5kg',
+      nhomMa: 'NH-MIANLIEN',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Túi',
+      maVach: '8938501000232',
+      giaBan: 185000,
+      tonToiThieu: 6,
+      loList: [
+        { maLo: 'LO-DEMO-GAOST25-A', slTon: 25, giaVon: 148000, hanNgay: 200, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-24',
+      tenHang: 'Nước tương Maggi đậu nành đậm đặc 700ml',
+      nhomMa: 'NH-GIAVI',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Chai',
+      maVach: '8938501000249',
+      giaBan: 34000,
+      tonToiThieu: 8,
+      loList: [
+        { maLo: 'LO-DEMO-MAGGI-A', slTon: 28, giaVon: 26000, hanNgay: 260, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-25',
+      tenHang: 'Tương ớt Chin-su chai 500g',
+      nhomMa: 'NH-GIAVI',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Chai',
+      maVach: '8938501000256',
+      giaBan: 29000,
+      tonToiThieu: 10,
+      loList: [
+        { maLo: 'LO-DEMO-CHINSU-A', slTon: 32, giaVon: 22000, hanNgay: 240, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-26',
+      tenHang: 'Đường tinh luyện Biên Hòa túi 1kg',
+      nhomMa: 'NH-GIAVI',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Gói',
+      maVach: '8938501000263',
+      giaBan: 31000,
+      tonToiThieu: 12,
+      loList: [
+        { maLo: 'LO-DEMO-DUONGBH-A', slTon: 40, giaVon: 24500, hanNgay: 320, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-27',
+      tenHang: 'Cam sành Vĩnh Long loại 1 (cân ký)',
+      nhomMa: 'NH-RAUCU',
+      loaiHang: LoaiHang.CAN_KY,
+      donViCoSo: 'Kg',
+      maVach: '8938501000270',
+      giaBan: 35000,
+      tonToiThieu: 6,
+      loList: [
+        { maLo: 'LO-DEMO-CAMSANH-A', slTon: 18.5, giaVon: 24000, hanNgay: 5, trangThai: TrangThaiLo.CAN_DATE_2 },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-28',
+      tenHang: 'Chuối sứ chín tự nhiên (cân ký)',
+      nhomMa: 'NH-RAUCU',
+      loaiHang: LoaiHang.CAN_KY,
+      donViCoSo: 'Kg',
+      maVach: '8938501000287',
+      giaBan: 24000,
+      tonToiThieu: 5,
+      loList: [
+        { maLo: 'LO-DEMO-CHUOISU-A', slTon: 11.4, giaVon: 16000, hanNgay: 3, trangThai: TrangThaiLo.CAN_DATE_2 },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-29',
+      tenHang: 'Sữa tắm Lifebuoy Bảo vệ vượt trội 800g',
+      nhomMa: 'NH-HOAMYPHAM',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Chai',
+      maVach: '8938501000294',
+      giaBan: 132000,
+      tonToiThieu: 5,
+      loList: [
+        { maLo: 'LO-DEMO-LIFEBUOY-A', slTon: 15, giaVon: 102000, hanNgay: null, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
+    {
+      maHang: 'SP-DEMO-30',
+      tenHang: 'Giấy vệ sinh Pulppy lốc 10 cuộn 3 lớp',
+      nhomMa: 'NH-HOAMYPHAM',
+      loaiHang: LoaiHang.THUONG,
+      donViCoSo: 'Lốc',
+      maVach: '8938501000300',
+      giaBan: 78000,
+      tonToiThieu: 8,
+      loList: [
+        { maLo: 'LO-DEMO-PULPPY-A', slTon: 24, giaVon: 61000, hanNgay: null, trangThai: TrangThaiLo.CON_HAN },
+      ],
+    },
   ];
 
   const hangMap = new Map<string, string>();
@@ -568,8 +865,8 @@ async function main() {
   const loMap = new Map<string, { id: string; giaVon: number; hangHoaId: string }>(); // key: maLo
   let tongLoTaoMoi = 0;
 
-  // Đặt mốc nhập tồn đầu kỳ trước cửa sổ 30 ngày để Vòng quay tồn kho (Tab 3) có tồn đầu kỳ dương
-  const mocTonDauKy = thoiGianVn(-35, 8, 0);
+  // Đặt mốc nhập tồn đầu kỳ trước cửa sổ 90 ngày để Báo cáo Kho & Vòng quay tồn kho có tồn đầu kỳ dương
+  const mocTonDauKy = thoiGianVn(-95, 8, 0);
 
   for (const sp of sanPhamMau) {
     const nhomId = nhomMap.get(sp.nhomMa)!;
@@ -684,10 +981,14 @@ async function main() {
   }
   console.log(`✓ Đã kiểm tra/tạo ${hangMap.size} sản phẩm (${tongLoTaoMoi} lô hàng mới).`);
 
-  // Lịch sử đổi giá mẫu (idempotent theo lý do)
+  // Lịch sử đổi giá mẫu (idempotent theo lý do, 100% quá khứ)
   for (const lsg of [
     { maHang: 'SP-DEMO-01', giaCu: 8500, giaMoi: 9000, ngay: -18, lyDo: '[SEED] Điều chỉnh giá bán lẻ theo bảng giá Vinamilk tháng này' },
     { maHang: 'SP-DEMO-10', giaCu: 56000, giaMoi: 59000, ngay: -11, lyDo: '[SEED] Cập nhật giá bán dầu ăn theo đợt nhập mới' },
+    { maHang: 'SP-DEMO-16', giaCu: 9500, giaMoi: 10000, ngay: -34, lyDo: '[SEED] Cập nhật giá bán sữa TH True Milk theo bảng giá mới' },
+    { maHang: 'SP-DEMO-23', giaCu: 175000, giaMoi: 185000, ngay: -22, lyDo: '[SEED] Điều chỉnh giá gạo đặc sản ST25 vụ mới' },
+    { maHang: 'SP-DEMO-17', giaCu: 13500, giaMoi: 14000, ngay: -15, lyDo: '[SEED] Điều chỉnh giá bán lẻ nước tăng lực RedBull' },
+    { maHang: 'SP-DEMO-29', giaCu: 125000, giaMoi: 132000, ngay: -6, lyDo: '[SEED] Đồng bộ giá bán sữa tắm Lifebuoy theo giá nhập Unilever' },
   ]) {
     const dv = dvCoSoMap.get(lsg.maHang);
     if (!dv) continue;
@@ -734,7 +1035,7 @@ async function main() {
       diaChi: '156 Nguyễn Lương Bằng, Quận 7, TP.HCM',
       dieuKhoan: 'Công nợ 30 ngày',
       // Cố tình liên kết thêm SP-DEMO-01 và SP-DEMO-06 để so sánh biến động giá nhập giữa 2 NCC
-      hangMaList: ['SP-DEMO-01', 'SP-DEMO-03', 'SP-DEMO-04', 'SP-DEMO-05', 'SP-DEMO-06', 'SP-DEMO-10', 'SP-DEMO-11', 'SP-DEMO-14', 'SP-DEMO-15'],
+      hangMaList: ['SP-DEMO-01', 'SP-DEMO-03', 'SP-DEMO-04', 'SP-DEMO-05', 'SP-DEMO-06', 'SP-DEMO-10', 'SP-DEMO-11', 'SP-DEMO-14', 'SP-DEMO-15', 'SP-DEMO-17', 'SP-DEMO-18', 'SP-DEMO-29', 'SP-DEMO-30'],
     },
     {
       ma: 'NCC-DALAT',
@@ -742,7 +1043,23 @@ async function main() {
       sdt: '02633822111',
       diaChi: 'Phường 7, TP. Đà Lạt, Lâm Đồng',
       dieuKhoan: 'Thanh toán cuối tuần',
-      hangMaList: ['SP-DEMO-12', 'SP-DEMO-13'],
+      hangMaList: ['SP-DEMO-12', 'SP-DEMO-13', 'SP-DEMO-27', 'SP-DEMO-28'],
+    },
+    {
+      ma: 'NCC-TH',
+      ten: 'Công ty CP Chuỗi Thực phẩm TH True Milk',
+      sdt: '02437955888',
+      diaChi: 'Nghĩa Đàn, Nghệ An / Kho phân phối TP.HCM',
+      dieuKhoan: 'Công nợ 15 ngày',
+      hangMaList: ['SP-DEMO-16', 'SP-DEMO-01', 'SP-DEMO-02'],
+    },
+    {
+      ma: 'NCC-MASAN',
+      ten: 'Công ty CP Hàng tiêu dùng Masan Consumer',
+      sdt: '02862555660',
+      diaChi: '23 Lê Duẩn, Quận 1, TP.HCM',
+      dieuKhoan: 'Công nợ 20 ngày',
+      hangMaList: ['SP-DEMO-11', 'SP-DEMO-19', 'SP-DEMO-20', 'SP-DEMO-21', 'SP-DEMO-22', 'SP-DEMO-23', 'SP-DEMO-24', 'SP-DEMO-25', 'SP-DEMO-26'],
     },
   ];
 
@@ -787,6 +1104,16 @@ async function main() {
     { ma: 'KH-DEMO-03', sdt: '0901000003', ten: 'Phạm Quốc Bảo', diem: 280, tongMua: 2800000 },
     { ma: 'KH-DEMO-04', sdt: '0901000004', ten: 'Trần Ngọc Mai', diem: 450, tongMua: 4500000 },
     { ma: 'KH-DEMO-05', sdt: '0901000005', ten: 'Võ Hoàng Nam', diem: 25, tongMua: 250000 },
+    { ma: 'KH-DEMO-06', sdt: '0901000006', ten: 'Đặng Thu Thảo', diem: 310, tongMua: 3100000 },
+    { ma: 'KH-DEMO-07', sdt: '0901000007', ten: 'Bùi Thanh Tùng', diem: 140, tongMua: 1400000 },
+    { ma: 'KH-DEMO-08', sdt: '0901000008', ten: 'Hoàng Mỹ Linh', diem: 220, tongMua: 2200000 },
+    { ma: 'KH-DEMO-09', sdt: '0901000009', ten: 'Ngô Văn Khánh', diem: 95, tongMua: 950000 },
+    { ma: 'KH-DEMO-10', sdt: '0901000010', ten: 'Đỗ Thị Kim Oanh', diem: 520, tongMua: 5200000 },
+    { ma: 'KH-DEMO-11', sdt: '0901000011', ten: 'Trương Minh Hiếu', diem: 60, tongMua: 600000 },
+    { ma: 'KH-DEMO-12', sdt: '0901000012', ten: 'Lý Bảo Ngọc', diem: 190, tongMua: 1900000 },
+    { ma: 'KH-DEMO-13', sdt: '0901000013', ten: 'Phan Anh Dũng', diem: 375, tongMua: 3750000 },
+    { ma: 'KH-DEMO-14', sdt: '0901000014', ten: 'Vũ Thị Bích Trâm', diem: 115, tongMua: 1150000 },
+    { ma: 'KH-DEMO-15', sdt: '0901000015', ten: 'Huỳnh Tấn Phát', diem: 260, tongMua: 2600000 },
   ];
 
   const khachMap = new Map<string, string>();
@@ -880,6 +1207,42 @@ async function main() {
       toiDa: BigInt(30000),
       loaiDieuKien: LoaiDieuKienKhuyenMai.DON_TOI_THIEU,
       donToiThieu: BigInt(200000),
+      nhomHangId: null,
+      hangHoaId: null,
+    },
+    {
+      ma: 'KM-DEMO-BANH15',
+      ten: 'Giảm 15% nhóm Bánh kẹo & Đồ ăn vặt',
+      loai: LoaiKhuyenMai.GIAM_PHAN_TRAM,
+      donViGiam: DonViGiamGia.PHAN_TRAM,
+      mucGiam: 15,
+      toiDa: BigInt(40000),
+      loaiDieuKien: LoaiDieuKienKhuyenMai.TAT_CA,
+      donToiThieu: BigInt(0),
+      nhomHangId: nhomMap.get('NH-BANHKEO') ?? null,
+      hangHoaId: null,
+    },
+    {
+      ma: 'KM-DEMO-GAO10K',
+      ten: 'Giảm ngay 10.000đ cho Gạo thơm ST25 5kg',
+      loai: LoaiKhuyenMai.GIAM_SO_TIEN,
+      donViGiam: DonViGiamGia.SO_TIEN,
+      mucGiam: 10000,
+      toiDa: null,
+      loaiDieuKien: LoaiDieuKienKhuyenMai.TAT_CA,
+      donToiThieu: BigInt(0),
+      nhomHangId: null,
+      hangHoaId: hangMap.get('SP-DEMO-23') ?? null,
+    },
+    {
+      ma: 'KM-DEMO-DON500K',
+      ten: 'Giảm ngay 50.000đ cho đơn gia đình từ 500.000đ',
+      loai: LoaiKhuyenMai.GIAM_THEO_HOA_DON,
+      donViGiam: DonViGiamGia.SO_TIEN,
+      mucGiam: 50000,
+      toiDa: BigInt(50000),
+      loaiDieuKien: LoaiDieuKienKhuyenMai.DON_TOI_THIEU,
+      donToiThieu: BigInt(500000),
       nhomHangId: null,
       hangHoaId: null,
     },
@@ -1101,6 +1464,84 @@ async function main() {
       chiTiets: [
         { maHang: 'SP-DEMO-12', slDeXuat: 22, slDat: 22, donGia: 51000 },
         { maHang: 'SP-DEMO-13', slDeXuat: 18, slDat: 18, donGia: 18500 },
+      ],
+    },
+    // --- Đơn đặt hàng mở rộng 90 ngày & NCC mới (PO-DEMO-EXT-01..06) ---
+    {
+      maDon: 'PO-DEMO-EXT-01',
+      nccMa: 'NCC-TH',
+      ngayOffset: -82,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập sữa tươi TH True Milk đợt khai trương quý',
+      chiTiets: [
+        { maHang: 'SP-DEMO-16', slDeXuat: 120, slDat: 144, donGia: 7600 },
+        { maHang: 'SP-DEMO-01', slDeXuat: 48, slDat: 48, donGia: 6900 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-EXT-02',
+      nccMa: 'NCC-MASAN',
+      ngayOffset: -74,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.PDF,
+      ghiChu: 'Nhập mì Omachi, gạo ST25 & gia vị Masan đợt 1',
+      chiTiets: [
+        { maHang: 'SP-DEMO-22', slDeXuat: 90, slDat: 90, donGia: 7100 },
+        { maHang: 'SP-DEMO-23', slDeXuat: 20, slDat: 24, donGia: 145000 },
+        { maHang: 'SP-DEMO-24', slDeXuat: 24, slDat: 24, donGia: 25000 },
+        { maHang: 'SP-DEMO-25', slDeXuat: 30, slDat: 30, donGia: 21000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-EXT-03',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -64,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.PDF,
+      ghiChu: 'Nhập nước tăng lực, cà phê lon & hóa mỹ phẩm bổ sung',
+      chiTiets: [
+        { maHang: 'SP-DEMO-17', slDeXuat: 72, slDat: 72, donGia: 10500 },
+        { maHang: 'SP-DEMO-18', slDeXuat: 48, slDat: 48, donGia: 10900 },
+        { maHang: 'SP-DEMO-29', slDeXuat: 18, slDat: 18, donGia: 99000 },
+        { maHang: 'SP-DEMO-30', slDeXuat: 24, slDat: 24, donGia: 59000 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-EXT-04',
+      nccMa: 'NCC-MASAN',
+      ngayOffset: -33,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập bánh Oreo, hạt điều, kẹo Haribo & đường tinh luyện',
+      chiTiets: [
+        { maHang: 'SP-DEMO-19', slDeXuat: 36, slDat: 36, donGia: 14200 },
+        { maHang: 'SP-DEMO-20', slDeXuat: 18, slDat: 18, donGia: 74000 },
+        { maHang: 'SP-DEMO-21', slDeXuat: 15, slDat: 15, donGia: 20500 },
+        { maHang: 'SP-DEMO-26', slDeXuat: 40, slDat: 40, donGia: 24500 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-EXT-05',
+      nccMa: 'NCC-TH',
+      ngayOffset: -12,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập bổ sung sữa TH True Milk đợt mới',
+      chiTiets: [
+        { maHang: 'SP-DEMO-16', slDeXuat: 96, slDat: 96, donGia: 7900 },
+      ],
+    },
+    {
+      maDon: 'PO-DEMO-EXT-06',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -4,
+      trangThai: TrangThaiDonHang.DU,
+      kenhGui: KenhGuiDon.ZALO,
+      ghiChu: 'Nhập cam sành & chuối sứ tươi đầu tuần',
+      chiTiets: [
+        { maHang: 'SP-DEMO-27', slDeXuat: 20, slDat: 20, donGia: 24000 },
+        { maHang: 'SP-DEMO-28', slDeXuat: 15, slDat: 15, donGia: 16000 },
       ],
     },
   ];
@@ -1327,6 +1768,84 @@ async function main() {
         { maHang: 'SP-DEMO-13', maLo: 'LO-DEMO-CACHUA-A', slDat: 18, slThucNhan: 18, giaNhap: 18500, hanNgay: 10 },
       ],
     },
+    // --- Phiếu nhận hàng mở rộng 90 ngày (PNH-DEMO-EXT-01..06) ---
+    {
+      maPhieu: 'PNH-DEMO-EXT-01',
+      poMa: 'PO-DEMO-EXT-01',
+      nccMa: 'NCC-TH',
+      ngayOffset: -81,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', slDat: 144, slThucNhan: 144, giaNhap: 7600, hanNgay: 140 },
+        { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', slDat: 48, slThucNhan: 48, giaNhap: 6900, hanNgay: 120 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-EXT-02',
+      poMa: 'PO-DEMO-EXT-02',
+      nccMa: 'NCC-MASAN',
+      ngayOffset: -73,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-22', maLo: 'LO-DEMO-OMACHI-A', slDat: 90, slThucNhan: 90, giaNhap: 7100, hanNgay: 165 },
+        { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', slDat: 24, slThucNhan: 24, giaNhap: 145000, hanNgay: 200 },
+        { maHang: 'SP-DEMO-24', maLo: 'LO-DEMO-MAGGI-A', slDat: 24, slThucNhan: 24, giaNhap: 25000, hanNgay: 260 },
+        { maHang: 'SP-DEMO-25', maLo: 'LO-DEMO-CHINSU-A', slDat: 30, slThucNhan: 30, giaNhap: 21000, hanNgay: 240 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-EXT-03',
+      poMa: 'PO-DEMO-EXT-03',
+      nccMa: 'NCC-UNILEVER',
+      ngayOffset: -63,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-17', maLo: 'LO-DEMO-REDBULL-A', slDat: 72, slThucNhan: 72, giaNhap: 10500, hanNgay: 220 },
+        { maHang: 'SP-DEMO-18', maLo: 'LO-DEMO-HLCOFFEE-A', slDat: 48, slThucNhan: 48, giaNhap: 10900, hanNgay: 175 },
+        { maHang: 'SP-DEMO-29', maLo: 'LO-DEMO-LIFEBUOY-A', slDat: 18, slThucNhan: 18, giaNhap: 99000, hanNgay: null },
+        { maHang: 'SP-DEMO-30', maLo: 'LO-DEMO-PULPPY-A', slDat: 24, slThucNhan: 24, giaNhap: 59000, hanNgay: null },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-EXT-04',
+      poMa: 'PO-DEMO-EXT-04',
+      nccMa: 'NCC-MASAN',
+      ngayOffset: -32,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-19', maLo: 'LO-DEMO-OREO-A', slDat: 36, slThucNhan: 36, giaNhap: 14200, hanNgay: 190 },
+        { maHang: 'SP-DEMO-20', maLo: 'LO-DEMO-HATDIEU-A', slDat: 18, slThucNhan: 18, giaNhap: 74000, hanNgay: 160 },
+        { maHang: 'SP-DEMO-21', maLo: 'LO-DEMO-HARIBO-A', slDat: 15, slThucNhan: 15, giaNhap: 20500, hanNgay: 21 },
+        { maHang: 'SP-DEMO-26', maLo: 'LO-DEMO-DUONGBH-A', slDat: 40, slThucNhan: 40, giaNhap: 24500, hanNgay: 320 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-EXT-05',
+      poMa: 'PO-DEMO-EXT-05',
+      nccMa: 'NCC-TH',
+      ngayOffset: -11,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', slDat: 96, slThucNhan: 96, giaNhap: 7900, hanNgay: 140 },
+      ],
+    },
+    {
+      maPhieu: 'PNH-DEMO-EXT-06',
+      poMa: 'PO-DEMO-EXT-06',
+      nccMa: 'NCC-DALAT',
+      ngayOffset: -3,
+      ketQua: KetQuaNhanHang.DU,
+      trangThai: TrangThaiPhieuNhan.HOAN_TAT,
+      chiTiets: [
+        { maHang: 'SP-DEMO-27', maLo: 'LO-DEMO-CAMSANH-A', slDat: 20, slThucNhan: 20, giaNhap: 24000, hanNgay: 5 },
+        { maHang: 'SP-DEMO-28', maLo: 'LO-DEMO-CHUOISU-A', slDat: 15, slThucNhan: 15, giaNhap: 16000, hanNgay: 3 },
+      ],
+    },
   ];
 
   const pnhMap = new Map<string, string>();
@@ -1496,14 +2015,25 @@ async function main() {
   }
 
   const caMauList: MauCa[] = [
+    // 10 ca lịch sử tháng thứ 3 (ngày -89 đến -60, mỗi 3 ngày 1 ca đã kết)
+    ...Array.from({ length: 10 }, (_, idx): MauCa => ({
+      maCa: `CA-DEMO-3M-${String(idx + 1).padStart(2, '0')}`,
+      nhanVienId: idx % 3 === 0 ? thuNgan02.id : idx % 3 === 1 ? thuNgan01.id : admin.id,
+      ngayOffset: -89 + idx * 3,
+      trangThai: TrangThaiCa.DA_KET,
+      quyDauCa: idx % 2 === 0 ? 1500000 : 1000000,
+      chenhLechTm: idx === 4 ? -20000 : 0,
+      lyDoChenhLech: idx === 4 ? 'Thiếu 20.000đ tiền lẻ đã xác nhận kiểm quỹ cuối ca' : undefined,
+    })),
     // 15 ca lịch sử 2 tháng (ngày -59 đến -15, mỗi 3 ngày 1 ca đã kết)
     ...Array.from({ length: 15 }, (_, idx): MauCa => ({
       maCa: `CA-DEMO-2M-${String(idx + 1).padStart(2, '0')}`,
-      nhanVienId: idx % 4 === 2 ? admin.id : thuNgan01.id,
+      nhanVienId: idx % 4 === 2 ? admin.id : idx % 2 === 0 ? thuNgan01.id : thuNgan02.id,
       ngayOffset: -59 + idx * 3,
       trangThai: TrangThaiCa.DA_KET,
       quyDauCa: idx % 3 === 0 ? 1500000 : 1000000,
-      chenhLechTm: 0,
+      chenhLechTm: idx === 9 ? -10000 : 0,
+      lyDoChenhLech: idx === 9 ? 'Thiếu 10.000đ chênh lệch kết ca đã xác nhận' : undefined,
     })),
     { maCa: 'CA-DEMO-001', nhanVienId: thuNgan01.id, ngayOffset: -12, trangThai: TrangThaiCa.DA_KET, quyDauCa: 1000000, chenhLechTm: 0 },
     { maCa: 'CA-DEMO-002', nhanVienId: thuNgan01.id, ngayOffset: -8, trangThai: TrangThaiCa.DA_KET, quyDauCa: 1000000, chenhLechTm: 0 },
@@ -1769,11 +2299,41 @@ async function main() {
       { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 2, maDvPhu: 'LOC4', kmMa: 'KM-DEMO-SUA10' },
       { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 1.8 },
     ],
+    // Giỏ mở rộng gồm sản phẩm SP-DEMO-16..30
+    [
+      { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', soLuong: 2, maDvPhu: 'LOC4', kmMa: 'KM-DEMO-SUA10' },
+      { maHang: 'SP-DEMO-19', maLo: 'LO-DEMO-OREO-A', soLuong: 2, kmMa: 'KM-DEMO-BANH15' },
+      { maHang: 'SP-DEMO-27', maLo: 'LO-DEMO-CAMSANH-A', soLuong: 1.6 },
+    ],
+    [
+      { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', soLuong: 1, kmMa: 'KM-DEMO-GAO10K' },
+      { maHang: 'SP-DEMO-24', maLo: 'LO-DEMO-MAGGI-A', soLuong: 1 },
+      { maHang: 'SP-DEMO-25', maLo: 'LO-DEMO-CHINSU-A', soLuong: 1 },
+    ],
+    [
+      { maHang: 'SP-DEMO-17', maLo: 'LO-DEMO-REDBULL-A', soLuong: 1, maDvPhu: 'LOC6' },
+      { maHang: 'SP-DEMO-18', maLo: 'LO-DEMO-HLCOFFEE-A', soLuong: 3 },
+      { maHang: 'SP-DEMO-22', maLo: 'LO-DEMO-OMACHI-A', soLuong: 5 },
+    ],
+    [
+      { maHang: 'SP-DEMO-29', maLo: 'LO-DEMO-LIFEBUOY-A', soLuong: 1 },
+      { maHang: 'SP-DEMO-30', maLo: 'LO-DEMO-PULPPY-A', soLuong: 1 },
+      { maHang: 'SP-DEMO-26', maLo: 'LO-DEMO-DUONGBH-A', soLuong: 2 },
+    ],
+    [
+      { maHang: 'SP-DEMO-20', maLo: 'LO-DEMO-HATDIEU-A', soLuong: 1, kmMa: 'KM-DEMO-BANH15' },
+      { maHang: 'SP-DEMO-28', maLo: 'LO-DEMO-CHUOISU-A', soLuong: 1.5 },
+      { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', soLuong: 4 },
+    ],
   ];
-  const dsKhachDemo = ['KH-DEMO-01', 'KH-DEMO-02', 'KH-DEMO-03', 'KH-DEMO-04'] as const;
+  const dsKhachDemo = [
+    'KH-DEMO-01', 'KH-DEMO-02', 'KH-DEMO-03', 'KH-DEMO-04', 'KH-DEMO-05',
+    'KH-DEMO-06', 'KH-DEMO-07', 'KH-DEMO-08', 'KH-DEMO-09', 'KH-DEMO-10',
+    'KH-DEMO-11', 'KH-DEMO-12', 'KH-DEMO-13', 'KH-DEMO-14', 'KH-DEMO-15',
+  ] as const;
 
   const tinhSoDonMucTieu = (ngay: number): number => {
-    const idxNgay = ngay + 59; // 0..59
+    const idxNgay = ngay + 89; // 0..89
     const thu = thoiGianVn(ngay, 12, 0).getUTCDay(); // 0=CN, 5=T6, 6=T7
     // Xen kẽ một số ngày mưa / giữa tuần ít khách (6-9 đơn/ngày)
     const laNgayItKhach =
@@ -1787,6 +2347,40 @@ async function main() {
     // Ngày thường ổn định (15-17 đơn/ngày)
     return 15 + (idxNgay % 3); // 15..17 đơn
   };
+
+  // Lịch sử tháng thứ 3 (ngày -89 đến -60)
+  for (let ngay = -89; ngay <= -60; ngay++) {
+    const idxNgay = ngay + 89; // 0..29
+    const caIdx = Math.min(9, Math.floor(idxNgay / 3));
+    const caMa = `CA-DEMO-3M-${String(caIdx + 1).padStart(2, '0')}`;
+    const soDonTrongNgay = tinhSoDonMucTieu(ngay);
+
+    for (let k = 0; k < soDonTrongNgay; k++) {
+      const seedIdx = idxNgay * 31 + k;
+      const pt: MauHd['pt'] =
+        seedIdx % 11 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
+      const coKhach = seedIdx % 3 !== 2;
+      const dungVoucher = coKhach && seedIdx % 19 === 0;
+      const giamKmDon = seedIdx % 9 === 0 ? 15000 : 0;
+      const tongPhut = 7 * 60 + 30 + Math.floor((k * (13 * 60 + 40)) / Math.max(1, soDonTrongNgay)) + (seedIdx % 17);
+      const gioVn = Math.min(21, Math.floor(tongPhut / 60));
+      const phutVn = tongPhut % 60;
+
+      hoaDonMauList.push({
+        maHd: `HD-DEMO-3M-D${String(Math.abs(ngay)).padStart(2, '0')}-${k + 1}`,
+        caMa,
+        ngayOffset: ngay,
+        gioVn,
+        phutVn,
+        khachMa: coKhach ? dsKhachDemo[seedIdx % dsKhachDemo.length] : undefined,
+        pt,
+        tienGiam: giamKmDon > 0 ? giamKmDon : undefined,
+        voucherMa: dungVoucher ? 'VC100' : undefined,
+        diemDung: dungVoucher ? 100 : undefined,
+        dongList: gioHangMau2Thang[seedIdx % gioHangMau2Thang.length],
+      });
+    }
+  }
 
   for (let ngay = -59; ngay <= -15; ngay++) {
     const idxNgay = ngay + 59; // 0..44
@@ -1849,14 +2443,27 @@ async function main() {
     const mucTieu = tinhSoDonMucTieu(ngay);
     const canThem = Math.max(0, mucTieu - daCoTrongNgay);
 
-    for (let k = 0; k < canThem; k++) {
-      const seedIdx = (ngay + 59) * 29 + k;
+    const phutHienTaiVn = laySoPhutTrongNgayVnHienTai();
+    const phutTranHomNay = Math.max(7 * 60 + 15, phutHienTaiVn - 10);
+    const soDonCanTao =
+      ngay === 0 && phutHienTaiVn < 7 * 60 + 30 ? Math.min(canThem, 2) : canThem;
+
+    for (let k = 0; k < soDonCanTao; k++) {
+      const seedIdx = (ngay + 89) * 29 + k;
       const pt: MauHd['pt'] =
         seedIdx % 11 === 0 ? 'SPLIT' : seedIdx % 3 === 1 ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
       const coKhach = seedIdx % 3 !== 2;
       const dungVoucher = coKhach && seedIdx % 17 === 0;
       const giamKmDon = seedIdx % 8 === 0 ? 10000 : 0;
-      const tongPhut = 8 * 60 + Math.floor((k * (12 * 60 + 45)) / Math.max(1, canThem)) + (seedIdx % 19);
+
+      let tongPhut: number;
+      if (ngay === 0) {
+        const phutBatDau = Math.min(7 * 60 + 10, Math.max(5, phutHienTaiVn - 30));
+        const khoangPhut = Math.max(5, phutTranHomNay - phutBatDau);
+        tongPhut = phutBatDau + Math.floor((k * khoangPhut) / Math.max(1, soDonCanTao));
+      } else {
+        tongPhut = 8 * 60 + Math.floor((k * (12 * 60 + 45)) / Math.max(1, soDonCanTao)) + (seedIdx % 19);
+      }
       const gioVn = Math.min(21, Math.floor(tongPhut / 60));
       const phutVn = tongPhut % 60;
 
@@ -2029,7 +2636,9 @@ async function main() {
               noi_dung_ck: `ST${hd.maHd.replace(/[^A-Z0-9]/g, '')}`,
               so_tien: BigInt(thucThu),
               trang_thai_qr: TrangThaiQR.XAC_NHAN_TU_DONG,
-              thoi_gian_het_han: new Date(thoiGian.getTime() + 15 * 60 * 1000),
+              thoi_gian_het_han: new Date(
+                Math.min(thoiGian.getTime() + 15 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()),
+              ),
               ma_giao_dich: `SEPAY-${hd.maHd}`,
               tu_dong: true,
               may_id: 'POS-01',
@@ -2066,7 +2675,9 @@ async function main() {
               noi_dung_ck: `ST${hd.maHd.replace(/[^A-Z0-9]/g, '')}`,
               so_tien: BigInt(ckPart),
               trang_thai_qr: TrangThaiQR.XAC_NHAN_TU_DONG,
-              thoi_gian_het_han: new Date(thoiGian.getTime() + 15 * 60 * 1000),
+              thoi_gian_het_han: new Date(
+                Math.min(thoiGian.getTime() + 15 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()),
+              ),
               ma_giao_dich: `SEPAY-${hd.maHd}`,
               tu_dong: true,
               may_id: 'POS-01',
@@ -2247,6 +2858,36 @@ async function main() {
         { maHang: 'SP-DEMO-07', maLo: 'LO-DEMO-PHODN-A', slSoSach: 6, slThucTe: 6, ghiChu: 'Khớp sổ sách' },
       ],
     },
+    {
+      maKh: 'KHKK-DEMO-003',
+      maPhieu: 'PKK-DEMO-003',
+      maPdc: 'PDC-DEMO-003',
+      nhomMa: 'NH-BANHKEO',
+      khuVuc: 'Kệ bánh kẹo & đồ ăn vặt',
+      ngayOffset: -32,
+      trangThaiPhieu: TrangThaiPhieu.HOAN_TAT,
+      trangThaiPdc: TrangThaiPhieu.DA_DUYET,
+      lyDoPdc: 'Điều chỉnh tồn kho sau kiểm kê tháng trước nhóm Bánh kẹo',
+      chiTiets: [
+        { maHang: 'SP-DEMO-19', maLo: 'LO-DEMO-OREO-A', slSoSach: 36, slThucTe: 34, ghiChu: 'Thiếu 2 gói rách bao bì' },
+        { maHang: 'SP-DEMO-20', maLo: 'LO-DEMO-HATDIEU-A', slSoSach: 16, slThucTe: 16, ghiChu: 'Khớp sổ sách' },
+      ],
+    },
+    {
+      maKh: 'KHKK-DEMO-004',
+      maPhieu: 'PKK-DEMO-004',
+      maPdc: 'PDC-DEMO-004',
+      nhomMa: 'NH-GIAVI',
+      khuVuc: 'Kệ gia vị & dầu ăn',
+      ngayOffset: -16,
+      trangThaiPhieu: TrangThaiPhieu.HOAN_TAT,
+      trangThaiPdc: TrangThaiPhieu.DA_DUYET,
+      lyDoPdc: 'Điều chỉnh tồn kho sau kiểm kê định kỳ nhóm Gia vị',
+      chiTiets: [
+        { maHang: 'SP-DEMO-24', maLo: 'LO-DEMO-MAGGI-A', slSoSach: 29, slThucTe: 28, ghiChu: 'Thiếu 1 chai nứt nắp khi xếp kệ' },
+        { maHang: 'SP-DEMO-25', maLo: 'LO-DEMO-CHINSU-A', slSoSach: 32, slThucTe: 32, ghiChu: 'Khớp sổ sách' },
+      ],
+    },
   ];
 
   let kkTaoMoi = 0;
@@ -2354,6 +2995,24 @@ async function main() {
       loMa: 'LO-DEMO-PROBI-EX',
       soLuong: 3,
       lyDoCt: LyDoChiTietHuyHang.HET_HAN,
+    },
+    {
+      maPhieu: 'PHH-DEMO-003',
+      ngayOffset: -26,
+      trangThai: TrangThaiPhieu.HOAN_TAT,
+      lyDo: 'Hủy 1.2kg cà chua Đà Lạt dập úng cuối ngày',
+      loMa: 'LO-DEMO-CACHUA-A',
+      soLuong: 1.2,
+      lyDoCt: LyDoChiTietHuyHang.LOI,
+    },
+    {
+      maPhieu: 'PHH-DEMO-004',
+      ngayOffset: -11,
+      trangThai: TrangThaiPhieu.HOAN_TAT,
+      lyDo: 'Hủy 1.5kg chuối sứ chín nhũn không đạt chuẩn bán lẻ',
+      loMa: 'LO-DEMO-CHUOISU-A',
+      soLuong: 1.5,
+      lyDoCt: LyDoChiTietHuyHang.LOI,
     },
   ];
 
@@ -2524,6 +3183,29 @@ async function main() {
       daXem: true,
       ngayOffset: 0,
     },
+    {
+      tieuDe: 'Cảnh báo cận date mức 1: Sữa tươi TH True Milk 180ml',
+      noiDung: 'Lô LO-DEMO-THTM-A chỉ còn 6 ngày sử dụng (tồn 12 hộp). Ưu tiên trưng bày đầu kệ FEFO.',
+      loai: LoaiCanhBao.CAN_DATE,
+      nhom: NhomThongBao.TON_KHO,
+      mucDoEnum: MucDoNghiemTrong.CANH_BAO,
+      mucDo: 1,
+      daXem: false,
+      maHang: 'SP-DEMO-16',
+      maLo: 'LO-DEMO-THTM-A',
+      soNgayConLai: 6,
+      ngayOffset: 0,
+    },
+    {
+      tieuDe: 'Đơn hàng Online mới #DHO-DEMO-017 chờ xác nhận',
+      noiDung: 'Khách Đặng Thu Thảo (0901000006) vừa đặt đơn hàng trực tuyến trị giá 243.000đ trên Website KeyMart.',
+      loai: LoaiCanhBao.DON_ONLINE_MOI,
+      nhom: NhomThongBao.DON_HANG,
+      mucDoEnum: MucDoNghiemTrong.CANH_BAO,
+      mucDo: 1,
+      daXem: false,
+      ngayOffset: 0,
+    },
   ];
 
   let cbTaoMoi = 0;
@@ -2565,6 +3247,10 @@ async function main() {
     { hanhDong: 'DUYET_DIEU_CHINH', doiTuong: 'PhieuDieuChinh', doiTuongId: 'PDC-DEMO-001', lyDo: 'Duyệt điều chỉnh chênh lệch sau kiểm kê đồ uống', ngayOffset: -9 },
     { hanhDong: 'XAC_NHAN_HUY_HANG', doiTuong: 'PhieuHuyHang', doiTuongId: 'PHH-DEMO-001', lyDo: 'Xác nhận hủy 2 hộp sữa hỏng bao bì', ngayOffset: -5 },
     { hanhDong: 'CAP_NHAT_GIA_BAN', doiTuong: 'DonViQuyDoi', doiTuongId: 'SP-DEMO-01', lyDo: 'Cập nhật giá bán lẻ Sữa tươi Vinamilk lên 9.000đ', ngayOffset: -18 },
+    { hanhDong: 'DUYET_DIEU_CHINH', doiTuong: 'PhieuDieuChinh', doiTuongId: 'PDC-DEMO-003', lyDo: 'Duyệt điều chỉnh kiểm kê nhóm Bánh kẹo', ngayOffset: -32 },
+    { hanhDong: 'DUYET_DIEU_CHINH', doiTuong: 'PhieuDieuChinh', doiTuongId: 'PDC-DEMO-004', lyDo: 'Duyệt điều chỉnh kiểm kê nhóm Gia vị', ngayOffset: -16 },
+    { hanhDong: 'XAC_NHAN_HUY_HANG', doiTuong: 'PhieuHuyHang', doiTuongId: 'PHH-DEMO-003', lyDo: 'Xác nhận hủy 1.2kg cà chua dập úng', ngayOffset: -26 },
+    { hanhDong: 'HOAN_THANH_DON_ONLINE', doiTuong: 'don_hang_online', doiTuongId: 'DHO-DEMO-012', lyDo: 'Hoàn thành đơn hàng online và xuất hóa đơn kênh ONLINE', ngayOffset: -1 },
   ];
 
   let nkTaoMoi = 0;
@@ -2590,8 +3276,417 @@ async function main() {
   }
   console.log(`✓ Đã kiểm tra/tạo ${nhatKyMau.length} bản ghi nhật ký hệ thống (${nkTaoMoi} mới).`);
 
-  console.log('=== HOÀN TẤT NẠP DỮ LIỆU DEMO ĐẦY ĐỦ THÀNH CÔNG! ===');
-  console.log('Tài khoản đăng nhập: admin / Admin@12345 (PIN: 123456) | thungan01 / NhanVien@123 | kho01 / NhanVien@123');
+  // ============================================================================
+  // 16. KÊNH BÁN HÀNG ONLINE (18 ĐƠN HÀNG ONLINE QUÁ KHỨ + HÓA ĐƠN ONLINE)
+  // ============================================================================
+  interface MauDonOnline {
+    maDon: string;
+    ngayOffset: number;
+    gioVn: number;
+    phutVn: number;
+    phutTruocHienTai?: number;
+    khachMa: string;
+    hoTen: string;
+    sdt: string;
+    hinhThuc: HinhThucNhanHangOnline;
+    diaChi?: string;
+    pt: PhuongThucThanhToanOnline;
+    trangThai: TrangThaiDonHangOnline;
+    trangThaiTt: TrangThaiThanhToanOnline;
+    lyDoHuy?: string;
+    dongList: Array<{ maHang: string; maLo: string; soLuong: number; maDvPhu?: string }>;
+  }
+
+  const dsDonOnlineMau: MauDonOnline[] = [
+    // 12 đơn HOAN_THANH trải đều -28..-1 ngày (cả COD, SEPAY_QR, GIAO_TAN_NOI, NHAN_TAI_QUAY)
+    {
+      maDon: 'DHO-DEMO-001', ngayOffset: -28, gioVn: 9, phutVn: 20, khachMa: 'KH-DEMO-01', hoTen: 'Nguyễn Minh Tuấn', sdt: '0901000001',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '45 Điện Biên Phủ, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', soLuong: 2, maDvPhu: 'LOC4' },
+        { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-002', ngayOffset: -25, gioVn: 14, phutVn: 10, khachMa: 'KH-DEMO-02', hoTen: 'Lê Thị Hương', sdt: '0901000002',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '122 Hai Bà Trưng, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 2, maDvPhu: 'LOC4' },
+        { maHang: 'SP-DEMO-19', maLo: 'LO-DEMO-OREO-A', soLuong: 2 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-003', ngayOffset: -22, gioVn: 10, phutVn: 35, khachMa: 'KH-DEMO-06', hoTen: 'Đặng Thu Thảo', sdt: '0901000006',
+      hinhThuc: HinhThucNhanHangOnline.NHAN_TAI_QUAY, pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-17', maLo: 'LO-DEMO-REDBULL-A', soLuong: 1, maDvPhu: 'LOC6' },
+        { maHang: 'SP-DEMO-20', maLo: 'LO-DEMO-HATDIEU-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-004', ngayOffset: -19, gioVn: 16, phutVn: 45, khachMa: 'KH-DEMO-07', hoTen: 'Bùi Thanh Tùng', sdt: '0901000007',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '88 Cách Mạng Tháng 8, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-29', maLo: 'LO-DEMO-LIFEBUOY-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-30', maLo: 'LO-DEMO-PULPPY-A', soLuong: 2 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-005', ngayOffset: -16, gioVn: 11, phutVn: 15, khachMa: 'KH-DEMO-08', hoTen: 'Hoàng Mỹ Linh', sdt: '0901000008',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '19 Nguyễn Thị Minh Khai, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-24', maLo: 'LO-DEMO-MAGGI-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-25', maLo: 'LO-DEMO-CHINSU-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-006', ngayOffset: -13, gioVn: 18, phutVn: 5, khachMa: 'KH-DEMO-09', hoTen: 'Ngô Văn Khánh', sdt: '0901000009',
+      hinhThuc: HinhThucNhanHangOnline.NHAN_TAI_QUAY, pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-05', maLo: 'LO-DEMO-COCA-A', soLuong: 1, maDvPhu: 'THUNG24' },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-007', ngayOffset: -10, gioVn: 9, phutVn: 50, khachMa: 'KH-DEMO-10', hoTen: 'Đỗ Thị Kim Oanh', sdt: '0901000010',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '204 Pasteur, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-22', maLo: 'LO-DEMO-OMACHI-A', soLuong: 6 },
+        { maHang: 'SP-DEMO-27', maLo: 'LO-DEMO-CAMSANH-A', soLuong: 2 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-008', ngayOffset: -8, gioVn: 15, phutVn: 30, khachMa: 'KH-DEMO-11', hoTen: 'Trương Minh Hiếu', sdt: '0901000011',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '72 Võ Văn Tần, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-18', maLo: 'LO-DEMO-HLCOFFEE-A', soLuong: 1, maDvPhu: 'LOC6' },
+        { maHang: 'SP-DEMO-08', maLo: 'LO-DEMO-DANISA-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-009', ngayOffset: -6, gioVn: 10, phutVn: 15, khachMa: 'KH-DEMO-12', hoTen: 'Lý Bảo Ngọc', sdt: '0901000012',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '15 Phan Xích Long, Phú Nhuận, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-15', maLo: 'LO-DEMO-OMO-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-14', maLo: 'LO-DEMO-SUNLIGHT-A', soLuong: 2 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-010', ngayOffset: -4, gioVn: 17, phutVn: 20, khachMa: 'KH-DEMO-13', hoTen: 'Phan Anh Dũng', sdt: '0901000013',
+      hinhThuc: HinhThucNhanHangOnline.NHAN_TAI_QUAY, pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-01', maLo: 'LO-DEMO-SUA01-B', soLuong: 1, maDvPhu: 'THUNG48' },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-011', ngayOffset: -2, gioVn: 13, phutVn: 40, khachMa: 'KH-DEMO-14', hoTen: 'Vũ Thị Bích Trâm', sdt: '0901000014',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '310 Lê Văn Sỹ, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-12', maLo: 'LO-DEMO-TAO-A', soLuong: 2 },
+        { maHang: 'SP-DEMO-28', maLo: 'LO-DEMO-CHUOISU-A', soLuong: 2 },
+        { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', soLuong: 2, maDvPhu: 'LOC4' },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-012', ngayOffset: -1, gioVn: 16, phutVn: 10, khachMa: 'KH-DEMO-15', hoTen: 'Huỳnh Tấn Phát', sdt: '0901000015',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '55 Lý Tự Trọng, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.HOAN_THANH, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-06', maLo: 'LO-DEMO-MIHH-A', soLuong: 1, maDvPhu: 'THUNG30' },
+        { maHang: 'SP-DEMO-26', maLo: 'LO-DEMO-DUONGBH-A', soLuong: 2 },
+      ],
+    },
+    // 2 đơn DANG_GIAO (quá khứ gần)
+    {
+      maDon: 'DHO-DEMO-013', ngayOffset: 0, gioVn: 8, phutVn: 0, phutTruocHienTai: 140, khachMa: 'KH-DEMO-03', hoTen: 'Phạm Quốc Bảo', sdt: '0901000003',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '94 Nguyễn Đình Chiểu, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.DANG_GIAO, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-16', maLo: 'LO-DEMO-THTM-B', soLuong: 2, maDvPhu: 'LOC4' },
+        { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-014', ngayOffset: 0, gioVn: 8, phutVn: 0, phutTruocHienTai: 110, khachMa: 'KH-DEMO-04', hoTen: 'Trần Ngọc Mai', sdt: '0901000004',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '215 Trần Hưng Đạo, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.DANG_GIAO, trangThaiTt: TrangThaiThanhToanOnline.CHUA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-10', maLo: 'LO-DEMO-NEPTUNE-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-11', maLo: 'LO-DEMO-NAMNGU-A', soLuong: 2 },
+      ],
+    },
+    // 2 đơn DANG_CHUAN_BI (quá khứ gần)
+    {
+      maDon: 'DHO-DEMO-015', ngayOffset: 0, gioVn: 8, phutVn: 0, phutTruocHienTai: 75, khachMa: 'KH-DEMO-05', hoTen: 'Võ Hoàng Nam', sdt: '0901000005',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '67 Nam Kỳ Khởi Nghĩa, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.SEPAY_QR,
+      trangThai: TrangThaiDonHangOnline.DANG_CHUAN_BI, trangThaiTt: TrangThaiThanhToanOnline.DA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-29', maLo: 'LO-DEMO-LIFEBUOY-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-30', maLo: 'LO-DEMO-PULPPY-A', soLuong: 1 },
+      ],
+    },
+    {
+      maDon: 'DHO-DEMO-016', ngayOffset: 0, gioVn: 8, phutVn: 0, phutTruocHienTai: 50, khachMa: 'KH-DEMO-08', hoTen: 'Hoàng Mỹ Linh', sdt: '0901000008',
+      hinhThuc: HinhThucNhanHangOnline.NHAN_TAI_QUAY, pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.DANG_CHUAN_BI, trangThaiTt: TrangThaiThanhToanOnline.CHUA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-19', maLo: 'LO-DEMO-OREO-A', soLuong: 2 },
+        { maHang: 'SP-DEMO-18', maLo: 'LO-DEMO-HLCOFFEE-A', soLuong: 2 },
+      ],
+    },
+    // 1 đơn CHO_XAC_NHAN mới đặt cách đây 25 phút
+    {
+      maDon: 'DHO-DEMO-017', ngayOffset: 0, gioVn: 8, phutVn: 0, phutTruocHienTai: 25, khachMa: 'KH-DEMO-06', hoTen: 'Đặng Thu Thảo', sdt: '0901000006',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '102 Võ Thị Sáu, Quận 3, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.CHO_XAC_NHAN, trangThaiTt: TrangThaiThanhToanOnline.CHUA_THANH_TOAN,
+      dongList: [
+        { maHang: 'SP-DEMO-20', maLo: 'LO-DEMO-HATDIEU-A', soLuong: 1 },
+        { maHang: 'SP-DEMO-23', maLo: 'LO-DEMO-GAOST25-A', soLuong: 1 },
+      ],
+    },
+    // 1 đơn DA_HUY trong quá khứ
+    {
+      maDon: 'DHO-DEMO-018', ngayOffset: -4, gioVn: 11, phutVn: 25, khachMa: 'KH-DEMO-01', hoTen: 'Nguyễn Minh Tuấn', sdt: '0901000001',
+      hinhThuc: HinhThucNhanHangOnline.GIAO_TAN_NOI, diaChi: '45 Điện Biên Phủ, Quận 1, TP.HCM', pt: PhuongThucThanhToanOnline.COD,
+      trangThai: TrangThaiDonHangOnline.DA_HUY, trangThaiTt: TrangThaiThanhToanOnline.CHUA_THANH_TOAN,
+      lyDoHuy: 'Khách chủ động hủy đơn để gộp chung với đơn mua gạo ST25',
+      dongList: [
+        { maHang: 'SP-DEMO-03', maLo: 'LO-DEMO-LAVIE-A', soLuong: 1, maDvPhu: 'THUNG24' },
+      ],
+    },
+  ];
+
+  let dhoTaoMoi = 0;
+  for (const dho of dsDonOnlineMau) {
+    const daCo = await prisma.donHangOnline.findUnique({ where: { ma_don: dho.maDon } });
+    if (daCo) continue;
+
+    const thoiGianTao = dho.phutTruocHienTai
+      ? truPhutTuHienTai(dho.phutTruocHienTai)
+      : thoiGianVn(dho.ngayOffset, dho.gioVn, dho.phutVn);
+
+    const chiTietDaTinh = dho.dongList.map((d) => {
+      const spInfo = sanPhamMau.find((x) => x.maHang === d.maHang)!;
+      const dvInfo = d.maDvPhu
+        ? {
+            ...dvPhuMap.get(`${d.maHang}:${d.maDvPhu}`)!,
+            tenDv: spInfo.donViPhu!.find((p) => p.maDv === d.maDvPhu)!.tenDv,
+          }
+        : { ...dvCoSoMap.get(d.maHang)!, heSo: 1, tenDv: spInfo.donViCoSo };
+      const loInfo = loMap.get(d.maLo)!;
+      const thanhTien = Math.round(d.soLuong * dvInfo.giaBan);
+      return {
+        ...d,
+        tenHang: spInfo.tenHang,
+        tenDv: dvInfo.tenDv,
+        hangHoaId: hangMap.get(d.maHang)!,
+        donViId: dvInfo.id,
+        donGia: dvInfo.giaBan,
+        heSo: dvInfo.heSo,
+        soLuongQuyDoi: Math.round(d.soLuong * dvInfo.heSo * 1000) / 1000,
+        thanhTien,
+        loHangId: loInfo.id,
+        giaVon: loInfo.giaVon,
+      };
+    });
+
+    const tamTinhGoc = chiTietDaTinh.reduce((s, c) => s + c.thanhTien, 0);
+    const phiGiaoHang =
+      dho.hinhThuc === HinhThucNhanHangOnline.NHAN_TAI_QUAY || tamTinhGoc >= 200000 ? 0 : 15000;
+    const tongThanhToan = tamTinhGoc + phiGiaoHang;
+    const diemTich = Math.floor(tongThanhToan / 10000);
+
+    const xacNhanLuc =
+      dho.trangThai === TrangThaiDonHangOnline.DANG_CHUAN_BI ||
+      dho.trangThai === TrangThaiDonHangOnline.DANG_GIAO ||
+      dho.trangThai === TrangThaiDonHangOnline.HOAN_THANH
+        ? new Date(Math.min(thoiGianTao.getTime() + 8 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()))
+        : null;
+    const giaoHangLuc =
+      dho.trangThai === TrangThaiDonHangOnline.DANG_GIAO ||
+      dho.trangThai === TrangThaiDonHangOnline.HOAN_THANH
+        ? new Date(Math.min(thoiGianTao.getTime() + 20 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()))
+        : null;
+    const hoanThanhLuc =
+      dho.trangThai === TrangThaiDonHangOnline.HOAN_THANH
+        ? new Date(Math.min(thoiGianTao.getTime() + 45 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()))
+        : null;
+    const huyLuc =
+      dho.trangThai === TrangThaiDonHangOnline.DA_HUY
+        ? new Date(Math.min(thoiGianTao.getTime() + 10 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()))
+        : null;
+
+    const donMoi = await prisma.donHangOnline.create({
+      data: {
+        chi_nhanh_id: cnId,
+        ma_don: dho.maDon,
+        khach_hang_id: khachMap.get(dho.khachMa) ?? null,
+        ho_ten_nguoi_nhan: dho.hoTen,
+        so_dien_thoai: dho.sdt,
+        hinh_thuc_nhan: dho.hinhThuc,
+        dia_chi_giao: dho.diaChi ?? null,
+        khung_gio_nhan: 'Giao ngay trong 45 – 60 phút',
+        phuong_thuc_thanh_toan: dho.pt,
+        trang_thai: dho.trangThai,
+        trang_thai_thanh_toan: dho.trangThaiTt,
+        tam_tinh_goc: BigInt(tamTinhGoc),
+        giam_gia_dong: 0n,
+        giam_gia_hoa_don: 0n,
+        tong_giam_gia: 0n,
+        phi_giao_hang: BigInt(phiGiaoHang),
+        tong_thanh_toan: BigInt(tongThanhToan),
+        nguoi_xu_ly_id: xacNhanLuc ? kho02.id : null,
+        xac_nhan_luc: xacNhanLuc,
+        giao_hang_luc: giaoHangLuc,
+        hoan_thanh_luc: hoanThanhLuc,
+        huy_luc: huyLuc,
+        ly_do_huy: dho.lyDoHuy ?? null,
+        tao_luc: thoiGianTao,
+        tao_boi: 'SEED_DEMO',
+        chi_tiets: {
+          create: chiTietDaTinh.map((ct) => ({
+            chi_nhanh_id: cnId,
+            hang_hoa_id: ct.hangHoaId,
+            don_vi_id: ct.donViId,
+            ten_hang_snapshot: ct.tenHang,
+            ten_don_vi_snapshot: ct.tenDv,
+            so_luong: ct.soLuong,
+            he_so_quy_doi: ct.heSo,
+            so_luong_quy_doi: ct.soLuongQuyDoi,
+            don_gia_goc: BigInt(ct.donGia),
+            tien_giam_dong: 0n,
+            thanh_tien: BigInt(ct.thanhTien),
+          })),
+        },
+      },
+    });
+
+    // Nếu đơn HOAN_THANH -> tạo kèm HoaDon ONLINE (ca_id = null) để đồng bộ Báo cáo Doanh thu & P&L
+    if (dho.trangThai === TrangThaiDonHangOnline.HOAN_THANH && hoanThanhLuc) {
+      const maHdOnline = `HD-WEB-${dho.maDon}`;
+      const hdOnline = await prisma.hoaDon.create({
+        data: {
+          chi_nhanh_id: cnId,
+          ma_hd: maHdOnline,
+          thoi_gian: hoanThanhLuc,
+          nguoi_ban_id: kho02.id,
+          ca_id: null,
+          may_id: 'WEB-ONLINE',
+          kenh_ban: KenhBanHang.ONLINE,
+          phi_giao_hang: BigInt(phiGiaoHang),
+          don_hang_online_id: donMoi.id,
+          khach_hang_id: khachMap.get(dho.khachMa) ?? null,
+          tong_tien: BigInt(tamTinhGoc),
+          tien_giam: 0n,
+          tien_giam_voucher: 0n,
+          diem_dung: 0,
+          diem_tich: diemTich,
+          trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
+          tao_boi: 'SEED_DEMO',
+        },
+      });
+
+      for (const ct of chiTietDaTinh) {
+        const ctHd = await prisma.chiTietHoaDon.create({
+          data: {
+            hoa_don_id: hdOnline.id,
+            hang_hoa_id: ct.hangHoaId,
+            don_vi_id: ct.donViId,
+            so_luong: ct.soLuong,
+            don_gia: BigInt(ct.donGia),
+            thanh_tien: BigInt(ct.thanhTien),
+            tao_boi: 'SEED_DEMO',
+          },
+        });
+        await prisma.phanBoLo.create({
+          data: {
+            chi_tiet_id: ctHd.id,
+            lo_hang_id: ct.loHangId,
+            so_luong: ct.soLuongQuyDoi,
+            gia_von: BigInt(ct.giaVon),
+          },
+        });
+      }
+
+      const ttOnline = await prisma.thanhToan.create({
+        data: {
+          hoa_don_id: hdOnline.id,
+          phuong_thuc:
+            dho.pt === PhuongThucThanhToanOnline.COD
+              ? PhuongThucTT.TIEN_MAT
+              : PhuongThucTT.CHUYEN_KHOAN,
+          so_tien: BigInt(tongThanhToan),
+          thoi_gian: hoanThanhLuc,
+          tao_boi: 'SEED_DEMO',
+        },
+      });
+
+      if (dho.pt === PhuongThucThanhToanOnline.SEPAY_QR) {
+        await prisma.chuyenKhoanQR.create({
+          data: {
+            chi_nhanh_id: cnId,
+            ma_qr: `https://vietqr.app/img?bank=MB&acc=30092005382&amount=${tongThanhToan}&des=KM${dho.maDon.replace(/[^A-Z0-9]/g, '')}`,
+            noi_dung_ck: `KM${dho.maDon.replace(/[^A-Z0-9]/g, '')}`,
+            so_tien: BigInt(tongThanhToan),
+            trang_thai_qr: TrangThaiQR.XAC_NHAN_TU_DONG,
+            thoi_gian_het_han: new Date(
+              Math.min(thoiGianTao.getTime() + 15 * 60 * 1000, MOC_TRAN_AN_TOAN.getTime()),
+            ),
+            ma_giao_dich: `SEPAY-${dho.maDon}`,
+            tu_dong: true,
+            may_id: 'WEB-ONLINE',
+            thanh_toan_id: ttOnline.id,
+            hoa_don_id: hdOnline.id,
+            don_hang_online_id: donMoi.id,
+            tao_boi: 'SEED_DEMO',
+          },
+        });
+      }
+    }
+
+    dhoTaoMoi++;
+  }
+  console.log(`✓ Đã kiểm tra/tạo ${dsDonOnlineMau.length} đơn hàng Online (${dhoTaoMoi} mới).`);
+
+  // ============================================================================
+  // 17. BẢO VỆ HẬU KIỂM: Đảm bảo 100% dữ liệu SEED_DEMO <= MOC_HIEN_TAI
+  // ============================================================================
+  const [suaHd, suaCa, suaCb] = await Promise.all([
+    prisma.hoaDon.updateMany({
+      where: { chi_nhanh_id: cnId, tao_boi: 'SEED_DEMO', thoi_gian: { gt: MOC_HIEN_TAI } },
+      data: { thoi_gian: MOC_TRAN_AN_TOAN },
+    }),
+    prisma.caLamViec.updateMany({
+      where: { chi_nhanh_id: cnId, tao_boi: 'SEED_DEMO', thoi_gian_ket: { gt: MOC_HIEN_TAI } },
+      data: { thoi_gian_ket: MOC_TRAN_AN_TOAN },
+    }),
+    prisma.canhBao.updateMany({
+      where: { chi_nhanh_id: cnId, thoi_gian: { gt: MOC_HIEN_TAI } },
+      data: { thoi_gian: MOC_TRAN_AN_TOAN },
+    }),
+  ]);
+  if (suaHd.count + suaCa.count + suaCb.count > 0) {
+    console.log(
+      `✓ Đã tự động kẹp lại ${suaHd.count + suaCa.count + suaCb.count} mốc thời gian cũ vượt hiện tại về <= hiện tại.`,
+    );
+  }
+
+  console.log('=== HOÀN TẤT NẠP DỮ LIỆU DEMO ĐẦY ĐỦ THÀNH CÔNG (0 BẢN GHI VƯỢT HIỆN TẠI)! ===');
+  console.log(
+    'Tài khoản đăng nhập: admin / Admin@12345 (PIN: 123456) | thungan01, thungan02, kho01, kho02 / NhanVien@123',
+  );
 }
 
 main()

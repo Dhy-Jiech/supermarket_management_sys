@@ -14,7 +14,12 @@ import { DanhSachHangPos } from './components/DanhSachHangPos';
 import { KhuyenMaiPosView } from './components/KhuyenMaiPosView';
 import { ThanhTrenPos } from './components/ThanhTrenPos';
 import { TraCuuHangPosView } from './components/TraCuuHangPosView';
-import { KetCaModal, MoCaModal } from './modals/DangNhapVaCaModals';
+import {
+  CanhBaoKetCaTruocDangXuatModal,
+  KetCaModal,
+  MoCaModal,
+} from './modals/DangNhapVaCaModals';
+import { HuyHangPosModal } from './modals/HuyHangPosModal';
 import { KiemKePosModal } from './modals/KiemKePosModal';
 import { KiemThuPosModal } from './modals/KiemThuPosModal';
 import { MayQuetDienThoaiModal } from './modals/MayQuetDienThoaiModal';
@@ -68,9 +73,13 @@ export const PosBanHangView: React.FC = () => {
   const [tabHienTai, setTabHienTai] = useState<'BAN_HANG' | 'TRA_CUU' | 'KHUYEN_MAI'>('BAN_HANG');
   const [moGiamGiaTay, setMoGiamGiaTay] = useState(false);
   const [moKetCa, setMoKetCa] = useState(false);
+  const [moCanhBaoKetCaDangXuat, setMoCanhBaoKetCaDangXuat] = useState(false);
+  const [thongDiepChanDangXuat, setThongDiepChanDangXuat] = useState<string | undefined>(undefined);
+  const [tuDongDangXuatSauKetCa, setTuDongDangXuatSauKetCa] = useState(false);
   const [moHangDoi, setMoHangDoi] = useState(false);
   const [moNhanHang, setMoNhanHang] = useState(false);
   const [moKiemKe, setMoKiemKe] = useState(false);
+  const [moHuyHang, setMoHuyHang] = useState(false);
   const [moKiemThu, setMoKiemThu] = useState(false);
   const [moMayQuetDt, setMoMayQuetDt] = useState(false);
   const [phuongThucThanhToanMo, setPhuongThucThanhToanMo] =
@@ -145,12 +154,30 @@ export const PosBanHangView: React.FC = () => {
     !caHienTai ||
     moGiamGiaTay ||
     moKetCa ||
+    moCanhBaoKetCaDangXuat ||
     moHangDoi ||
     moNhanHang ||
     moKiemKe ||
+    moHuyHang ||
     moKiemThu ||
     moMayQuetDt ||
     phuongThucThanhToanMo !== null;
+
+  const xuLyBamDangXuat = async () => {
+    if (caHienTai && caHienTai.trangThai === 'DANG_MO') {
+      const maCa = caHienTai.maCa || caHienTai.id.slice(0, 8);
+      setThongDiepChanDangXuat(
+        `Bạn đang trong ca làm việc (${maCa}). Vui lòng thực hiện kết ca trước khi đăng xuất.`,
+      );
+      setMoCanhBaoKetCaDangXuat(true);
+      return;
+    }
+    const kq = await dangXuat();
+    if (!kq.thanhCong && kq.maLoi === 'DANG_MO_CA') {
+      setThongDiepChanDangXuat(kq.thongDiep);
+      setMoCanhBaoKetCaDangXuat(true);
+    }
+  };
 
   // Phím tắt Ctrl+K (Tra cứu kho) và Ctrl+M (Khuyến mãi) giữ nguyên giỏ hàng
   useEffect(() => {
@@ -230,16 +257,20 @@ export const PosBanHangView: React.FC = () => {
         onMoHangDoi={() => setMoHangDoi(true)}
         onMoNhanHang={() => setMoNhanHang(true)}
         onMoKiemKe={() => setMoKiemKe(true)}
+        onMoHuyHang={() => setMoHuyHang(true)}
         onMoKiemThu={() => setMoKiemThu(true)}
         onMoMayQuetDt={() => setMoMayQuetDt(true)}
         trangThaiMayQuetDt={trangThaiMayQuetDt}
-        onMoCaHoacKetCa={() => setMoKetCa(true)}
+        onMoCaHoacKetCa={() => {
+          setTuDongDangXuatSauKetCa(false);
+          setMoKetCa(true);
+        }}
         onDongBoDanhMuc={() => {
           void dongBoDanhMuc(true).then(() => {
             useGioHangStore.getState().lamMoiKhuyenMaiGioHang();
           });
         }}
-        onDangXuat={dangXuat}
+        onDangXuat={() => void xuLyBamDangXuat()}
       />
 
       {laOffline && (
@@ -417,8 +448,35 @@ export const PosBanHangView: React.FC = () => {
         </button>
       </footer>
 
-      {!caHienTai && <MoCaModal mayId={mayId} />}
-      {moKetCa && <KetCaModal onDong={() => setMoKetCa(false)} />}
+      {!caHienTai && !tuDongDangXuatSauKetCa && <MoCaModal mayId={mayId} />}
+      {moCanhBaoKetCaDangXuat && (
+        <CanhBaoKetCaTruocDangXuatModal
+          maCa={caHienTai?.maCa || caHienTai?.id?.slice(0, 8) || 'Hiện tại'}
+          thongDiep={thongDiepChanDangXuat}
+          onDong={() => setMoCanhBaoKetCaDangXuat(false)}
+          onKetCaNgay={() => {
+            setMoCanhBaoKetCaDangXuat(false);
+            setTuDongDangXuatSauKetCa(true);
+            setMoKetCa(true);
+          }}
+        />
+      )}
+      {moKetCa && (
+        <KetCaModal
+          tuDongDangXuat={tuDongDangXuatSauKetCa}
+          onDong={() => {
+            setMoKetCa(false);
+            setTuDongDangXuatSauKetCa(false);
+          }}
+          onHoanTatKetCa={() => {
+            setMoKetCa(false);
+            if (tuDongDangXuatSauKetCa) {
+              setTuDongDangXuatSauKetCa(false);
+              void dangXuat();
+            }
+          }}
+        />
+      )}
       {moGiamGiaTay && <GiamGiaTayModal onDong={() => setMoGiamGiaTay(false)} />}
       {phuongThucThanhToanMo && (
         <ThanhToanModal
@@ -429,6 +487,7 @@ export const PosBanHangView: React.FC = () => {
       {moHangDoi && <HangDoiOfflineModal onDong={() => setMoHangDoi(false)} />}
       <NhanHangPosModal mo={moNhanHang} onDong={() => setMoNhanHang(false)} />
       <KiemKePosModal mo={moKiemKe} onDong={() => setMoKiemKe(false)} />
+      <HuyHangPosModal mo={moHuyHang} laOffline={laOffline} onDong={() => setMoHuyHang(false)} />
       <KiemThuPosModal mo={moKiemThu} onDong={() => setMoKiemThu(false)} />
       <MayQuetDienThoaiModal mo={moMayQuetDt} onDong={() => setMoMayQuetDt(false)} />
     </div>

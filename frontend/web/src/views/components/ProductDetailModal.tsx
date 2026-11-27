@@ -10,7 +10,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import type { DonViSanPhamStorefront } from '@sieuthi/shared';
+import { tinhDoRongOInputSoLuong, type DonViSanPhamStorefront } from '@sieuthi/shared';
 import { dinhDangNgayVn, dinhDangSoLuong, dinhDangTienVnd } from '../../models/dinhDang';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
 import {
@@ -316,7 +316,7 @@ export const ProductDetailModal: React.FC = () => {
                         disabled={soLuongChon <= 1 || toiDaCoTheThemMoi <= 0}
                         onClick={() => setSoLuongChon((v) => Math.max(1, v - 1))}
                         aria-label="Giảm số lượng"
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#111827] shadow-xs transition hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#111827] shadow-xs transition hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Minus className="h-4 w-4" strokeWidth={1.75} />
                       </button>
@@ -330,7 +330,13 @@ export const ProductDetailModal: React.FC = () => {
                           setSoLuongChon(Math.max(1, Math.min(Math.max(1, toiDaCoTheThemMoi), val)));
                         }}
                         aria-label="Số lượng"
-                        className="tabular-nums w-14 bg-transparent text-center text-sm font-bold text-[#111827] focus:outline-none"
+                        style={{
+                          width: tinhDoRongOInputSoLuong(soLuongChon, {
+                            toiThieuCh: 4.8,
+                            demThemCh: 2.4,
+                          }),
+                        }}
+                        className="tabular-nums bg-transparent px-2 text-center text-sm font-bold text-[#111827] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                       <button
                         type="button"
@@ -339,7 +345,7 @@ export const ProductDetailModal: React.FC = () => {
                           setSoLuongChon((v) => Math.min(toiDaCoTheThemMoi, v + 1))
                         }
                         aria-label="Tăng số lượng"
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#111827] shadow-xs transition hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#111827] shadow-xs transition hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Plus className="h-4 w-4" strokeWidth={1.75} />
                       </button>

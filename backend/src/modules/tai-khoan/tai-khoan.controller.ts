@@ -4,6 +4,7 @@ import {
   Get,
   Patch,
   Body,
+  Headers,
   Param,
   Query,
   UseGuards,
@@ -49,8 +50,11 @@ export class TaiKhoanController {
   }
 
   @Post('auth/dang-xuat')
-  dangXuat(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
-    return this.taiKhoanService.dangXuat(nguoiDung.id);
+  dangXuat(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Headers('x-may-id') mayId?: string,
+  ) {
+    return this.taiKhoanService.dangXuat(nguoiDung.id, mayId);
   }
 
   @Post('auth/duyet-pin')

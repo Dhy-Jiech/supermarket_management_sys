@@ -1,4 +1,5 @@
 import React, { useState, type RefObject } from 'react';
+import { tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
   CreditCard,
   Gift,
@@ -358,6 +359,12 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
                           min="0.001"
                           aria-label={`Số lượng ${dong.tenHang}`}
                           className="pos-qty-input"
+                          style={{
+                            width: tinhDoRongOInputSoLuong(dong.soLuong, {
+                              toiThieuCh: 4.8,
+                              demThemCh: 2.4,
+                            }),
+                          }}
                           value={dong.soLuong}
                           onChange={(e) => {
                             const val = Number(e.target.value);

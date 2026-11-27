@@ -25,7 +25,7 @@ export class TaoKeHoachKiemKeDto {
   ngayKetThuc?: string;
 
   @ApiPropertyOptional({
-    description: 'Loại kiểm kê (NHANH hoặc CHI_TIET). Mặc định lấy theo nhóm hàng',
+    description: 'Kiểu kiểm kê (tùy chọn giữ tương thích ngược; hệ thống mặc định chuẩn hóa 1 luồng CHI_TIET theo lô FEFO)',
     enum: KieuKiemKe,
   })
   @IsOptional()
@@ -68,7 +68,10 @@ export class TaoPhieuKiemKeDto {
   @IsString()
   khuVuc?: string;
 
-  @ApiPropertyOptional({ description: 'Kiểu kiểm kê (NHANH hoặc CHI_TIET theo lô FEFO)', enum: KieuKiemKe })
+  @ApiPropertyOptional({
+    description: 'Kiểu kiểm kê (tùy chọn giữ tương thích ngược; hệ thống luôn dùng luồng thống nhất CHI_TIET theo lô FEFO)',
+    enum: KieuKiemKe,
+  })
   @IsOptional()
   @IsEnum(KieuKiemKe)
   loaiKiemKe?: KieuKiemKe;

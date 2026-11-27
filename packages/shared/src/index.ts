@@ -14,3 +14,4 @@ export * from './types/may-quet-khong-day.js';
 export * from './design-system/tokens.js';
 export * from './hinh-anh/anh-san-pham.js';
 export * from './types/don-hang-online.js';
+export * from './utils/do-rong-so-luong.js';

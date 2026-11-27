@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { layNhanTrangThaiDonHang } from '@sieuthi/shared';
+import { layNhanTrangThaiDonHang, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import { Inbox, Plus, Trash2, X } from 'lucide-react';
 import { useNhanHangPosStore } from '../../viewmodels/useNhanHangPosStore';
 
@@ -176,8 +176,13 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                             type="number"
                             min={0}
                             step="any"
-                            className="pos-input"
-                            style={{ width: 72 }}
+                            className="pos-input pos-qty-auto"
+                            style={{
+                              width: tinhDoRongOInputSoLuong(d.slThucNhan, {
+                                toiThieuCh: 6,
+                                demThemCh: 2.6,
+                              }),
+                            }}
                             value={d.slThucNhan}
                             onChange={(e) =>
                               capNhatDong(d.key, { slThucNhan: Number(e.target.value || 0) })
@@ -185,14 +190,19 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                           />
                         </td>
                         <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                             <input
                               type="number"
                               min={0}
                               max={d.slThucNhan}
                               step="any"
-                              className="pos-input"
-                              style={{ width: 56 }}
+                              className="pos-input pos-qty-auto"
+                              style={{
+                                width: tinhDoRongOInputSoLuong(d.slLoi, {
+                                  toiThieuCh: 5.2,
+                                  demThemCh: 2.6,
+                                }),
+                              }}
                               value={d.slLoi}
                               onChange={(e) =>
                                 capNhatDong(d.key, { slLoi: Number(e.target.value || 0) })

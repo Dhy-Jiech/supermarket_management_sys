@@ -193,7 +193,7 @@ export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
           </div>
         </div>
         <div className="pos-modal-footer">
-          <button type="button" className="btn" onClick={dangXuat}>
+          <button type="button" className="btn" onClick={() => void dangXuat()}>
             Đăng xuất
           </button>
           <button type="submit" className="btn btn-primary" disabled={dangTai}>
@@ -205,11 +205,112 @@ export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
   );
 };
 
-interface KetCaModalProps {
+interface CanhBaoKetCaTruocDangXuatModalProps {
+  maCa: string;
+  thongDiep?: string;
   onDong: () => void;
+  onKetCaNgay: () => void;
 }
 
-export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
+export const CanhBaoKetCaTruocDangXuatModal: React.FC<CanhBaoKetCaTruocDangXuatModalProps> = ({
+  maCa,
+  thongDiep,
+  onDong,
+  onKetCaNgay,
+}) => {
+  useEffect(() => {
+    const xuLyEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDong();
+    };
+    window.addEventListener('keydown', xuLyEsc);
+    return () => window.removeEventListener('keydown', xuLyEsc);
+  }, [onDong]);
+
+  return (
+    <div
+      className="pos-modal-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="pos-warn-logout-title"
+      aria-describedby="pos-warn-logout-desc"
+    >
+      <div className="pos-modal" style={{ maxWidth: 460 }}>
+        <div className="pos-modal-header">
+          <div
+            id="pos-warn-logout-title"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontWeight: 700,
+              color: '#B45309',
+            }}
+          >
+            <AlertTriangle size={18} color="#D97706" />
+            <span>Cần kết ca trước khi đăng xuất</span>
+          </div>
+          <button type="button" className="btn" onClick={onDong} aria-label="Đóng">
+            <X size={15} />
+          </button>
+        </div>
+        <div className="pos-modal-body">
+          <p
+            id="pos-warn-logout-desc"
+            style={{
+              margin: 0,
+              fontSize: 14,
+              lineHeight: 1.55,
+              color: 'var(--ds-text-primary)',
+            }}
+          >
+            {thongDiep ||
+              `Bạn đang trong ca làm việc (${maCa}). Vui lòng thực hiện kết ca trước khi đăng xuất.`}
+          </p>
+          <div
+            style={{
+              marginTop: 12,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'rgba(100, 156, 28, 0.08)',
+              border: '1px solid rgba(100, 156, 28, 0.25)',
+              fontSize: 12.5,
+              color: 'var(--ds-text-secondary)',
+              lineHeight: 1.45,
+            }}
+          >
+            Sau khi hoàn tất kiểm đếm &amp; kết ca thành công, hệ thống sẽ tự động đăng xuất an toàn cho bạn.
+          </div>
+        </div>
+        <div className="pos-modal-footer">
+          <button type="button" className="btn" onClick={onDong}>
+            Để sau
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            autoFocus
+            onClick={onKetCaNgay}
+          >
+            <Wallet size={15} />
+            <span>Kết ca ngay</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface KetCaModalProps {
+  onDong: () => void;
+  tuDongDangXuat?: boolean;
+  onHoanTatKetCa?: () => void;
+}
+
+export const KetCaModal: React.FC<KetCaModalProps> = ({
+  onDong,
+  tuDongDangXuat = false,
+  onHoanTatKetCa,
+}) => {
   const { ketCa, giaiTrinhCa, ketQuaKetCa, dongKetQuaKetCa, dangTai, loi, xoaLoi } = useAuthCaStore();
   const [tienMatDem, setTienMatDem] = useState('');
   const [chuyenKhoanDem, setChuyenKhoanDem] = useState('');
@@ -244,13 +345,22 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
     const ok = await giaiTrinhCa(payload);
     if (ok) {
       dongKetQuaKetCa();
-      onDong();
+      if (onHoanTatKetCa) {
+        onHoanTatKetCa();
+      } else {
+        onDong();
+      }
     }
   };
 
   const xuLyDong = () => {
+    const daKetCaThanhCong = Boolean(ketQuaKetCa && dongVuotNguong.length === 0);
     dongKetQuaKetCa();
-    onDong();
+    if (daKetCaThanhCong && onHoanTatKetCa) {
+      onHoanTatKetCa();
+    } else {
+      onDong();
+    }
   };
 
   return (
@@ -266,6 +376,22 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
         {!ketQuaKetCa ? (
           <form onSubmit={xuLyKetCa}>
             <div className="pos-modal-body">
+              {tuDongDangXuat && (
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(100, 156, 28, 0.1)',
+                    border: '1px solid rgba(100, 156, 28, 0.3)',
+                    color: 'var(--ds-accent-text)',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    marginBottom: 12,
+                  }}
+                >
+                  Hệ thống sẽ tự động đăng xuất ngay sau khi bạn hoàn tất kết ca.
+                </div>
+              )}
               <p style={{ marginTop: 0, fontSize: 13, color: '#475569' }}>
                 Nhập chính xác số tiền thực tế đếm được trong ngăn kéo (hệ thống ẩn số liệu sổ sách cho đến khi bạn xác nhận).
               </p>
@@ -436,11 +562,15 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({ onDong }) => {
             <div className="pos-modal-footer">
               {dongVuotNguong.length > 0 ? (
                 <button type="submit" className="btn btn-primary" disabled={dangTai}>
-                  {dangTai ? 'Đang gửi...' : 'Gửi giải trình'}
+                  {dangTai
+                    ? 'Đang gửi...'
+                    : tuDongDangXuat
+                      ? 'Gửi giải trình & Đăng xuất'
+                      : 'Gửi giải trình'}
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={xuLyDong}>
-                  Hoàn tất
+                  {tuDongDangXuat ? 'Hoàn tất & Đăng xuất' : 'Hoàn tất'}
                 </button>
               )}
             </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { layNhanTrangThaiDonHang } from '@sieuthi/shared';
+import { layNhanTrangThaiDonHang, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
   Alert,
   Button,
@@ -464,7 +464,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
             },
             {
               title: 'Tổng SL giao tới',
-              width: 115,
+              width: 135,
               render: (_, r) => {
                 const heSo = r.heSoQuyDoi ?? 1;
                 return (
@@ -472,7 +472,14 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
                     <InputNumber
                       min={0}
                       step={1}
-                      style={{ width: '100%' }}
+                      className="tabular-nums"
+                      style={{
+                        width: '100%',
+                        minWidth: tinhDoRongOInputSoLuong(r.slThucNhan, {
+                          toiThieuCh: 7,
+                          demThemCh: 3.5,
+                        }),
+                      }}
                       value={r.slThucNhan}
                       onChange={(v) => capNhatDong(r.key, { slThucNhan: Number(v ?? 0) })}
                     />
@@ -487,18 +494,25 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
             },
             {
               title: 'SL lỗi (trả ngay)',
-              width: 155,
+              width: 185,
               render: (_, r) => (
                 <Space.Compact style={{ width: '100%' }}>
                   <InputNumber
                     min={0}
                     max={r.slThucNhan}
-                    style={{ width: 65 }}
+                    className="tabular-nums"
+                    style={{
+                      width: tinhDoRongOInputSoLuong(r.slLoi, {
+                        toiThieuCh: 7,
+                        demThemCh: 3.5,
+                      }),
+                      minWidth: 78,
+                    }}
                     value={r.slLoi}
                     onChange={(v) => capNhatDong(r.key, { slLoi: Number(v ?? 0) })}
                   />
                   <Select
-                    style={{ width: 85 }}
+                    style={{ width: 85, flexShrink: 0 }}
                     value={r.loaiLoi}
                     disabled={r.slLoi <= 0}
                     onChange={(v) => capNhatDong(r.key, { loaiLoi: v })}

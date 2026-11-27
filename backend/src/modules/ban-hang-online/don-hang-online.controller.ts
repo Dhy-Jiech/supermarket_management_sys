@@ -6,10 +6,13 @@ import {
   Patch,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  NguoiDungHienTai,
+  type ThongTinNguoiDung,
+} from '../../common/decorators/nguoi-dung-hien-tai.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
 import { Quyen } from '../../common/decorators/quyen.decorator';
@@ -29,22 +32,22 @@ export class DonHangOnlineController {
   @Get('thong-ke-nhanh')
   @Quyen('don_online.xu_ly')
   @ApiOperation({ summary: 'Số lượng đơn hàng online đang chờ xử lý để hiển thị badge Sidebar' })
-  layThongKeNhanh(@Req() req: any) {
-    return this.banHangOnlineService.layThongKeNhanhQuanTri(req.user.chiNhanhId);
+  layThongKeNhanh(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
+    return this.banHangOnlineService.layThongKeNhanhQuanTri(nguoiDung.chiNhanhId);
   }
 
   @Get()
   @Quyen('don_online.xu_ly')
   @ApiOperation({ summary: 'Danh sách đơn hàng đặt từ Website Online kèm bộ lọc trạng thái và tìm kiếm' })
   layDanhSach(
-    @Req() req: any,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('trangThai') trangThai?: string,
     @Query('trangThaiThanhToan') trangThaiThanhToan?: string,
     @Query('tuKhoa') tuKhoa?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.banHangOnlineService.layDanhSachDonQuanTri(req.user.chiNhanhId, {
+    return this.banHangOnlineService.layDanhSachDonQuanTri(nguoiDung.chiNhanhId, {
       trangThai,
       trangThaiThanhToan,
       tuKhoa,
@@ -56,8 +59,11 @@ export class DonHangOnlineController {
   @Get(':id')
   @Quyen('don_online.xu_ly')
   @ApiOperation({ summary: 'Xem chi tiết đơn hàng online' })
-  layChiTiet(@Req() req: any, @Param('id') id: string) {
-    return this.banHangOnlineService.layChiTietDonQuanTri(req.user.chiNhanhId, id);
+  layChiTiet(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+  ) {
+    return this.banHangOnlineService.layChiTietDonQuanTri(nguoiDung.chiNhanhId, id);
   }
 
   @Patch(':id/trang-thai')
@@ -67,14 +73,14 @@ export class DonHangOnlineController {
       'Chuyển trạng thái đơn online (Xác nhận chuẩn bị -> Đang giao -> Hoàn thành [trừ kho FEFO + tạo HoaDon ONLINE] / Hủy đơn)',
   })
   chuyenTrangThai(
-    @Req() req: any,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Param('id') id: string,
     @Body() dto: CapNhatTrangThaiDonOnlineDto,
   ) {
     return this.banHangOnlineService.chuyenTrangThaiDonQuanTri(
-      req.user.chiNhanhId,
-      req.user.sub || req.user.id,
-      req.user.vaiTroMa || req.user.vaiTro || 'NHAN_VIEN',
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
+      nguoiDung.vaiTroMa || 'NHAN_VIEN',
       id,
       dto,
     );
@@ -84,13 +90,13 @@ export class DonHangOnlineController {
   @Quyen('don_online.xu_ly')
   @ApiOperation({ summary: 'Xác nhận thủ công đã nhận tiền chuyển khoản cho đơn SEPAY_QR (bắt buộc nhập lý do)' })
   xacNhanThanhToanTay(
-    @Req() req: any,
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Param('id') id: string,
     @Body() dto: XacNhanThanhToanTayDonOnlineDto,
   ) {
     return this.banHangOnlineService.xacNhanThanhToanTayDonOnline(
-      req.user.chiNhanhId,
-      req.user.sub || req.user.id,
+      nguoiDung.chiNhanhId,
+      nguoiDung.id,
       id,
       dto,
     );

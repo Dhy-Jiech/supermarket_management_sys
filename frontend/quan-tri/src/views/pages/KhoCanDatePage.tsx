@@ -4,12 +4,17 @@ import {
   CloseOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
+  PlusOutlined,
   SearchOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
-import { layNhanTrangThai } from '@sieuthi/shared';
+import { layNhanTrangThai, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
+  Alert,
   Button,
   Card,
+  Descriptions,
   Form,
   Input,
   InputNumber,
@@ -19,8 +24,11 @@ import {
   Space,
   Tabs,
   Table,
+  Tag,
   Typography,
+  message,
 } from 'antd';
+import { quanTriApi } from '../../models/services/quanTriApi';
 import type { CanhBaoKhoQt, LoHangQt, PhieuHuyHangQt, TonKhoQt } from '../../models/types';
 import {
   dinhDangNgayGioVn,
@@ -28,8 +36,25 @@ import {
   dinhDangSoLuong,
   dinhDangTienVnd,
 } from '../../models/utils/dinhDang';
+import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { useKhoCanDateQueries } from '../../viewmodels/useQuanTriQueries';
 import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
+
+interface DongLapPhieuHuy {
+  loHangId: string;
+  maLo: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  hanSuDung: string | null;
+  trangThaiLo: string;
+  slTon: number;
+  giaVon: number;
+  soLuong: number;
+  lyDoChiTiet: 'HET_HAN' | 'LOI';
+}
+
+type ChiTietPhieuHuyView = Awaited<ReturnType<typeof quanTriApi.layChiTietPhieuHuyHang>>;
 
 interface KhoCanDatePageProps {
   tabBanDau?: string;
@@ -40,6 +65,9 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
   tabBanDau,
   thongBaoNoiBatId,
 }) => {
+  const { coQuyen } = useAuthQuanTri();
+  const coQuyenDuyetKho = coQuyen('kho.duyet');
+
   const {
     tonKho,
     loHang,
@@ -49,6 +77,7 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
     danhDauDaXem,
     xoaCanhBao,
     xoaHangLoatCanhBao,
+    taoPhieuHuy,
     xacNhanHuy,
     huyPhieuHuy,
   } = useKhoCanDateQueries();
@@ -75,6 +104,132 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
   const [trangLo, setTrangLo] = useState(1);
   const [loSuaCanhBao, setLoSuaCanhBao] = useState<LoHangQt | null>(null);
   const [formLo] = Form.useForm();
+
+  // State lập & xem chi tiết Phiếu hủy hàng (FR-KHO-07)
+  const [moLapPhieuHuy, setMoLapPhieuHuy] = useState(false);
+  const [lyDoPhieuHuy, setLyDoPhieuHuy] = useState('');
+  const [dsDongHuy, setDsDongHuy] = useState<DongLapPhieuHuy[]>([]);
+  const [loThemHuyId, setLoThemHuyId] = useState<string | undefined>(undefined);
+  const [chiTietHuyXem, setChiTietHuyXem] = useState<ChiTietPhieuHuyView | null>(null);
+  const [dangTaiChiTietHuy, setDangTaiChiTietHuy] = useState(false);
+
+  const dsLoConTon = useMemo(
+    () => (loHang.data || []).filter((l) => l.slTon > 0),
+    [loHang.data],
+  );
+
+  const dsLoHetHanConTon = useMemo(
+    () => dsLoConTon.filter((l) => l.trangThai === 'HET_HAN'),
+    [dsLoConTon],
+  );
+
+  const chuyenLoSangDongHuy = (lo: LoHangQt): DongLapPhieuHuy => ({
+    loHangId: lo.id,
+    maLo: lo.maLo,
+    maHang: lo.maHang,
+    tenHang: lo.tenHang,
+    donViCoSo: lo.donViCoSo,
+    hanSuDung: lo.hanSuDung,
+    trangThaiLo: lo.trangThai,
+    slTon: lo.slTon,
+    giaVon: lo.giaNhap,
+    soLuong: lo.slTon,
+    lyDoChiTiet: lo.trangThai === 'HET_HAN' ? 'HET_HAN' : 'LOI',
+  });
+
+  const moModalHuyChoMotLo = (lo: LoHangQt) => {
+    setDsDongHuy([chuyenLoSangDongHuy(lo)]);
+    setLyDoPhieuHuy(
+      lo.trangThai === 'HET_HAN'
+        ? `Hủy lô quá hạn ${lo.maLo} (${lo.tenHang})`
+        : `Hủy hàng hỏng/lỗi lô ${lo.maLo} (${lo.tenHang})`,
+    );
+    setLoThemHuyId(undefined);
+    setMoLapPhieuHuy(true);
+  };
+
+  const moModalHuyTatCaLoHetHan = () => {
+    if (dsLoHetHanConTon.length === 0) {
+      message.info('Hiện không có lô quá hạn nào còn tồn kho.');
+      return;
+    }
+    setDsDongHuy(dsLoHetHanConTon.map(chuyenLoSangDongHuy));
+    setLyDoPhieuHuy(
+      `Hủy toàn bộ ${dsLoHetHanConTon.length} lô hàng đã quá hạn sử dụng`,
+    );
+    setLoThemHuyId(undefined);
+    setMoLapPhieuHuy(true);
+  };
+
+  const moModalLapPhieuHuyMoi = () => {
+    setDsDongHuy([]);
+    setLyDoPhieuHuy('');
+    setLoThemHuyId(undefined);
+    setMoLapPhieuHuy(true);
+  };
+
+  const themLoVaoPhieuHuy = (loId?: string) => {
+    if (!loId) return;
+    const lo = dsLoConTon.find((x) => x.id === loId);
+    if (!lo) return;
+    if (dsDongHuy.some((d) => d.loHangId === lo.id)) {
+      message.warning(`Lô ${lo.maLo} đã có trong danh sách hủy`);
+      return;
+    }
+    setDsDongHuy((prev) => [...prev, chuyenLoSangDongHuy(lo)]);
+    setLoThemHuyId(undefined);
+  };
+
+  const tongHaoHutDuKien = useMemo(
+    () =>
+      dsDongHuy.reduce((tong, d) => tong + Math.round((d.soLuong || 0) * (d.giaVon || 0)), 0),
+    [dsDongHuy],
+  );
+
+  const guiPhieuHuyHang = async (xacNhanNgay: boolean) => {
+    if (dsDongHuy.length === 0) {
+      message.warning('Vui lòng chọn ít nhất 1 lô hàng cần hủy');
+      return;
+    }
+    const dongKhongHopLe = dsDongHuy.find(
+      (d) => !Number.isFinite(d.soLuong) || d.soLuong <= 0 || d.soLuong > d.slTon,
+    );
+    if (dongKhongHopLe) {
+      message.error(
+        `Số lượng hủy của lô ${dongKhongHopLe.maLo} phải nằm trong khoảng (0, ${dongKhongHopLe.slTon}]`,
+      );
+      return;
+    }
+    await taoPhieuHuy.mutateAsync({
+      lyDo:
+        lyDoPhieuHuy.trim() ||
+        (dsDongHuy.every((d) => d.lyDoChiTiet === 'HET_HAN')
+          ? 'Hủy hàng hết hạn sử dụng'
+          : 'Hủy hàng lỗi / hỏng theo kiểm tra kho'),
+      dong: dsDongHuy.map((d) => ({
+        loHangId: d.loHangId,
+        soLuong: Number(d.soLuong),
+        lyDoChiTiet: d.lyDoChiTiet,
+      })),
+      xacNhanNgay,
+    });
+    setMoLapPhieuHuy(false);
+    setDsDongHuy([]);
+    setLyDoPhieuHuy('');
+    setTabDangChon('phieu-huy');
+  };
+
+  const moChiTietPhieuHuy = async (id: string) => {
+    setDangTaiChiTietHuy(true);
+    try {
+      const ct = await quanTriApi.layChiTietPhieuHuyHang(id);
+      setChiTietHuyXem(ct);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể tải chi tiết phiếu hủy');
+    } finally {
+      setDangTaiChiTietHuy(false);
+    }
+  };
 
   const chuanHoaTim = (s: string) =>
     s
@@ -227,6 +382,24 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
               </Button>
             )}
           </Space>
+          <Space wrap>
+            {dsLoHetHanConTon.length > 0 && (
+              <Button
+                danger
+                icon={<WarningOutlined />}
+                onClick={moModalHuyTatCaLoHetHan}
+              >
+                Hủy nhanh lô hết hạn ({dsLoHetHanConTon.length})
+              </Button>
+            )}
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={moModalLapPhieuHuyMoi}
+            >
+              Lập phiếu hủy hàng
+            </Button>
+          </Space>
         </div>
 
         <Tabs
@@ -300,21 +473,35 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                     },
                     {
                       title: 'Thao tác',
-                      width: 110,
+                      width: 195,
+                      fixed: 'right',
                       render: (_, r) => (
-                        <Button
-                          size="small"
-                          icon={<EditOutlined />}
-                          onClick={() => {
-                            setLoSuaCanhBao(r);
-                            formLo.setFieldsValue({
-                              mucCanhBao1: r.mucCanhBao1 ?? 30,
-                              mucCanhBao2: r.mucCanhBao2 ?? 7,
-                            });
-                          }}
-                        >
-                          Sửa CB
-                        </Button>
+                        <Space size={6}>
+                          <Button
+                            size="small"
+                            icon={<EditOutlined />}
+                            onClick={() => {
+                              setLoSuaCanhBao(r);
+                              formLo.setFieldsValue({
+                                mucCanhBao1: r.mucCanhBao1 ?? 30,
+                                mucCanhBao2: r.mucCanhBao2 ?? 7,
+                              });
+                            }}
+                          >
+                            Sửa CB
+                          </Button>
+                          {r.slTon > 0 && (
+                            <Button
+                              size="small"
+                              danger
+                              type={r.trangThai === 'HET_HAN' ? 'primary' : 'default'}
+                              icon={<DeleteOutlined />}
+                              onClick={() => moModalHuyChoMotLo(r)}
+                            >
+                              Hủy lô
+                            </Button>
+                          )}
+                        </Space>
                       ),
                     },
                   ]}
@@ -520,30 +707,61 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                     },
                     {
                       title: 'Thao tác',
-                      width: 165,
-                      render: (_, r) =>
-                        r.trangThai === 'CHO_XAC_NHAN' ? (
-                          <Space size={4}>
-                            <Popconfirm
-                              title="Xác nhận hủy lô hàng này và trừ tồn kho?"
-                              onConfirm={() => xacNhanHuy.mutate(r.id)}
+                      width: 245,
+                      fixed: 'right',
+                      render: (_, r) => {
+                        const dangChoDuyet =
+                          r.trangThai === 'CHO_DUYET' || r.trangThai === 'CHO_XAC_NHAN';
+                        return (
+                          <Space size={6}>
+                            <Button
+                              size="small"
+                              icon={<EyeOutlined />}
+                              loading={dangTaiChiTietHuy}
+                              onClick={() => void moChiTietPhieuHuy(r.id)}
                             >
-                              <Button size="small" type="primary" icon={<CheckOutlined />}>
-                                Xác nhận
-                              </Button>
-                            </Popconfirm>
-                            <Popconfirm
-                              title="Hủy bỏ phiếu này?"
-                              onConfirm={() => huyPhieuHuy.mutate(r.id)}
-                            >
-                              <Button size="small" danger icon={<CloseOutlined />}>
-                                Hủy
-                              </Button>
-                            </Popconfirm>
+                              Chi tiết
+                            </Button>
+                            {dangChoDuyet && coQuyenDuyetKho && (
+                              <Popconfirm
+                                title="Xác nhận hủy lô hàng này và trừ tồn kho?"
+                                description="Hệ thống sẽ trừ tồn các lô tương ứng và ghi nhận chi phí hao hụt vào báo cáo P&L."
+                                okText="Xác nhận hủy"
+                                okButtonProps={{ danger: true }}
+                                cancelText="Đóng"
+                                onConfirm={() => xacNhanHuy.mutate(r.id)}
+                              >
+                                <Button
+                                  size="small"
+                                  type="primary"
+                                  icon={<CheckOutlined />}
+                                  loading={xacNhanHuy.isPending}
+                                >
+                                  Xác nhận
+                                </Button>
+                              </Popconfirm>
+                            )}
+                            {dangChoDuyet && (
+                              <Popconfirm
+                                title="Hủy bỏ phiếu này?"
+                                okText="Hủy phiếu"
+                                okButtonProps={{ danger: true }}
+                                cancelText="Đóng"
+                                onConfirm={() => huyPhieuHuy.mutate(r.id)}
+                              >
+                                <Button
+                                  size="small"
+                                  danger
+                                  icon={<CloseOutlined />}
+                                  loading={huyPhieuHuy.isPending}
+                                >
+                                  Hủy
+                                </Button>
+                              </Popconfirm>
+                            )}
                           </Space>
-                        ) : (
-                          '—'
-                        ),
+                        );
+                      },
                     },
                   ]}
                 />
@@ -568,6 +786,338 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* Modal Lập phiếu hủy hàng hết hạn / hàng lỗi (FR-KHO-07) */}
+      <Modal
+        title="Lập phiếu hủy hàng hết hạn / hư hỏng (FR-KHO-07)"
+        open={moLapPhieuHuy}
+        onCancel={() => setMoLapPhieuHuy(false)}
+        width={920}
+        footer={
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
+            <div style={{ fontSize: 13.5 }}>
+              Tổng chi phí hao hụt dự kiến:{' '}
+              <strong className="so-tien" style={{ color: '#DC2626', fontSize: 16 }}>
+                {dinhDangTienVnd(tongHaoHutDuKien)}
+              </strong>
+            </div>
+            <Space wrap>
+              <Button onClick={() => setMoLapPhieuHuy(false)}>Đóng</Button>
+              <Button
+                disabled={dsDongHuy.length === 0}
+                loading={taoPhieuHuy.isPending}
+                onClick={() => void guiPhieuHuyHang(false)}
+              >
+                Lập phiếu chờ duyệt
+              </Button>
+              {coQuyenDuyetKho && (
+                <Popconfirm
+                  title="Lập & Xác nhận hủy hàng ngay?"
+                  description="Tồn kho của các lô đã chọn sẽ bị trừ ngay lập tức và ghi nhận chi phí hao hụt vào Báo cáo Tài chính (P&L)."
+                  okText="Xác nhận hủy ngay"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Quay lại"
+                  onConfirm={() => void guiPhieuHuyHang(true)}
+                >
+                  <Button
+                    type="primary"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={dsDongHuy.length === 0}
+                    loading={taoPhieuHuy.isPending}
+                  >
+                    Lập &amp; Xác nhận hủy ngay
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Alert
+            type="warning"
+            showIcon
+            message="Hủy lô hàng sẽ trừ tồn kho theo đúng lô FEFO và ghi nhận chi phí hao hụt vào Báo cáo Lãi/Lỗ (P&L)"
+            description="Lô đã hết hạn không thể bán tại POS hoặc Website. Bạn có thể hủy từng lô hoặc bấm nút gom nhanh toàn bộ lô quá hạn."
+          />
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Select
+              showSearch
+              allowClear
+              placeholder="Chọn thêm lô hàng còn tồn để đưa vào phiếu hủy..."
+              style={{ flex: 1, minWidth: 320 }}
+              optionFilterProp="label"
+              value={loThemHuyId}
+              onChange={(v) => themLoVaoPhieuHuy(v)}
+              options={dsLoConTon
+                .filter((l) => !dsDongHuy.some((d) => d.loHangId === l.id))
+                .map((l) => ({
+                  value: l.id,
+                  label: `${l.tenHang} · Lô ${l.maLo} · Tồn ${l.slTon} ${l.donViCoSo} · HSD ${l.hanSuDung ? dinhDangNgayVn(l.hanSuDung) : '—'} (${layNhanTrangThai(l.trangThai).nhan})`,
+                }))}
+            />
+            {dsLoHetHanConTon.length > 0 && (
+              <Button
+                danger
+                icon={<WarningOutlined />}
+                onClick={() => {
+                  setDsDongHuy((prev) => {
+                    const daCo = new Set(prev.map((x) => x.loHangId));
+                    const moi = dsLoHetHanConTon
+                      .filter((l) => !daCo.has(l.id))
+                      .map(chuyenLoSangDongHuy);
+                    return [...prev, ...moi];
+                  });
+                }}
+              >
+                Gom tất cả lô hết hạn ({dsLoHetHanConTon.length})
+              </Button>
+            )}
+          </div>
+
+          <Table<DongLapPhieuHuy>
+            size="small"
+            rowKey="loHangId"
+            pagination={false}
+            dataSource={dsDongHuy}
+            scroll={{ y: 300, x: 760 }}
+            locale={{
+              emptyText: 'Chưa chọn lô hàng nào. Hãy chọn lô ở ô trên hoặc bấm "Gom tất cả lô hết hạn".',
+            }}
+            columns={[
+              {
+                title: 'Sản phẩm & Lô',
+                key: 'sp',
+                render: (_, r) => (
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{r.tenHang}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                      Lô: <strong>{r.maLo}</strong> · HSD:{' '}
+                      {r.hanSuDung ? dinhDangNgayVn(r.hanSuDung) : 'Không HSD'}{' '}
+                      <Tag
+                        color={r.trangThaiLo === 'HET_HAN' ? 'red' : 'orange'}
+                        style={{ marginLeft: 4 }}
+                      >
+                        {layNhanTrangThai(r.trangThaiLo).nhan}
+                      </Tag>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                title: 'Tồn lô',
+                width: 95,
+                align: 'right',
+                render: (_, r) => (
+                  <span className="so-tien">
+                    {dinhDangSoLuong(r.slTon)} {r.donViCoSo}
+                  </span>
+                ),
+              },
+              {
+                title: 'Số lượng hủy',
+                width: 140,
+                render: (_, r) => (
+                  <InputNumber
+                    min={0.001}
+                    max={r.slTon}
+                    step={1}
+                    className="tabular-nums"
+                    style={{
+                      width: '100%',
+                      minWidth: tinhDoRongOInputSoLuong(r.soLuong, {
+                        toiThieuCh: 7,
+                        demThemCh: 3.5,
+                      }),
+                    }}
+                    value={r.soLuong}
+                    onChange={(v) =>
+                      setDsDongHuy((prev) =>
+                        prev.map((item) =>
+                          item.loHangId === r.loHangId
+                            ? { ...item, soLuong: Number(v ?? 0) }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                ),
+              },
+              {
+                title: 'Phân loại lý do',
+                width: 145,
+                render: (_, r) => (
+                  <Select
+                    size="small"
+                    style={{ width: '100%' }}
+                    value={r.lyDoChiTiet}
+                    onChange={(v) =>
+                      setDsDongHuy((prev) =>
+                        prev.map((item) =>
+                          item.loHangId === r.loHangId ? { ...item, lyDoChiTiet: v } : item,
+                        ),
+                      )
+                    }
+                    options={[
+                      { value: 'HET_HAN', label: 'Hết hạn sử dụng' },
+                      { value: 'LOI', label: 'Hỏng / Lỗi bao bì' },
+                    ]}
+                  />
+                ),
+              },
+              {
+                title: 'Hao hụt vốn',
+                width: 125,
+                align: 'right',
+                render: (_, r) => (
+                  <strong className="so-tien" style={{ color: '#DC2626' }}>
+                    {dinhDangTienVnd(Math.round((r.soLuong || 0) * (r.giaVon || 0)))}
+                  </strong>
+                ),
+              },
+              {
+                title: '',
+                width: 44,
+                render: (_, r) => (
+                  <Button
+                    size="small"
+                    type="text"
+                    danger
+                    aria-label={`Bỏ lô ${r.maLo}`}
+                    icon={<DeleteOutlined />}
+                    onClick={() =>
+                      setDsDongHuy((prev) => prev.filter((x) => x.loHangId !== r.loHangId))
+                    }
+                  />
+                ),
+              },
+            ]}
+          />
+
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
+              Lý do lập phiếu hủy hàng
+            </div>
+            <Input.TextArea
+              rows={2}
+              value={lyDoPhieuHuy}
+              onChange={(e) => setLyDoPhieuHuy(e.target.value)}
+              placeholder="Ví dụ: Hủy toàn bộ lô sữa quá hạn sử dụng theo đợt rà soát định kỳ..."
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Xem chi tiết Phiếu hủy hàng */}
+      <Modal
+        title={
+          chiTietHuyXem
+            ? `Chi tiết Phiếu hủy hàng — ${chiTietHuyXem.maPhieu}`
+            : 'Chi tiết phiếu hủy hàng'
+        }
+        open={Boolean(chiTietHuyXem)}
+        onCancel={() => setChiTietHuyXem(null)}
+        width={820}
+        footer={<Button onClick={() => setChiTietHuyXem(null)}>Đóng</Button>}
+      >
+        {chiTietHuyXem && (
+          <div>
+            <Descriptions bordered size="small" column={2} style={{ marginBottom: 14 }}>
+              <Descriptions.Item label="Mã phiếu">
+                <strong>{chiTietHuyXem.maPhieu}</strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Trạng thái">
+                <ChipTrangThai ma={chiTietHuyXem.trangThai} />
+              </Descriptions.Item>
+              <Descriptions.Item label="Thời gian lập">
+                {dinhDangNgayGioVn(chiTietHuyXem.thoiGian)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Tổng chi phí hao hụt">
+                <strong className="so-tien" style={{ color: '#DC2626' }}>
+                  {dinhDangTienVnd(chiTietHuyXem.chiPhiHaoHut)}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Người lập / Xác nhận" span={2}>
+                {chiTietHuyXem.nguoiLap || '—'}
+                {chiTietHuyXem.nguoiXacNhan ? ` → ${chiTietHuyXem.nguoiXacNhan}` : ''}
+              </Descriptions.Item>
+              <Descriptions.Item label="Lý do hủy" span={2}>
+                {chiTietHuyXem.lyDo}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Table
+              size="small"
+              rowKey="id"
+              pagination={false}
+              dataSource={chiTietHuyXem.chiTietList}
+              columns={[
+                {
+                  title: 'Sản phẩm',
+                  key: 'sp',
+                  render: (_, ct) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                        {ct.maHang} · Lô: {ct.maLo}
+                        {ct.hanSuDung ? ` · HSD: ${dinhDangNgayVn(ct.hanSuDung)}` : ''}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Lý do',
+                  dataIndex: 'lyDoChiTiet',
+                  width: 140,
+                  render: (v) => (
+                    <Tag color={v === 'HET_HAN' ? 'red' : 'orange'}>
+                      {v === 'HET_HAN' ? 'Hết hạn sử dụng' : 'Hỏng / Lỗi'}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: 'SL hủy',
+                  width: 105,
+                  align: 'right',
+                  render: (_, ct) => (
+                    <span className="so-tien">
+                      {dinhDangSoLuong(ct.soLuong)} {ct.donViCoSo}
+                    </span>
+                  ),
+                },
+                {
+                  title: 'Giá vốn',
+                  dataIndex: 'giaVon',
+                  width: 115,
+                  align: 'right',
+                  render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
+                },
+                {
+                  title: 'Hao hụt',
+                  dataIndex: 'thanhTienHaoHut',
+                  width: 125,
+                  align: 'right',
+                  render: (v) => (
+                    <strong className="so-tien" style={{ color: '#DC2626' }}>
+                      {dinhDangTienVnd(v)}
+                    </strong>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   );

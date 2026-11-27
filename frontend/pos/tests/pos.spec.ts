@@ -6,6 +6,7 @@ import { danhMucPosRepo } from '../src/models/repositories/danhMucKhoRepository'
 import { posApi } from '../src/models/services/posApi';
 import type { BanChupDanhMucPos } from '../src/models/types';
 import { boDauTiengViet } from '../src/models/utils/chuanHoa';
+import { useAuthCaStore } from '../src/viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../src/viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../src/viewmodels/useGioHangStore';
 import { useKiemKePosStore } from '../src/viewmodels/useKiemKePosStore';
@@ -875,5 +876,64 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     expect(
       useKiemKePosStore.getState().phieuHienTai!.dong.find((d) => d.id === 'dong-sua-lo-a')!.slThucTe,
     ).toBe(0);
+  });
+
+  it('chặn đăng xuất POS khi đang có ca mở (DANG_MO) và cho phép đăng xuất sau khi đóng ca', async () => {
+    const dangXuatApiSpy = vi
+      .spyOn(posApi, 'dangXuat')
+      .mockResolvedValue({ thongDiep: 'Đăng xuất thành công' });
+
+    useAuthCaStore.setState({
+      nguoiDung: {
+        id: 'tk-1',
+        tenDangNhap: 'thungan01',
+        hoTen: 'Thu ngân 01',
+        vaiTroMa: 'NHAN_VIEN',
+        quyen: ['ban_hang.ghi'],
+      },
+      mayId: 'POS-01',
+      caHienTai: {
+        id: 'ca-dang-mo-1',
+        maCa: 'CA-20261127-01',
+        mayId: 'POS-01',
+        quyDauCa: 500000,
+        trangThai: 'DANG_MO',
+        thoiGianMo: '2026-11-27T01:00:00.000Z',
+      },
+    });
+
+    // Đang có ca mở -> chặn đăng xuất, giữ nguyên phiên và trả đúng thông điệp có mã ca
+    const kqBiChan = await useAuthCaStore.getState().dangXuat();
+    expect(kqBiChan.thanhCong).toBe(false);
+    expect(kqBiChan.maLoi).toBe('DANG_MO_CA');
+    expect(kqBiChan.thongDiep).toContain('CA-20261127-01');
+    expect(useAuthCaStore.getState().nguoiDung).not.toBeNull();
+    expect(dangXuatApiSpy).not.toHaveBeenCalled();
+
+    // Sau khi hoàn tất kết ca (caHienTai = null) -> gọi API đăng xuất và xóa phiên
+    useAuthCaStore.setState({ caHienTai: null });
+    const kqThanhCong = await useAuthCaStore.getState().dangXuat();
+    expect(kqThanhCong.thanhCong).toBe(true);
+    expect(dangXuatApiSpy).toHaveBeenCalledTimes(1);
+    expect(useAuthCaStore.getState().nguoiDung).toBeNull();
+  });
+
+  it('luồng kiểm kê POS thống nhất luôn gửi loaiKiemKe = CHI_TIET khi tạo phiên mới', async () => {
+    const taoPhieuSpy = vi.spyOn(posApi, 'taoPhieuKiemKe').mockResolvedValue({
+      id: 'pkk-unified-1',
+      ma_phieu: 'PKK-UNIFIED-01',
+      trang_thai: 'CHO_DUYET',
+      ke_hoach: { loai_kiem_ke: 'CHI_TIET' },
+      chi_tiet_kiem_kes: [],
+    });
+
+    await useKiemKePosStore.getState().batDauPhienKiemKe({
+      khuVuc: 'Kệ đồ uống',
+    });
+
+    expect(taoPhieuSpy).toHaveBeenCalledWith({
+      khuVuc: 'Kệ đồ uống',
+      loaiKiemKe: 'CHI_TIET',
+    });
   });
 });

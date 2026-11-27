@@ -16,6 +16,7 @@ import { KiemKeService } from '../src/modules/kiem-ke/kiem-ke.service';
 import { BanHangService } from '../src/modules/ban-hang/ban-hang.service';
 import { CaLamViecService } from '../src/modules/ca-lam-viec/ca-lam-viec.service';
 import { BaoCaoPhanTichService } from '../src/modules/bao-cao/bao-cao-phan-tich.service';
+import { TaiKhoanService } from '../src/modules/tai-khoan/tai-khoan.service';
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 
 describe('Kiểm kê theo Lô hàng FEFO, Chống NaN Decimal & Phân biệt Lệch lô FEFO vs Hao hụt thực tế', () => {
@@ -462,6 +463,68 @@ describe('Kiểm kê theo Lô hàng FEFO, Chống NaN Decimal & Phân biệt L�
       where: { id: loACuHetTonId },
     });
     expect(Number(loAKiemTra.so_luong_ton)).toBe(1);
+  });
+
+  it('6. Chuẩn hóa 1 luồng Kiểm kê duy nhất (FEFO): truyền NHANH hoặc bỏ trống đều sinh phiếu CHI_TIET đầy đủ lô', async () => {
+    const khLegacy = await kiemKeService.taoKeHoachKiemKe(
+      chiNhanhId,
+      quanLyId,
+      'Quản lý',
+      {
+        ngayBatDau: new Date().toISOString().slice(0, 10),
+        loaiKiemKe: KieuKiemKe.NHANH,
+        khuVuc: 'Test gộp kiểm kê',
+      },
+    );
+    expect(khLegacy.loai_kiem_ke).toBe(KieuKiemKe.CHI_TIET);
+
+    const phieuThongNhat = await kiemKeService.taoPhieuKiemKe(
+      chiNhanhId,
+      quanLyId,
+      'Quản lý',
+      { loaiKiemKe: KieuKiemKe.NHANH },
+    );
+    expect(phieuThongNhat.ke_hoach?.loai_kiem_ke).toBe(KieuKiemKe.CHI_TIET);
+    const cacDongSp = phieuThongNhat.chi_tiet_kiem_kes.filter(
+      (d) => d.hang_hoa_id === hangHoaId,
+    );
+    expect(cacDongSp.length).toBeGreaterThanOrEqual(2);
+    expect(cacDongSp.every((d) => Boolean(d.lo_hang_id))).toBe(true);
+  });
+
+  it('7. Ràng buộc Kết ca trước khi Đăng xuất POS (409 DANG_MO_CA khi có X-May-Id; cho phép sau khi kết ca)', async () => {
+    const taiKhoanService = new TaiKhoanService(prisma);
+
+    // Đang có ca mở (caId) trên POS -> đăng xuất từ POS (có X-May-Id) bị chặn 409 DANG_MO_CA
+    await expect(
+      taiKhoanService.dangXuat(quanLyId, 'POS-KK-FEFO-01'),
+    ).rejects.toThrow(ConflictException);
+
+    try {
+      await taiKhoanService.dangXuat(quanLyId, 'POS-KK-FEFO-01');
+    } catch (err: any) {
+      expect(err.getResponse()).toMatchObject({
+        maLoi: 'DANG_MO_CA',
+      });
+      expect(String(err.getResponse().thongDiep)).toContain(
+        'Vui lòng thực hiện kết ca trước khi đăng xuất',
+      );
+    }
+
+    // Cổng Quản trị (không gửi X-May-Id) vẫn đăng xuất độc lập bình thường
+    const kqAdmin = await taiKhoanService.dangXuat(quanLyId);
+    expect(kqAdmin.thongDiep).toBe('Đăng xuất thành công');
+
+    // Sau khi hoàn tất kết ca (kèm lý do chênh lệch nếu có) -> đăng xuất POS được phép thành công
+    await caService.ketCa(chiNhanhId, quanLyId, 'QUAN_LY', caId, {
+      tienDem: 500000,
+      lyDoChenhLech: 'Giải trình chênh lệch kiểm thử kết ca trước khi đăng xuất',
+    });
+    const kqSauKetCa = await taiKhoanService.dangXuat(
+      quanLyId,
+      'POS-KK-FEFO-01',
+    );
+    expect(kqSauKetCa.thongDiep).toBe('Đăng xuất thành công');
   });
 });
 

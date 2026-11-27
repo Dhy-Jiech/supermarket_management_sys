@@ -57,6 +57,13 @@ export interface KetQuaKetCa {
   bienBanKetCa?: Record<string, unknown> | null;
 }
 
+export interface KetQuaDangXuatPos {
+  thanhCong: boolean;
+  maLoi?: string;
+  maCa?: string;
+  thongDiep?: string;
+}
+
 interface AuthCaState {
   nguoiDung: ThongTinNguoiDungPos | null;
   mayId: string;
@@ -69,7 +76,7 @@ interface AuthCaState {
 
   khoiPhucPhien: () => Promise<void>;
   dangNhap: (tenDangNhap: string, matKhau: string, mayId: string) => Promise<boolean>;
-  dangXuat: () => void;
+  dangXuat: () => Promise<KetQuaDangXuatPos>;
   taiCaHienTai: () => Promise<void>;
   moCa: (quyDauCa: number) => Promise<boolean>;
   ketCa: (tienDem: { tienMat: number; chuyenKhoan?: number }) => Promise<KetQuaKetCa | null>;
@@ -143,11 +150,39 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
     }
   },
 
-  dangXuat: () => {
+  dangXuat: async () => {
+    const caHienTai = get().caHienTai;
+    if (caHienTai && caHienTai.trangThai === 'DANG_MO') {
+      const maCa = caHienTai.maCa || caHienTai.id.slice(0, 8);
+      return {
+        thanhCong: false,
+        maLoi: 'DANG_MO_CA',
+        maCa,
+        thongDiep: `Bạn đang trong ca làm việc (${maCa}). Vui lòng thực hiện kết ca trước khi đăng xuất.`,
+      };
+    }
+
+    try {
+      await posApi.dangXuat();
+    } catch (err) {
+      if (err instanceof LoiApiPos && err.status === 409 && err.maLoi === 'DANG_MO_CA') {
+        await get().taiCaHienTai();
+        const maCaMoi = get().caHienTai?.maCa || '';
+        return {
+          thanhCong: false,
+          maLoi: 'DANG_MO_CA',
+          maCa: maCaMoi,
+          thongDiep: err.thongDiep,
+        };
+      }
+      // Nếu mất mạng / token hết hạn mà không có ca mở thì vẫn cho đăng xuất local
+    }
+
     socketPosClient.ngatKetNoi();
     luuPhien(null);
     luuNguoiDung(null);
     set({ nguoiDung: null, caHienTai: null, ketQuaKetCa: null, loi: null });
+    return { thanhCong: true };
   },
 
   taiCaHienTai: async () => {

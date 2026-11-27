@@ -166,7 +166,7 @@ export const CheckoutPage: React.FC = () => {
           khungGioNhan,
           ghiChu: ghiChu.trim() || undefined,
           phuongThucThanhToan,
-          maKhuyenMai: maKhuyenMai || undefined,
+          maKhuyenMai: tinhThu?.khuyenMaiHoaDonApDung?.maKm || undefined,
           dong: dongGioHang.map((d) => ({
             hangHoaId: d.hangHoaId,
             donViId: d.donViId,

@@ -235,7 +235,7 @@ export const CartDrawer: React.FC = () => {
                         </button>
                       </div>
 
-                      <div className="mt-1 flex items-center gap-2 text-[11px] text-[#6B7280]">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B7280]">
                         <span className="rounded bg-[#F0FDF4] px-2 py-0.5 font-semibold text-[#084824]">
                           ĐVT: {muc.tenDonVi}
                           {muc.heSoQuyDoi > 1 ? ` (x${muc.heSoQuyDoi})` : ''}
@@ -243,6 +243,11 @@ export const CartDrawer: React.FC = () => {
                         <span className="tabular-nums">
                           Còn tối đa {dinhDangSoLuong(toiDaDonVi)}
                         </span>
+                        {dongServer?.tenKhuyenMai && dongServer.tienGiamDong > 0 && (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#16A34A] ring-1 ring-emerald-200">
+                            {dongServer.tenKhuyenMai}
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -254,11 +259,11 @@ export const CartDrawer: React.FC = () => {
                               capNhatSoLuongDong(muc.hangHoaId, muc.donViId, muc.soLuong - 1)
                             }
                             aria-label="Giảm số lượng"
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#111827] shadow-2xs hover:bg-[#F0FDF4]"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111827] shadow-2xs hover:bg-[#F0FDF4]"
                           >
                             <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
-                          <span className="tabular-nums min-w-[32px] px-2 text-center text-xs font-bold text-[#111827]">
+                          <span className="tabular-nums min-w-[2.5rem] w-auto whitespace-nowrap px-2.5 text-center text-xs font-bold text-[#111827]">
                             {dinhDangSoLuong(muc.soLuong)}
                           </span>
                           <button
@@ -268,7 +273,7 @@ export const CartDrawer: React.FC = () => {
                               capNhatSoLuongDong(muc.hangHoaId, muc.donViId, muc.soLuong + 1)
                             }
                             aria-label="Tăng số lượng"
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#111827] shadow-2xs hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#111827] shadow-2xs hover:bg-[#F0FDF4] disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -335,16 +340,57 @@ export const CartDrawer: React.FC = () => {
                 {voucherHoaDonList.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {voucherHoaDonList.map((v) => {
-                      const chon = maKhuyenMai === v.maKm;
+                      const tamTinhGocHienTai =
+                        tinhThu?.tamTinhGoc ??
+                        dongGioHang.reduce(
+                          (tong, item) => tong + Math.round(item.donGiaGoc * item.soLuong),
+                          0,
+                        );
+                      const nguongToiThieu = v.giaTriDonToiThieu ?? 0;
+                      const duDieuKien =
+                        v.loaiDieuKien !== 'DON_TOI_THIEU' ||
+                        tamTinhGocHienTai >= nguongToiThieu;
+                      const dangApDung =
+                        tinhThu?.khuyenMaiHoaDonApDung?.maKm === v.maKm;
+                      const dangChonNhungChuaDu =
+                        maKhuyenMai === v.maKm && !duDieuKien;
+                      const nhanNguong =
+                        v.loaiDieuKien === 'DON_TOI_THIEU' && nguongToiThieu > 0
+                          ? nguongToiThieu >= 1000 && nguongToiThieu % 1000 === 0
+                            ? `Từ ${nguongToiThieu / 1000}k`
+                            : `Từ ${dinhDangTienVnd(nguongToiThieu)}`
+                          : null;
+                      const conThieu = Math.max(0, nguongToiThieu - tamTinhGocHienTai);
+
                       return (
                         <button
                           key={v.id}
                           type="button"
-                          onClick={() => datMaKhuyenMai(chon ? null : v.maKm)}
+                          disabled={!duDieuKien && !dangChonNhungChuaDu}
+                          title={
+                            !duDieuKien
+                              ? `Cần mua thêm ${dinhDangTienVnd(conThieu)} để áp dụng mã ${v.maKm}`
+                              : dangApDung
+                                ? `Đang áp dụng mã ${v.maKm} (bấm để gỡ)`
+                                : `Bấm để áp dụng mã ${v.maKm}`
+                          }
+                          onClick={() => {
+                            if (dangChonNhungChuaDu) {
+                              datMaKhuyenMai(null);
+                              setMaNhapTay('');
+                              return;
+                            }
+                            if (!duDieuKien) return;
+                            datMaKhuyenMai(dangApDung ? null : v.maKm);
+                          }}
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                            chon
+                            dangApDung
                               ? 'bg-[#084824] text-white'
-                              : 'bg-white text-[#084824] ring-1 ring-[#BBF7D0] hover:bg-[#F0FDF4]'
+                              : dangChonNhungChuaDu
+                                ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                : !duDieuKien
+                                  ? 'cursor-not-allowed bg-gray-100 text-gray-400 ring-1 ring-gray-200'
+                                  : 'bg-white text-[#084824] ring-1 ring-[#BBF7D0] hover:bg-[#F0FDF4]'
                           }`}
                         >
                           {v.maKm} (
@@ -352,6 +398,11 @@ export const CartDrawer: React.FC = () => {
                             ? `-${v.mucGiam}%`
                             : `-${dinhDangTienVnd(v.mucGiam)}`}
                           )
+                          {nhanNguong && !duDieuKien && (
+                            <span className="ml-1 font-semibold opacity-90">
+                              · {nhanNguong}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -370,12 +421,33 @@ export const CartDrawer: React.FC = () => {
                   </span>
                 </div>
 
-                {(tinhThu?.tongGiamGia ?? 0) > 0 && (
+                {(tinhThu?.giamGiaDong ?? 0) > 0 && (
                   <div className="flex justify-between text-[#16A34A]">
-                    <span>Tổng tiết kiệm khuyến mãi</span>
+                    <span>Giảm trực tiếp sản phẩm</span>
                     <span className="tabular-nums font-bold">
-                      -{dinhDangTienVnd(tinhThu?.tongGiamGia ?? 0)}
+                      -{dinhDangTienVnd(tinhThu?.giamGiaDong ?? 0)}
                     </span>
+                  </div>
+                )}
+
+                {(tinhThu?.giamGiaHoaDon ?? 0) > 0 && (
+                  <div className="flex justify-between text-[#16A34A]">
+                    <span>
+                      Ưu đãi hóa đơn
+                      {tinhThu?.khuyenMaiHoaDonApDung?.maKm
+                        ? ` (${tinhThu.khuyenMaiHoaDonApDung.maKm})`
+                        : ''}
+                    </span>
+                    <span className="tabular-nums font-bold">
+                      -{dinhDangTienVnd(tinhThu?.giamGiaHoaDon ?? 0)}
+                    </span>
+                  </div>
+                )}
+
+                {maKhuyenMai && (tinhThu?.giamGiaHoaDon ?? 0) === 0 && (
+                  <div className="flex justify-between text-[#B45309]">
+                    <span>Ưu đãi hóa đơn ({maKhuyenMai})</span>
+                    <span className="tabular-nums font-semibold">Chưa đủ ĐK (0 đ)</span>
                   </div>
                 )}
 

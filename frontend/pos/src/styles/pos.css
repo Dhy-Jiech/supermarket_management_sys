@@ -358,6 +358,8 @@ select:focus-visible {
 .pos-qty-box {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  max-width: 100%;
   border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -365,8 +367,9 @@ select:focus-visible {
 }
 
 .pos-qty-btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
   border: none;
   background: var(--bg-subtle);
   color: var(--navy-deep);
@@ -388,17 +391,39 @@ select:focus-visible {
 }
 
 .pos-qty-input {
-  width: 60px;
-  height: 40px;
+  min-width: 4.5ch;
+  width: auto;
+  height: 38px;
+  box-sizing: border-box;
   border: none;
   border-left: 1px solid var(--border-default);
   border-right: 1px solid var(--border-default);
-  text-align: right;
+  text-align: center;
   padding: 0 8px;
   font-size: 15px;
   font-weight: 700;
   color: var(--navy-deep);
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.pos-qty-input::-webkit-outer-spin-button,
+.pos-qty-input::-webkit-inner-spin-button,
+.pos-kk-qty-input::-webkit-outer-spin-button,
+.pos-kk-qty-input::-webkit-inner-spin-button,
+.pos-qty-auto::-webkit-outer-spin-button,
+.pos-qty-auto::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pos-qty-auto {
+  box-sizing: border-box;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 /* Right Control Panel */
@@ -3533,6 +3558,7 @@ select:focus-visible {
 .pos-kk-step-btn {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 10px;
   border: 1px solid var(--ds-border);
   background: var(--ds-bg-canvas);
@@ -3562,8 +3588,10 @@ select:focus-visible {
 }
 
 .pos-kk-qty-input {
-  width: 82px;
+  min-width: 5.5ch;
+  width: auto;
   height: 36px;
+  box-sizing: border-box;
   padding: 0 10px;
   border-radius: 10px;
   border: 1.5px solid var(--ds-border);
@@ -3572,8 +3600,10 @@ select:focus-visible {
   font-family: var(--ds-font-sans);
   font-size: 14px;
   font-weight: 700;
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .pos-kk-qty-input.is-counted {

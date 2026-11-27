@@ -27,7 +27,6 @@ import {
   TrangThaiThanhToanOnline,
 } from '@prisma/client';
 import {
-  chonKhuyenMaiHoaDonTotNhat,
   lamTronNuaLen,
   tinhKhuyenMaiDongTotNhat,
   tinhTienGiamKhuyenMaiHoaDon,
@@ -1079,7 +1078,7 @@ export class BanHangOnlineService {
 
     const tamTinhSauGiamDong = Math.max(0, tamTinhGoc - giamGiaDong);
 
-    // B3: Tính khuyến mãi theo hóa đơn (chọn theo maKhuyenMai khách nhập/chọn hoặc tự động lấy mức tốt nhất)
+    // B3: Tính khuyến mãi theo hóa đơn (CHỈ áp dụng khi khách chủ động nhập/chọn maKhuyenMai; khi gỡ mã phải trả về 0 đ)
     const dsKmHoaDon: Array<KhuyenMaiHoaDonInput & { id: string; maKm: string; tenKm: string }> =
       dsKm
         .filter((k: any) => k.loai === LoaiKhuyenMai.GIAM_THEO_HOA_DON)
@@ -1117,11 +1116,6 @@ export class BanHangOnlineService {
           kmHoaDonChon = kmTheoMa;
           giamGiaHoaDon = giamThu;
         }
-      }
-    } else if (dsKmHoaDon.length > 0 && tamTinhSauGiamDong > 0) {
-      kmHoaDonChon = chonKhuyenMaiHoaDonTotNhat(dsKmHoaDon, tamTinhGoc, tamTinhSauGiamDong);
-      if (kmHoaDonChon) {
-        giamGiaHoaDon = tinhTienGiamKhuyenMaiHoaDon(kmHoaDonChon, tamTinhGoc, tamTinhSauGiamDong);
       }
     }
 

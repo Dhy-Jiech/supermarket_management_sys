@@ -70,7 +70,9 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   CHO_NHAP_GIA_NCC: { nhan: 'Chờ nhập giá NCC', mau: 'cyan' },
   HOAN_TAT: { nhan: 'Hoàn tất', mau: 'green' },
 
-  // Loại kiểm kê
+  // Loại kiểm kê (đã gộp thống nhất 1 luồng theo lô FEFO; giữ tương thích nhãn cũ)
+  CHI_TIET: { nhan: 'Kiểm kê theo lô FEFO', mau: 'green' },
+  NHANH: { nhan: 'Kiểm kê kho (cũ)', mau: 'default' },
   THEO_NHOM: { nhan: 'Theo nhóm hàng', mau: 'blue' },
   TOAN_BO: { nhan: 'Toàn bộ kho', mau: 'purple' },
   DOT_XUAT: { nhan: 'Kiểm đột xuất', mau: 'orange' },

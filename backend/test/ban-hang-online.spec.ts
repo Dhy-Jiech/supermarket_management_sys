@@ -640,4 +640,84 @@ describe('Kênh Bán Hàng Online (Storefront, Đặt đơn, Giữ tồn, SePay 
     expect(bcLaiLo.tongHop.giaVonHangBan).toBe(120000);
     expect(bcLaiLo.tongHop.loiNhuanTuBanHang).toBe(47800);
   });
+
+  it('4. Integration Controller: Đặt đơn từ StorefrontController -> Hiển thị ngay ở DonHangOnlineController (@NguoiDungHienTai) & Đồng bộ trạng thái tra cứu', async () => {
+    const storefrontCtrl = new StorefrontController(banHangOnlineService);
+    const quanTriCtrl = new DonHangOnlineController(banHangOnlineService);
+
+    const nguoiDungQt = {
+      id: tkQuanLyId,
+      chiNhanhId,
+      tenDangNhap: 'ql_online_test',
+      hoTen: 'Quản lý Online',
+      vaiTroMa: 'QUAN_LY',
+      danhSachQuyen: ['don_online.xu_ly'],
+    };
+
+    const tkTruoc = await quanTriCtrl.layThongKeNhanh(nguoiDungQt);
+
+    // 4a. Đặt đơn mới qua StorefrontController (POST /api/v1/storefront/don-hang)
+    const donMoi = await storefrontCtrl.taoDonHang(
+      `IDEM-CTRL-${Date.now()}`,
+      {
+        hoTenNguoiNhan: 'Lê Thanh Hà',
+        soDienThoai: '0987654321',
+        hinhThucNhan: HinhThucNhanHangOnline.NHAN_TAI_QUAY,
+        phuongThucThanhToan: PhuongThucThanhToanOnline.COD,
+        dong: [{ hangHoaId: spHienThiId, donViId: dvHopId, soLuong: 1 }],
+      },
+      maChiNhanh,
+    );
+
+    expect(donMoi.maDon).toMatch(/^DH\d{6}-/);
+    expect(donMoi.trangThai).toBe(TrangThaiDonHangOnline.CHO_XAC_NHAN);
+
+    // 4b. Gọi ngay GET /api/v1/don-hang-online & GET /api/v1/don-hang-online/thong-ke-nhanh trên DonHangOnlineController
+    const [dsQuanTri, tkSau] = await Promise.all([
+      quanTriCtrl.layDanhSach(nguoiDungQt, undefined, undefined, undefined, '1', '15'),
+      quanTriCtrl.layThongKeNhanh(nguoiDungQt),
+    ]);
+
+    expect(dsQuanTri.items.some((x) => x.id === donMoi.id && x.maDon === donMoi.maDon)).toBe(true);
+    expect(dsQuanTri.thongKe.choXacNhan).toBe(tkTruoc.choXacNhan + 1);
+    expect(tkSau.choXacNhan).toBe(tkTruoc.choXacNhan + 1);
+    expect(tkSau.canXuLy).toBe(tkTruoc.canXuLy + 1);
+
+    // 4c. Quản trị chuyển trạng thái sang DANG_CHUAN_BI -> Trang tra cứu Web thấy ngay trạng thái mới
+    const daCapNhat = await quanTriCtrl.chuyenTrangThai(nguoiDungQt, donMoi.id, {
+      trangThai: TrangThaiDonHangOnline.DANG_CHUAN_BI,
+    });
+    expect(daCapNhat.trangThai).toBe(TrangThaiDonHangOnline.DANG_CHUAN_BI);
+
+    const traCuuWeb = await storefrontCtrl.traCuuDonHang(
+      donMoi.maDon,
+      '0987654321',
+      maChiNhanh,
+    );
+    expect(traCuuWeb.id).toBe(donMoi.id);
+    expect(traCuuWeb.trangThai).toBe(TrangThaiDonHangOnline.DANG_CHUAN_BI);
+
+    // 4d. Kiểm chứng áp mã ưu đãi hóa đơn và gỡ mã có tác dụng thực tế (không tự áp lại khi maKhuyenMai trống)
+    const gioCoMa = await banHangOnlineService.tinhThuGioHangStorefront(
+      {
+        dong: [{ hangHoaId: spHienThiId, donViId: dvLoc4Id, soLuong: 2 }],
+        hinhThucNhan: HinhThucNhanHangOnline.GIAO_TAN_NOI,
+        maKhuyenMai: maKmVoucher,
+      },
+      maChiNhanh,
+    );
+    expect(gioCoMa.giamGiaHoaDon).toBe(20000);
+    expect(gioCoMa.khuyenMaiHoaDonApDung?.maKm).toBe(maKmVoucher);
+
+    const gioDaGoMa = await banHangOnlineService.tinhThuGioHangStorefront(
+      {
+        dong: [{ hangHoaId: spHienThiId, donViId: dvLoc4Id, soLuong: 2 }],
+        hinhThucNhan: HinhThucNhanHangOnline.GIAO_TAN_NOI,
+      },
+      maChiNhanh,
+    );
+    expect(gioDaGoMa.giamGiaHoaDon).toBe(0);
+    expect(gioDaGoMa.khuyenMaiHoaDonApDung).toBeNull();
+    expect(gioDaGoMa.tongThanhToan).toBe(gioCoMa.tongThanhToan + 20000);
+  });
 });

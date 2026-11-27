@@ -350,7 +350,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             },
             {
               title: 'SL đặt',
-              width: 135,
+              width: 150,
               render: (_, r) => {
                 const heSo = r.heSoQuyDoi ?? 1;
                 return (
@@ -358,7 +358,8 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                     <InputNumber
                       min={0.001}
                       step={1}
-                      style={{ width: '100%' }}
+                      className="tabular-nums"
+                      style={{ width: '100%', minWidth: 110 }}
                       value={r.slDat}
                       onChange={(v) => capNhatDong(r.key, { slDat: Number(v ?? 0) })}
                     />
