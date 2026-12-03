@@ -119,7 +119,7 @@ export const CheckoutPage: React.FC = () => {
 
     const boDem = window.setInterval(() => {
       void kiemTraTrangThaiMoi();
-    }, 4000);
+    }, 2500);
 
     return () => {
       daHuy = true;

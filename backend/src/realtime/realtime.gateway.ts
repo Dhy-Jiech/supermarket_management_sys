@@ -10,7 +10,8 @@ import * as jwt from 'jsonwebtoken';
 @WebSocketGateway({
   namespace: '/ws',
   cors: {
-    origin: '*',
+    origin: true,
+    credentials: true,
   },
 })
 export class RealtimeGateway

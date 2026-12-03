@@ -83,24 +83,55 @@ export const OrderTrackingPage: React.FC = () => {
     }
   }, [thamSo.maDon, thamSo.soDienThoai, donGanDay, thucHienTraCuu]);
 
-  // Kết nối realtime Socket.IO để cập nhật tiến trình đơn ngay khi nhân viên siêu thị chuyển trạng thái
+  // Kết nối realtime Socket.IO + Polling dự phòng mỗi 2.5s khi đơn SEPAY_QR chưa thanh toán
   useEffect(() => {
     if (!donHang || donHang.trangThai === 'HOAN_THANH' || donHang.trangThai === 'DA_HUY') {
       return;
     }
+
+    let daHuy = false;
+    const capNhatImLang = async () => {
+      try {
+        const moi = await storefrontApi.traCuuDonHang(donHang.maDon, donHang.soDienThoai);
+        if (daHuy) return;
+        if (
+          donHang.trangThaiThanhToan !== 'DA_THANH_TOAN' &&
+          moi.trangThaiThanhToan === 'DA_THANH_TOAN'
+        ) {
+          hienThongBao(
+            'thanh_cong',
+            `Thanh toán chuyển khoản thành công cho đơn #${moi.maDon}!`,
+          );
+        }
+        setDonHang(moi);
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời khi polling
+      }
+    };
 
     const socket = io('/ws', { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       socket.emit('theo-doi-don-online', { maDon: donHang.maDon });
     });
     socket.on('don-online.cap-nhat', () => {
-      void thucHienTraCuu(donHang.maDon, donHang.soDienThoai);
+      void capNhatImLang();
     });
 
+    const canPollingQr =
+      donHang.phuongThucThanhToan === 'SEPAY_QR' &&
+      donHang.trangThaiThanhToan !== 'DA_THANH_TOAN';
+    const boDem = canPollingQr
+      ? window.setInterval(() => {
+          void capNhatImLang();
+        }, 2500)
+      : null;
+
     return () => {
+      daHuy = true;
+      if (boDem !== null) window.clearInterval(boDem);
       socket.disconnect();
     };
-  }, [donHang, thucHienTraCuu]);
+  }, [donHang, hienThongBao]);
 
   const xuLySubmitTraCuu = (e: React.FormEvent) => {
     e.preventDefault();
@@ -346,6 +377,21 @@ export const OrderTrackingPage: React.FC = () => {
                 })}
               </div>
             )}
+
+            {/* Banner xác nhận khi đơn SEPAY_QR đã thanh toán thành công */}
+            {donHang.phuongThucThanhToan === 'SEPAY_QR' &&
+              donHang.trangThaiThanhToan === 'DA_THANH_TOAN' &&
+              donHang.trangThai !== 'DA_HUY' && (
+                <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF3] p-4 text-sm text-[#15803D]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#16A34A]" strokeWidth={2} />
+                  <div>
+                    <div className="font-extrabold">Thanh toán chuyển khoản thành công!</div>
+                    <p className="mt-0.5 text-xs text-[#166534]">
+                      Hệ thống đã ghi nhận giao dịch VietQR cho đơn #{donHang.maDon}. Siêu thị đang xử lý đơn hàng của bạn.
+                    </p>
+                  </div>
+                </div>
+              )}
 
             {/* Nếu đơn SEPAY_QR đang chờ thanh toán -> hiện lại mã QR ngay trên trang theo dõi */}
             {donHang.phuongThucThanhToan === 'SEPAY_QR' &&

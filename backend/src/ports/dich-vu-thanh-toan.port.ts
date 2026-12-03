@@ -8,6 +8,8 @@ export interface GiaoDichChuanHoa {
   thoiGian: Date;
   taiKhoan: string;
   noiDung: string;
+  maThanhToan?: string | null;
+  moTa?: string | null;
   soTien: number;
   loaiGiaoDich: 'VAO' | 'RA';
 }

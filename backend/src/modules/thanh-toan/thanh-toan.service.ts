@@ -367,10 +367,14 @@ export class ThanhToanService {
 
   /**
    * Thuật toán khớp giao dịch ngân hàng (dùng chung cho Webhook và Job đối soát định kỳ - SRS 8.2)
+   * Hỗ trợ cả luồng POS (ST...) và Website Online (DH...), trích xuất mã từ code + content + description.
    */
   async khopGiaoDichNganHang(giaoDich: GiaoDichChuanHoa) {
     // 1. Chỉ xét giao dịch loại tiền vào
     if (giaoDich.loaiGiaoDich !== 'VAO') {
+      this.logger.log(
+        `[SePay Webhook] Bỏ qua giao dịch tiền RA | maGD=${giaoDich.maGiaoDich}`,
+      );
       return { daXuLy: false, lyDo: 'BO_QUA_GIAO_DICH_RA' };
     }
 
@@ -379,6 +383,9 @@ export class ThanhToanService {
       where: { ma_giao_dich: giaoDich.maGiaoDich },
     });
     if (daTonTai) {
+      this.logger.log(
+        `[SePay Webhook] Bỏ qua giao dịch trùng lặp (idempotent) | maGD=${daTonTai.ma_giao_dich} | trangThaiKhop=${daTonTai.trang_thai_khop}`,
+      );
       return {
         daXuLy: true,
         trungLap: true,
@@ -387,10 +394,24 @@ export class ThanhToanService {
       };
     }
 
-    const noiDungChuan = giaoDich.noiDung.replace(/\s+/g, '').toUpperCase();
+    const chuoiGop = [
+      giaoDich.maThanhToan || '',
+      giaoDich.noiDung || '',
+      giaoDich.moTa || '',
+    ]
+      .join(' ')
+      .trim();
+    const noiDungChuan = chuoiGop.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const maTachDuoc = Array.from(
+      new Set(
+        (chuoiGop.toUpperCase().match(/\b(?:ST|DH)[A-Z0-9-]{4,18}\b/g) || []).map((m) =>
+          m.replace(/[^A-Z0-9]/g, ''),
+        ),
+      ),
+    );
     const hienTai = new Date();
 
-    // 2. Tìm các QR đang CHO_THANH_TOAN
+    // 2. Tìm các QR đang CHO_THANH_TOAN (bao gồm cả POS ST... và Website DH...)
     const cacQrDangCho = await this.prisma.chuyenKhoanQR.findMany({
       where: {
         trang_thai_qr: TrangThaiQR.CHO_THANH_TOAN,
@@ -398,19 +419,58 @@ export class ThanhToanService {
       orderBy: { tao_luc: 'desc' },
     });
 
-    const qrKhopNoiDung = cacQrDangCho.find((q) =>
-      noiDungChuan.includes(q.noi_dung_ck.replace(/\s+/g, '').toUpperCase()),
-    );
+    let qrKhopNoiDung = cacQrDangCho.find((q) => {
+      const maQrChuan = q.noi_dung_ck.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      return Boolean(maQrChuan) && (noiDungChuan.includes(maQrChuan) || maTachDuoc.includes(maQrChuan));
+    });
+
+    // 2b. Dự phòng cho Website (DH...): nếu khách ghi mã đơn (VD: DH261203-DD03) thay vì mã QR ngắn (DH8EF601),
+    // tra tiếp theo DonHangOnline chưa thanh toán để tìm bản ghi QR gắn với đơn đó.
+    if (!qrKhopNoiDung) {
+      const donOnlineCho = await this.prisma.donHangOnline.findMany({
+        where: {
+          trang_thai_thanh_toan: 'CHO_THANH_TOAN',
+          trang_thai: { not: 'DA_HUY' },
+        },
+        include: {
+          chuyen_khoan_qrs: {
+            where: { trang_thai_qr: TrangThaiQR.CHO_THANH_TOAN },
+            orderBy: { tao_luc: 'desc' },
+            take: 1,
+          },
+        },
+        orderBy: { tao_luc: 'desc' },
+        take: 100,
+      });
+
+      const donKhop = donOnlineCho.find((d) => {
+        const maDonChuan = d.ma_don.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        return Boolean(maDonChuan) && (noiDungChuan.includes(maDonChuan) || maTachDuoc.includes(maDonChuan));
+      });
+      if (donKhop?.chuyen_khoan_qrs?.[0]) {
+        qrKhopNoiDung = donKhop.chuyen_khoan_qrs[0];
+      }
+    }
 
     const soTienGiaoDichBigInt = BigInt(giaoDich.soTien);
+    const loaiLuong = qrKhopNoiDung
+      ? qrKhopNoiDung.don_hang_online_id
+        ? 'WEBSITE_ONLINE'
+        : 'POS'
+      : 'KHONG_TIM_THAY';
 
-    // Kiểm tra khớp cả nội dung, chưa hết hạn và khớp đúng số tiền
+    // Kiểm tra khớp nội dung, chưa hết hạn và tiền vào ĐỦ (transferAmount >= soTien)
     const khopHopLe =
       qrKhopNoiDung &&
       qrKhopNoiDung.thoi_gian_het_han.getTime() >= hienTai.getTime() &&
-      qrKhopNoiDung.so_tien === soTienGiaoDichBigInt;
+      soTienGiaoDichBigInt >= qrKhopNoiDung.so_tien;
 
     if (khopHopLe && qrKhopNoiDung) {
+      const tienThua = soTienGiaoDichBigInt - qrKhopNoiDung.so_tien;
+      this.logger.log(
+        `[SePay Webhook] KHỚP THÀNH CÔNG (${loaiLuong}) | maGD=${giaoDich.maGiaoDich} | maTach=${maTachDuoc.join(',') || qrKhopNoiDung.noi_dung_ck} | qrId=${qrKhopNoiDung.id} | yeuCau=${qrKhopNoiDung.so_tien.toString()} | thucNhan=${soTienGiaoDichBigInt.toString()}${tienThua > 0n ? ` | thua=${tienThua.toString()}` : ''}`,
+      );
+
       const ketQua = await this.prisma.$transaction(async (tx) => {
         await tx.giaoDichNganHang.create({
           data: {
@@ -431,6 +491,21 @@ export class ThanhToanService {
             phien_ban: { increment: 1 },
           },
         });
+
+        // Nếu khách chuyển thừa tiền -> vẫn xác nhận thanh toán thành công và ghi thông báo nhẹ cho Quản lý
+        if (tienThua > 0n) {
+          await tx.canhBao.create({
+            data: {
+              chi_nhanh_id: qrCapNhat.chi_nhanh_id,
+              loai: LoaiCanhBao.GIAO_DICH_KHONG_KHOP,
+              nhom_thong_bao: NhomThongBao.DON_HANG,
+              muc_do_nghiem_trong: MucDoNghiemTrong.THONG_TIN,
+              tieu_de: 'Khách chuyển khoản thừa tiền qua VietQR',
+              muc_do: 1,
+              noi_dung: `[SePay] Mã ${qrCapNhat.noi_dung_ck} (${loaiLuong === 'WEBSITE_ONLINE' ? 'Đơn Online' : `Quầy ${qrCapNhat.may_id}`}) đã tự động xác nhận: yêu cầu ${qrCapNhat.so_tien.toString()} đ, thực nhận ${soTienGiaoDichBigInt.toString()} đ (thừa ${tienThua.toString()} đ).`,
+            },
+          });
+        }
 
         await tx.suKienOutbox.create({
           data: {
@@ -481,7 +556,16 @@ export class ThanhToanService {
       };
     }
 
-    // 4. Không khớp (sai số tiền, sai nội dung hoặc QR đã hết hạn): lưu KHONG_KHOP và tạo cảnh báo cho Quản lý
+    // 4. Không khớp (thiếu tiền, sai nội dung hoặc QR đã hết hạn): lưu KHONG_KHOP và tạo cảnh báo cho Quản lý
+    const lyDoLog = !qrKhopNoiDung
+      ? 'KHONG_KHOP_MA'
+      : qrKhopNoiDung.thoi_gian_het_han.getTime() < hienTai.getTime()
+        ? 'HET_HAN'
+        : 'THIEU_TIEN';
+    this.logger.warn(
+      `[SePay Webhook] KHÔNG KHỚP (${lyDoLog}) | maGD=${giaoDich.maGiaoDich} | maTach=${maTachDuoc.join(',') || '(không có)'} | content="${giaoDich.noiDung}" | thucNhan=${soTienGiaoDichBigInt.toString()}${qrKhopNoiDung ? ` | qrYeuCau=${qrKhopNoiDung.so_tien.toString()} (${qrKhopNoiDung.noi_dung_ck})` : ''}`,
+    );
+
     const chiNhanhMacDinh =
       qrKhopNoiDung?.chi_nhanh_id ||
       (await this.prisma.chiNhanh.findFirst({ select: { id: true } }))?.id;
@@ -502,8 +586,8 @@ export class ThanhToanService {
         if (qrKhopNoiDung) {
           if (qrKhopNoiDung.thoi_gian_het_han.getTime() < hienTai.getTime()) {
             lyDoKhongKhop = `Tiền về sau khi mã QR (${qrKhopNoiDung.noi_dung_ck}) đã hết hạn`;
-          } else if (qrKhopNoiDung.so_tien !== soTienGiaoDichBigInt) {
-            lyDoKhongKhop = `Sai số tiền cho mã QR (${qrKhopNoiDung.noi_dung_ck}): yêu cầu ${qrKhopNoiDung.so_tien.toString()} đ, thực nhận ${soTienGiaoDichBigInt.toString()} đ`;
+          } else if (soTienGiaoDichBigInt < qrKhopNoiDung.so_tien) {
+            lyDoKhongKhop = `Thiếu tiền cho mã QR (${qrKhopNoiDung.noi_dung_ck}): yêu cầu ${qrKhopNoiDung.so_tien.toString()} đ, thực nhận ${soTienGiaoDichBigInt.toString()} đ`;
           }
         }
 
@@ -525,6 +609,7 @@ export class ThanhToanService {
       daXuLy: true,
       trungLap: false,
       trangThaiKhop: 'KHONG_KHOP',
+      lyDo: lyDoLog,
     };
   }
 

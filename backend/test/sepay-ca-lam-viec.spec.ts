@@ -332,4 +332,69 @@ describe('4 Tác vụ SePay QR tự lưu Hóa đơn & Quản lý Ca làm việc'
     expect(kqXl2.trangThaiXuLyChenhLech).toBe(TrangThaiXuLyChenhLech.DA_TIM_DU);
     expect(kqXl2.ghiChuXuLyChenhLech).toBe('Đã tìm đủ 100.000đ rơi dưới ngăn kéo');
   });
+
+  it('3. Webhook SePay CLI thực tế: khớp mã từ payload.code/content (kể cả chuyển thừa tiền & có dấu gạch ngang) và ghi cảnh báo nhẹ thừa tiền cho Quản lý', async () => {
+    const caHienTai = await caService.layCaHienTai(chiNhanhId, nhanVienId);
+    const ca =
+      caHienTai?.id
+        ? { id: caHienTai.id }
+        : await caService.moCa(chiNhanhId, nhanVienId, {
+            quyDauCa: 200000,
+            mayId: 'POS-SEPAY-CLI',
+          });
+
+    const soTienQr = giaBanSp;
+    const qr = (await thanhToanService.taoQr(
+      chiNhanhId,
+      nhanVienId,
+      `idem-qr-cli-${Date.now()}`,
+      {
+        soTien: soTienQr,
+        mayId: 'POS-SEPAY-CLI',
+        hoaDon: {
+          caId: ca.id,
+          maMay: 'POS-SEPAY-CLI',
+          dong: [{ hangHoaId, donViId, soLuong: 1, donGia: giaBanSp }],
+        },
+      },
+    )) as { id: string; noiDungCK: string };
+
+    // Mô phỏng đúng payload SePay CLI thực tế (chuyển thừa 5.000đ, mã nằm trong code & content có dấu gạch ngang)
+    const webhookKey = (
+      process.env.SEPAY_WEBHOOK_KEY || 'sepay_webhook_secret_dev_key'
+    ).trim();
+    const maGdCli = `SEPAY-CLI-${Date.now()}`;
+    const kq = await thanhToanService.xuLyWebhookSepay(`Apikey ${webhookKey}`, {
+      id: maGdCli,
+      gateway: 'MBBank',
+      transactionDate: '2026-12-03 14:14:31',
+      accountNumber: '30092005382',
+      subAccount: '',
+      code: qr.noiDungCK,
+      content: `MBVCB-${qr.noiDungCK.toLowerCase()}-TT`,
+      transferType: 'in',
+      description: `Thanh toan ${qr.noiDungCK}`,
+      transferAmount: soTienQr + 5000,
+    });
+
+    expect(kq.trangThaiKhop).toBe('DA_KHOP');
+    expect((kq as any).hoaDonId).toBeTruthy();
+
+    // Xác nhận trạng thái QR trả về qua API polling (GET /thanh-toan/qr/:id) đã đổi thành XAC_NHAN_TU_DONG
+    const trangThaiQr = await thanhToanService.layTrangThaiQr(chiNhanhId, qr.id);
+    expect(trangThaiQr.trangThai).toBe('XAC_NHAN_TU_DONG');
+    expect(trangThaiQr.hoaDonId).toBe((kq as any).hoaDonId);
+
+    // Xác nhận có thông báo nhẹ cho Quản lý về số tiền khách chuyển thừa
+    const canhBaoThua = await prisma.canhBao.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        noi_dung: { contains: qr.noiDungCK },
+        tieu_de: { contains: 'thừa tiền' },
+      },
+      orderBy: { tao_luc: 'desc' },
+    });
+    expect(canhBaoThua).not.toBeNull();
+    expect(canhBaoThua?.noi_dung).toContain('thừa 5000');
+  });
 });

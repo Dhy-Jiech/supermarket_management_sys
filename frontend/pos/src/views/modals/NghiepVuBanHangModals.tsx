@@ -235,6 +235,7 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
     return () => clearTimeout(t);
   }, [loi]);
 
+  // Cơ chế kép (1): Lắng nghe sự kiện realtime qua Socket.IO
   useEffect(() => {
     const huyLangNghe = socketPosClient.dangKyQrThanhCong((suKien) => {
       setPhienQr((hienTai) => {
@@ -250,6 +251,44 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
     });
     return huyLangNghe;
   }, []);
+
+  // Cơ chế kép (2): Polling dự phòng mỗi 2.5 giây khi đang chờ thanh toán QR
+  // Đảm bảo cả POS trên Web lẫn Electron Desktop (.exe keymart://pos/) luôn nhận kết quả ngay cả khi WebSocket rớt
+  useEffect(() => {
+    if (!phienQr?.id || phienQr.trangThai !== 'CHO_THANH_TOAN' || laOffline) return;
+
+    let daHuy = false;
+    const kiemTraTrangThaiQr = async () => {
+      try {
+        const moi = await posApi.layTrangThaiQr(phienQr.id);
+        if (daHuy || !moi) return;
+        if (moi.trangThai !== 'CHO_THANH_TOAN') {
+          setPhienQr((hienTai) => {
+            if (!hienTai || hienTai.id !== moi.id) return hienTai;
+            return {
+              ...hienTai,
+              ...moi,
+              maQR: moi.maQR || hienTai.maQR,
+            };
+          });
+          if (moi.trangThai === 'HET_HAN') {
+            setLoi('Mã QR đã hết hiệu lực. Vui lòng tạo lại mã QR mới.');
+          }
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong lúc polling
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void kiemTraTrangThaiQr();
+    }, 2500);
+
+    return () => {
+      daHuy = true;
+      window.clearInterval(timer);
+    };
+  }, [phienQr?.id, phienQr?.trangThai, laOffline]);
 
   const taoMaQr = async () => {
     if (tienQrPhan <= 0 || !caHienTai || !donHienTai) return;
@@ -403,13 +442,12 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
     }
   };
 
-  // Tự động chốt hiển thị thành công & in bill ngay khi Webhook SePay đã lưu xong HoaDon
+  // Tự động chốt hiển thị thành công, in bill & làm sạch giỏ ngay khi Webhook SePay xác nhận tiền vào
   const [daTuChotQr, setDaTuChotQr] = useState(false);
   useEffect(() => {
     if (
       !daTuChotQr &&
       phienQr?.trangThai === 'XAC_NHAN_TU_DONG' &&
-      phienQr.hoaDonId &&
       caHienTai &&
       donHienTai?.dong.length
     ) {
@@ -617,7 +655,7 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
                     </div>
                   ) : (
                     <div style={{ fontSize: 12, color: 'var(--ds-accent-text)', fontWeight: 600 }}>
-                      Đang chờ webhook SePay tự động qua Socket.IO...
+                      Đang chờ xác nhận chuyển khoản VietQR tự động...
                     </div>
                   )}
                 </div>
@@ -626,7 +664,7 @@ export const ThanhToanModal: React.FC<ThanhToanModalProps> = ({
               {!qrDaXacNhan && (
                 <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
                   <div style={{ fontSize: 12, color: '#475569', marginBottom: 4 }}>
-                    Hoặc xác nhận thủ công khi khách đã báo chuyển thành công (UR-TB-06):
+                    Hoặc xác nhận thủ công khi khách đã báo chuyển thành công:
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input

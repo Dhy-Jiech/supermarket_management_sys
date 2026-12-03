@@ -65,6 +65,7 @@ export class BanHangService {
         this.prisma.hangHoa.findMany({
           where: {
             chi_nhanh_id: chiNhanhId,
+            da_xoa_vinh_vien_luc: null,
             ...dieuKienCapNhat,
           },
           include: {
@@ -84,7 +85,8 @@ export class BanHangService {
         }),
         this.prisma.donViQuyDoi.findMany({
           where: {
-            hang_hoa: { chi_nhanh_id: chiNhanhId },
+            hang_hoa: { chi_nhanh_id: chiNhanhId, da_xoa_vinh_vien_luc: null },
+            da_xoa_vinh_vien_luc: null,
             ...dieuKienCapNhat,
           },
           orderBy: { ma_vach: 'asc' },
