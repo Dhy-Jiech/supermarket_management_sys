@@ -310,7 +310,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
 
   return (
     <Modal
-      title="Nhận hàng & Kiểm đếm số lượng (FR-MH-04)"
+      title="Nhận hàng & Kiểm đếm số lượng"
       open={open}
       onCancel={onCancel}
       onOk={() => void xuLySubmit()}
@@ -320,12 +320,6 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
       destroyOnClose
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Bước kiểm đếm nhận hàng chỉ ghi nhận số lượng thực nhận, hàng thiếu, hàng lỗi và lô/HSD. Công nợ chưa phát sinh cho đến khi xác nhận xong hàng thiếu/lỗi và Quản lý nhập giá NCC báo."
-        />
-
         <Space wrap style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>Đơn đặt hàng: </Typography.Text>
@@ -381,7 +375,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
           <Alert
             type="warning"
             showIcon
-            message="Có mặt hàng ngoài đơn đặt hàng (SAI_HANG): hệ thống sẽ KHÔNG cộng tồn kho và KHÔNG tính vào công nợ."
+            message="Có mặt hàng ngoài đơn đặt hàng: hệ thống sẽ không cộng tồn kho và không tính vào công nợ."
           />
         )}
         {dongList.some((d) => d.slLoi > 0) && (

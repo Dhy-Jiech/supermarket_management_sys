@@ -18,7 +18,17 @@ export interface PhienDangNhapLuu {
 
 const KHOA_PHIEN = 'sieuthi_pos_phien';
 
+function layDiaChiMayChuDesktop(): string | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as { keymartDesktop?: { layDiaChiMayChu?: () => string } })
+    .keymartDesktop;
+  const url = bridge?.layDiaChiMayChu?.();
+  return url && url.trim() ? url.trim().replace(/\/+$/, '') : null;
+}
+
 export function layBaseUrlApi(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return `${desktopUrl}/api/v1`;
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
   if (env?.VITE_API_URL) return env.VITE_API_URL;
   // Khi mở POS qua trình duyệt (localhost, IP mạng LAN hoặc HTTPS Tunnel), đi qua Vite proxy /api
@@ -29,6 +39,8 @@ export function layBaseUrlApi(): string {
 }
 
 export function layBaseUrlWs(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return desktopUrl;
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
   if (env?.VITE_WS_URL) return env.VITE_WS_URL;
   if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
@@ -39,10 +51,12 @@ export function layBaseUrlWs(): string {
 
 /**
  * URL WebSocket cho namespace /scanner:
- * Ưu tiên cùng origin (qua Vite proxy /socket.io) để hoạt động mượt qua LAN & HTTPS Tunnel
- * mà không bị lỗi Mixed Content trên trình duyệt điện thoại.
+ * Ưu tiên cấu hình Desktop khi chạy trong Electron, hoặc cùng origin (qua Vite proxy /socket.io)
+ * để hoạt động mượt qua LAN & HTTPS Tunnel mà không bị lỗi Mixed Content trên trình duyệt điện thoại.
  */
 export function layBaseUrlScannerWs(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return desktopUrl;
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
   if (env?.VITE_WS_URL) return env.VITE_WS_URL;
   if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {

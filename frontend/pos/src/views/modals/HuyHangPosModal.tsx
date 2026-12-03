@@ -271,7 +271,7 @@ export const HuyHangPosModal: React.FC<HuyHangPosModalProps> = ({
         <div className="pos-modal-header">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, fontSize: 16 }}>
             <Trash2 size={18} color="#DC2626" />
-            Lập phiếu hủy hàng hết hạn / hư hỏng (FR-KHO-07)
+            Lập phiếu hủy hàng hết hạn / hư hỏng
           </h2>
           <button type="button" className="btn-icon" onClick={onDong} aria-label="Đóng">
             <X size={18} />

@@ -548,7 +548,7 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
               ) : trangThaiAi === 'TRUC_TUYEN' ? (
                 '🟢 AI Trực tuyến (Đã nạp sẵn)'
               ) : (
-                '🟡 AI Giả lập (Mock Offline)'
+                '🟡 Chưa kết nối dịch vụ AI'
               )}
             </span>
           </div>

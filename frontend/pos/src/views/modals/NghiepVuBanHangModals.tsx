@@ -163,7 +163,7 @@ export const GiamGiaTayModal: React.FC<GiamGiaTayModalProps> = ({ onDong }) => {
               }}
             >
               <label htmlFor="giam-tay-pin" style={{ color: '#92400e' }}>
-                PIN Quản lý xác nhận (&gt; 5% giá trị đơn — X-Token-Duyet) *
+                PIN Quản lý xác nhận (&gt; 5% giá trị đơn) *
               </label>
               <input
                 id="giam-tay-pin"

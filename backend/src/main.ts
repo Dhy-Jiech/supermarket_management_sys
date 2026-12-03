@@ -23,9 +23,36 @@ async function bootstrap() {
     }),
   );
 
-  // 3. Cấu hình CORS
+  // 3. Cấu hình CORS (hỗ trợ trình duyệt web, mạng LAN nội bộ và Electron Desktop app keymart:// / file://)
+  const danhSachOriginCauHinh = process.env.CORS_ORIGINS
+    ?.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const laMoiTruongProd = process.env.NODE_ENV === 'production';
+  const regexOriginCucBoHoacLan =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/i;
+
   app.enableCors({
-    origin: process.env.CORS_ORIGINS?.split(',') || true,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (origin.startsWith('keymart://') || origin.startsWith('app://') || origin === 'null') {
+        return callback(null, true);
+      }
+      if (
+        !danhSachOriginCauHinh ||
+        danhSachOriginCauHinh.length === 0 ||
+        danhSachOriginCauHinh.includes('*')
+      ) {
+        return callback(null, true);
+      }
+      if (danhSachOriginCauHinh.includes(origin)) {
+        return callback(null, true);
+      }
+      if (!laMoiTruongProd && regexOriginCucBoHoacLan.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   });
 

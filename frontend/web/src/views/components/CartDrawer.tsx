@@ -33,8 +33,19 @@ export const CartDrawer: React.FC = () => {
   const xoaDongGioHang = useGioHangWebStore((s) => s.xoaDongGioHang);
 
   const { dieuHuong } = useDieuHuongWeb();
-  const { data: tinhThu, isFetching } = useTinhThuGioHangQuery();
+  const { data: tinhThu, isFetching, isError: loiTinhThu, refetch: thuLaiTinhThu } =
+    useTinhThuGioHangQuery();
   const { data: danhSachKm = [] } = useKhuyenMaiStorefrontQuery();
+
+  const tamTinhGocDuPhong = dongGioHang.reduce(
+    (tong, muc) => tong + Math.round(muc.donGiaGoc * muc.soLuong),
+    0,
+  );
+  const tongSauKmDongDuPhong = dongGioHang.reduce(
+    (tong, muc) => tong + Math.round(muc.giaSauKhuyenMai * muc.soLuong),
+    0,
+  );
+  const giamDongDuPhong = Math.max(0, tamTinhGocDuPhong - tongSauKmDongDuPhong);
 
   const [maNhapTay, setMaNhapTay] = useState(maKhuyenMai || '');
 
@@ -167,6 +178,26 @@ export const CartDrawer: React.FC = () => {
         ) : (
           <>
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              {/* Cảnh báo khi không đồng bộ được giá từ máy chủ */}
+              {loiTinhThu && !tinhThu && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]"
+                      strokeWidth={1.75}
+                    />
+                    <span>Không thể đồng bộ khuyến mãi &amp; phí giao từ máy chủ. Đang hiển thị tạm tính tại quầy.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void thuLaiTinhThu()}
+                    className="shrink-0 rounded-lg bg-white px-2.5 py-1 font-bold text-[#084824] ring-1 ring-amber-300 hover:bg-amber-100"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              )}
+
               {/* Cảnh báo từ server nếu có thay đổi tồn kho hoặc điều kiện mã KM */}
               {tinhThu?.danhSachLoi && tinhThu.danhSachLoi.length > 0 && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -240,9 +271,11 @@ export const CartDrawer: React.FC = () => {
                           ĐVT: {muc.tenDonVi}
                           {muc.heSoQuyDoi > 1 ? ` (x${muc.heSoQuyDoi})` : ''}
                         </span>
-                        <span className="tabular-nums">
-                          Còn tối đa {dinhDangSoLuong(toiDaDonVi)}
-                        </span>
+                        {muc.soLuong >= toiDaDonVi && (
+                          <span className="tabular-nums font-semibold text-[#D97706]">
+                            Chỉ còn tối đa {dinhDangSoLuong(toiDaDonVi)} {muc.tenDonVi}
+                          </span>
+                        )}
                         {dongServer?.tenKhuyenMai && dongServer.tienGiamDong > 0 && (
                           <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#16A34A] ring-1 ring-emerald-200">
                             {dongServer.tenKhuyenMai}
@@ -417,15 +450,15 @@ export const CartDrawer: React.FC = () => {
                 <div className="flex justify-between">
                   <span>Tạm tính giá niêm yết</span>
                   <span className="tabular-nums font-semibold text-[#111827]">
-                    {dinhDangTienVnd(tinhThu?.tamTinhGoc ?? 0)}
+                    {dinhDangTienVnd(tinhThu ? tinhThu.tamTinhGoc : tamTinhGocDuPhong)}
                   </span>
                 </div>
 
-                {(tinhThu?.giamGiaDong ?? 0) > 0 && (
+                {(tinhThu ? tinhThu.giamGiaDong : giamDongDuPhong) > 0 && (
                   <div className="flex justify-between text-[#16A34A]">
                     <span>Giảm trực tiếp sản phẩm</span>
                     <span className="tabular-nums font-bold">
-                      -{dinhDangTienVnd(tinhThu?.giamGiaDong ?? 0)}
+                      -{dinhDangTienVnd(tinhThu ? tinhThu.giamGiaDong : giamDongDuPhong)}
                     </span>
                   </div>
                 )}
@@ -454,10 +487,12 @@ export const CartDrawer: React.FC = () => {
                 <div className="flex justify-between">
                   <span>Phí giao hàng dự kiến</span>
                   <span className="tabular-nums font-semibold text-[#111827]">
-                    {(tinhThu?.phiGiaoHang ?? 0) === 0 ? (
+                    {!tinhThu ? (
+                      <span className="text-[#6B7280]">Đang tính...</span>
+                    ) : tinhThu.phiGiaoHang === 0 ? (
                       <span className="font-bold text-[#16A34A]">Miễn phí (0 đ)</span>
                     ) : (
-                      dinhDangTienVnd(tinhThu?.phiGiaoHang ?? 0)
+                      dinhDangTienVnd(tinhThu.phiGiaoHang)
                     )}
                   </span>
                 </div>
@@ -466,7 +501,11 @@ export const CartDrawer: React.FC = () => {
               <div className="mt-3 flex items-baseline justify-between border-t border-[#F3F4F6] pt-3">
                 <span className="text-sm font-bold text-[#111827]">Tổng thanh toán</span>
                 <span className="tabular-nums text-xl font-extrabold text-[#084824]">
-                  {isFetching && !tinhThu ? '...' : dinhDangTienVnd(tinhThu?.tongThanhToan ?? 0)}
+                  {isFetching && !tinhThu
+                    ? '...'
+                    : dinhDangTienVnd(
+                        tinhThu ? tinhThu.tongThanhToan : tongSauKmDongDuPhong,
+                      )}
                 </span>
               </div>
 

@@ -885,12 +885,13 @@ export const DanhMucPage: React.FC = () => {
                       },
                       {
                         title: 'Thao tác',
-                        width: 245,
+                        width: 136,
                         render: (_, r) =>
                           xemThungRac ? (
-                            <Space size={4} wrap>
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
                               <Button
                                 size="small"
+                                block
                                 type="primary"
                                 icon={<RollbackOutlined />}
                                 onClick={() => khoiPhucNhomHang.mutate(r.id)}
@@ -905,15 +906,16 @@ export const DanhMucPage: React.FC = () => {
                                 okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienNhomHang.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa vĩnh viễn
                                 </Button>
                               </Popconfirm>
                             </Space>
                           ) : (
-                            <Space size={4} wrap>
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
                               <Button
                                 size="small"
+                                block
                                 icon={<EditOutlined />}
                                 onClick={() => {
                                   setNhomDangSua(r);
@@ -946,6 +948,7 @@ export const DanhMucPage: React.FC = () => {
                               >
                                 <Button
                                   size="small"
+                                  block
                                   danger={(r.trangThai || 'DANG_BAN') === 'DANG_BAN'}
                                   icon={<StopOutlined />}
                                 >
@@ -956,7 +959,7 @@ export const DanhMucPage: React.FC = () => {
                                 title="Chuyển nhóm hàng vào Thùng rác?"
                                 onConfirm={() => xoaMemNhomHang.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa
                                 </Button>
                               </Popconfirm>
@@ -983,6 +986,8 @@ export const DanhMucPage: React.FC = () => {
       <Modal
         title={hangDangSua ? `Cập nhật hàng hóa: ${hangDangSua.tenHang}` : 'Thêm hàng hóa mới'}
         open={moHangModal}
+        width={820}
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
         onCancel={() => {
           setMoHangModal(false);
           setHangDangSua(null);
@@ -1264,6 +1269,7 @@ export const DanhMucPage: React.FC = () => {
               size="small"
               rowKey="key"
               pagination={false}
+              scroll={{ x: 680 }}
               dataSource={donViQuyDoiForm}
               columns={[
                 {
@@ -1381,14 +1387,10 @@ export const DanhMucPage: React.FC = () => {
         onOk={() => void xuLyLuuQuyDoiRieng()}
         okText="Lưu đơn vị quy đổi"
         confirmLoading={capNhatDonViQuyDoi.isPending}
-        width={780}
+        width={840}
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message={`Đơn vị cơ sở hiện tại: "${hangQuyDoiModal?.donViCoSo || ''}" (hệ số = 1). Thêm các đơn vị lớn hơn (VD: Cọc = 6, Thùng = 24) kèm giá bán & giá nhập dự kiến.`}
-          />
           <Button
             type="dashed"
             icon={<PlusOutlined />}
@@ -1412,6 +1414,7 @@ export const DanhMucPage: React.FC = () => {
             size="small"
             rowKey="key"
             pagination={false}
+            scroll={{ x: 720 }}
             dataSource={dsQuyDoiRieng}
             columns={[
               {

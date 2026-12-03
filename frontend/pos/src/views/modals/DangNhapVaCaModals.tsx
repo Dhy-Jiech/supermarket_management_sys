@@ -94,7 +94,7 @@ export const DangNhapView: React.FC = () => {
             />
           </div>
           <div className="pos-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="pos-login-may">Mã máy quầy (X-May-Id)</label>
+            <label htmlFor="pos-login-may">Mã máy quầy</label>
             <input
               id="pos-login-may"
               type="text"
@@ -168,7 +168,7 @@ export const MoCaModal: React.FC<MoCaModalProps> = ({ mayId }) => {
             </div>
           )}
           <p style={{ marginTop: 0, fontSize: 13, color: '#475569' }}>
-            Quầy chưa có ca đang mở. Vui lòng kiểm đếm quỹ tiền mặt đầu ca trước khi bán hàng (FR-CA-01).
+            Quầy chưa có ca đang mở. Vui lòng kiểm đếm quỹ tiền mặt đầu ca trước khi bán hàng.
           </p>
           {loi && (
             <div
@@ -367,7 +367,7 @@ export const KetCaModal: React.FC<KetCaModalProps> = ({
     <div className="pos-modal-backdrop" role="dialog" aria-modal="true" aria-label="Kết ca làm việc">
       <div className="pos-modal" style={{ maxWidth: 540 }}>
         <div className="pos-modal-header">
-          <span style={{ fontWeight: 700 }}>Kết ca (Kiểm đếm mù — Blind Close)</span>
+          <span style={{ fontWeight: 700 }}>Kết ca làm việc</span>
           <button type="button" className="btn" onClick={xuLyDong} aria-label="Đóng">
             <X size={15} />
           </button>

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Check, Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import type { DonViSanPhamStorefront, SanPhamStorefront } from '@sieuthi/shared';
-import { dinhDangNgayVn, dinhDangSoLuong, dinhDangTienVnd } from '../../models/dinhDang';
+import { dinhDangSoLuong, dinhDangTienVnd } from '../../models/dinhDang';
 import {
   tinhSoLuongToiDaChoDonVi,
   useGioHangWebStore,
@@ -55,6 +55,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
 
   const daChamTranTon = toiDaCoTheDat <= 0 || soLuongHienCoTrongGio >= toiDaCoTheDat;
   const hetHangToanBo = sanPham.tonKhaDungCoSo <= 0 || sanPham.trangThaiTon === 'HET_HANG';
+  const sapHetHang =
+    !hetHangToanBo &&
+    (sanPham.trangThaiTon === 'SAP_HET' || sanPham.tonKhaDungCoSo <= 10);
   const coGiamGiaDonVi = donViDangChon.tienGiamMoiDonVi > 0;
 
   const xuLyThemNhanh = (e: React.MouseEvent) => {
@@ -103,18 +106,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
             </span>
           )}
 
-          {/* Nhãn trạng thái tồn kho góc phải */}
-          {hetHangToanBo ? (
+          {/* Lớp phủ khi hết hàng */}
+          {hetHangToanBo && (
             <div className="absolute inset-0 flex items-center justify-center bg-gray-900/35">
               <span className="rounded-full bg-gray-900/90 px-3 py-1 text-xs font-bold text-white">
-                Tạm hết hàng
+                Hết hàng
               </span>
             </div>
-          ) : sanPham.trangThaiTon === 'SAP_HET' ? (
-            <span className="absolute right-2.5 top-2.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-[#D97706]">
-              Sắp hết
-            </span>
-          ) : null}
+          )}
 
           {/* Số lượng đã nằm trong giỏ */}
           {soLuongHienCoTrongGio > 0 && (
@@ -124,13 +123,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
           )}
         </div>
 
-        {/* Danh mục & Tên sản phẩm */}
+        {/* Danh mục & Tên sản phẩm (ẩn SKU và HSD ngoài thẻ) */}
         <div className="mt-3">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#6B7280]">
-            <span className="truncate">{sanPham.tenNhom}</span>
-            <span className="tabular-nums shrink-0 text-[10px] text-gray-400">
-              {sanPham.maHang}
-            </span>
+          <div className="truncate text-[11px] font-medium text-[#6B7280]">
+            {sanPham.tenNhom}
           </div>
 
           <button
@@ -141,8 +137,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
             {sanPham.tenHang}
           </button>
 
-          {/* Bộ chọn Đơn vị tính (UOM: Hộp / Lốc / Thùng...) */}
-          <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Chọn đơn vị tính">
+          {/* Bộ chọn Đơn vị tính gọn (Gói / Lốc / Thùng...) */}
+          <div className="mt-2.5 flex min-h-[28px] flex-wrap gap-1.5" aria-label="Chọn đơn vị tính">
             {sanPham.donViList.map((dv) => {
               const dangChon = dv.id === donViDangChon.id;
               const khongDuQuyDoi = !dv.conHang;
@@ -157,8 +153,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
                   }}
                   title={
                     khongDuQuyDoi
-                      ? `${dv.tenDv} tạm không đủ tồn quy đổi`
-                      : `${dv.tenDv}${dv.heSoQuyDoi > 1 ? ` (=${dv.heSoQuyDoi} ${sanPham.donViCoSo})` : ''}`
+                      ? `${dv.tenDv} tạm hết hàng`
+                      : `${dv.tenDv}${dv.heSoQuyDoi > 1 ? ` (quy đổi ${dv.heSoQuyDoi} ${sanPham.donViCoSo})` : ''}`
                   }
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     dangChon
@@ -169,34 +165,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
                   }`}
                 >
                   {dv.tenDv}
-                  {dv.heSoQuyDoi > 1 ? ` (${dv.heSoQuyDoi})` : ''}
                 </button>
               );
             })}
           </div>
 
-          {/* Thông tin tồn khả dụng & hạn dùng FEFO gần nhất */}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#6B7280]">
-            <span className="tabular-nums">
-              {hetHangToanBo ? (
-                <span className="font-semibold text-[#DC2626]">Hết hàng tạm thời</span>
-              ) : (
-                <>
-                  Còn{' '}
-                  <strong className="font-semibold text-[#16A34A]">
-                    {dinhDangSoLuong(donViDangChon.soLuongKhaDungQuyDoi)} {donViDangChon.tenDv}
-                  </strong>
-                </>
-              )}
-            </span>
-
-            {sanPham.hanSuDungGanNhat && !hetHangToanBo && (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] text-[#6B7280]"
-                title="Hạn sử dụng lô xuất trước theo chuẩn FEFO"
-              >
-                <CalendarClock className="h-3 w-3 text-[#649C1C]" strokeWidth={1.75} />
-                <span>HSD: {dinhDangNgayVn(sanPham.hanSuDungGanNhat)}</span>
+          {/* Trạng thái hàng hóa gọn nhẹ (không lộ số lượng tồn nội bộ) */}
+          <div className="mt-2 flex items-center">
+            {hetHangToanBo || !donViDangChon.conHang ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#DC2626]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
+                Hết hàng
+              </span>
+            ) : sapHetHang ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-[#D97706]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true" />
+                Sắp hết hàng
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-semibold text-[#16A34A]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                Còn hàng
               </span>
             )}
           </div>

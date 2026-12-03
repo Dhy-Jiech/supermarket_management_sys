@@ -272,16 +272,14 @@ export const NhapGiaNccModal: React.FC<NhapGiaNccModalProps> = ({
       }
     >
       <Space direction="vertical" size={14} style={{ width: '100%' }}>
-        <Alert
-          type={laSuaLai ? 'warning' : 'info'}
-          showIcon
-          icon={<InfoCircleOutlined />}
-          message={
-            laSuaLai
-              ? 'Phiếu đã chốt giá trước đó. Khi lưu lại, hệ thống sẽ cập nhật giá vốn lô và tự động ghi bút toán điều chỉnh chênh lệch công nợ (append-only).'
-              : 'Chỉ tính tiền & công nợ dựa trên SỐ LƯỢNG HÀNG ĐẠT đã xác nhận (loại trừ hoàn toàn hàng thiếu, hàng lỗi và hàng sai). Bạn có thể gõ Đơn giá hoặc gõ thẳng Thành tiền dòng.'
-          }
-        />
+        {laSuaLai && (
+          <Alert
+            type="warning"
+            showIcon
+            icon={<InfoCircleOutlined />}
+            message="Phiếu đã chốt giá trước đó. Khi lưu lại, hệ thống sẽ cập nhật giá vốn lô và tự động điều chỉnh chênh lệch công nợ."
+          />
+        )}
 
         <Descriptions bordered size="small" column={4}>
           <Descriptions.Item label="Mã phiếu">{phieu.maPhieu}</Descriptions.Item>

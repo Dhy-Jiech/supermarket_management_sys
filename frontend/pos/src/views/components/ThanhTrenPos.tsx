@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Camera,
   ChevronDown,
   ClipboardCheck,
@@ -44,6 +45,7 @@ interface ThanhTrenPosProps {
   onMoHuyHang: () => void;
   onMoKiemThu: () => void;
   onMoMayQuetDt: () => void;
+  onMoHuongDan: () => void;
   trangThaiMayQuetDt: 'idle' | 'waiting' | 'connected' | 'disconnected';
   onMoCaHoacKetCa: () => void;
   onDongBoDanhMuc: () => void;
@@ -74,6 +76,7 @@ export function ThanhTrenPos({
   onMoHuyHang,
   onMoKiemThu,
   onMoMayQuetDt,
+  onMoHuongDan,
   trangThaiMayQuetDt,
   onMoCaHoacKetCa,
   onDongBoDanhMuc,
@@ -321,6 +324,19 @@ export function ThanhTrenPos({
               >
                 <ClipboardCheck size={15} strokeWidth={STROKE_WIDTH_POS} />
                 <span>{caHienTai ? 'Kết ca làm việc' : 'Mở ca làm việc'}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pos-dropdown-item"
+                onClick={() => {
+                  setMoMenuTacVu(false);
+                  onMoHuongDan();
+                }}
+              >
+                <BookOpen size={15} strokeWidth={STROKE_WIDTH_POS} />
+                <span>Hướng dẫn nhanh</span>
               </button>
 
               <div className="pos-dropdown-divider" />

@@ -729,7 +729,7 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#6B7280]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#649C1C]" strokeWidth={1.75} />
-              <span>Chống tạo trùng đơn tự động với chuẩn Idempotency-Key</span>
+              <span>Bảo vệ đơn hàng an toàn, tự động chống đặt trùng</span>
             </div>
           </div>
         </div>

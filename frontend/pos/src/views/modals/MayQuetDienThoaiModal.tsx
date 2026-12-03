@@ -241,7 +241,7 @@ export const MayQuetDienThoaiModal: React.FC<MayQuetDienThoaiModalProps> = ({
 
               {laHostCucBo() && !urlCongKhai && (
                 <div style={{ fontSize: 11.5, color: 'var(--ds-warning)', marginTop: 4 }}>
-                  Đang mở bằng <strong>localhost</strong> — hãy nhập link HTTPS Tunnel hoặc IP LAN của máy POS để điện thoại quét mở được trang.
+                  Đang truy cập nội bộ — hãy nhập địa chỉ mạng LAN hoặc tên miền HTTPS của máy POS để điện thoại kết nối.
                 </div>
               )}
 

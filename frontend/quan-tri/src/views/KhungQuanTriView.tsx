@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import logoIcon from '@sieuthi/shared/logo/logo1.png';
 import logoChu from '@sieuthi/shared/logo/logo2.png';
+import { layBaseUrlWs } from '../models/services/apiClient';
 import { quanTriApi } from '../models/services/quanTriApi';
 import type { MucDoNghiemTrongQt, NhomThongBaoQt } from '../models/types';
 import { dinhDangNgayGioVn } from '../models/utils/dinhDang';
@@ -64,6 +65,7 @@ import { ChatbotWidget } from './components/ChatbotWidget';
 import { DanhMucPage } from './pages/DanhMucPage';
 import { DonHangOnlinePage } from './pages/DonHangOnlinePage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
+import { HuongDanVaThongTinHeThongPage } from './pages/HuongDanVaThongTinHeThongPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
 import { MuaHangPage } from './pages/MuaHangPage';
 import {
@@ -84,7 +86,8 @@ export type MucMenu =
   | 'ca-hoa-don'
   | 'khach-hang'
   | 'don-hang-online'
-  | 'he-thong';
+  | 'he-thong'
+  | 'huong-dan-he-thong';
 
 export interface ThietLapMucMenu {
   key: MucMenu;
@@ -165,12 +168,20 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     moTa: 'Tài khoản nhân sự, lịch làm việc, cấu hình vận hành và nhật ký',
     quyen: ['tai_khoan.quan_ly', 'cau_hinh.diem_voucher'],
   },
+  {
+    key: 'huong-dan-he-thong',
+    icon: <HelpCircle size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Hướng dẫn & Thông tin hệ thống',
+    moTa: 'Quy trình vận hành chuẩn, trạng thái kết nối dịch vụ và công thức báo cáo',
+    quyen: [],
+  },
 ];
 
 export function layMucMenuMacDinh(coQuyen: (ma: string) => boolean): MucMenu {
-  const allowed = CAC_MUC_MENU.find((m) =>
-    Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
-  );
+  const allowed = CAC_MUC_MENU.find((m) => {
+    if (m.key === 'huong-dan-he-thong') return false;
+    return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
+  });
   return allowed ? allowed.key : 'tong-quan';
 }
 
@@ -195,7 +206,8 @@ export const KhungQuanTriView: React.FC = () => {
 
   useEffect(() => {
     if (!nguoiDung?.chiNhanhId || !coQuyenDonOnline) return;
-    const socket = io('/ws', { transports: ['websocket', 'polling'] });
+    const baseWs = layBaseUrlWs();
+    const socket = io(baseWs ? `${baseWs}/ws` : '/ws', { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       socket.emit('tham-gia-chi-nhanh', { chiNhanhId: nguoiDung.chiNhanhId });
     });
@@ -240,6 +252,7 @@ export const KhungQuanTriView: React.FC = () => {
   useEffect(() => {
     const hopLe = CAC_MUC_MENU.some((m) => {
       if (m.key !== mucDangChon) return false;
+      if (Array.isArray(m.quyen) && m.quyen.length === 0) return true;
       return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
     });
     if (!hopLe) {
@@ -256,7 +269,6 @@ export const KhungQuanTriView: React.FC = () => {
   const [mucDoDangChon, setMucDoDangChon] = useState<'TAT_CA' | MucDoNghiemTrongQt>('TAT_CA');
   const [chiChuaDoc, setChiChuaDoc] = useState(false);
   const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
-  const [moTroGiup, setMoTroGiup] = useState(false);
   const [dangXuatFile, setDangXuatFile] = useState(false);
   const [formDoiMk] = Form.useForm();
 
@@ -315,9 +327,10 @@ export const KhungQuanTriView: React.FC = () => {
   );
 
   const danhSachMenuDuocPhep = useMemo(() => {
-    const loc = CAC_MUC_MENU.filter((m) =>
-      Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
-    );
+    const loc = CAC_MUC_MENU.filter((m) => {
+      if (Array.isArray(m.quyen) && m.quyen.length === 0) return true;
+      return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
+    });
     return loc.length > 0 ? loc : CAC_MUC_MENU;
   }, [coQuyen]);
 
@@ -398,7 +411,10 @@ export const KhungQuanTriView: React.FC = () => {
 
   // Tách danh sách menu được phép thành 2 nhóm gọn gàng cho Sidebar dọc: MENU CHÍNH & HỆ THỐNG
   const menuChinh = useMemo(
-    () => danhSachMenuDuocPhep.filter((m) => m.key !== 'he-thong'),
+    () =>
+      danhSachMenuDuocPhep.filter(
+        (m) => m.key !== 'he-thong' && m.key !== 'huong-dan-he-thong',
+      ),
     [danhSachMenuDuocPhep],
   );
   const menuHeThong = useMemo(
@@ -433,6 +449,8 @@ export const KhungQuanTriView: React.FC = () => {
         return <KhachHangPage />;
       case 'he-thong':
         return <HeThongVanHanhPage />;
+      case 'huong-dan-he-thong':
+        return <HuongDanVaThongTinHeThongPage />;
     }
   };
 
@@ -894,11 +912,11 @@ export const KhungQuanTriView: React.FC = () => {
                 ),
               )}
               {renderMucSidebar(
-                'tro-giup',
+                'huong-dan-he-thong',
                 <HelpCircle size={17} strokeWidth={STROKE_WIDTH_CHUAN} />,
-                'Trợ giúp',
-                false,
-                () => setMoTroGiup(true),
+                'Hướng dẫn & Hệ thống',
+                mucDangChon === 'huong-dan-he-thong',
+                () => setMucDangChon('huong-dan-he-thong'),
               )}
             </div>
           </div>
@@ -1089,33 +1107,6 @@ export const KhungQuanTriView: React.FC = () => {
             </Space>
           </Form.Item>
         </Form>
-      </Modal>
-
-      {/* Modal Trợ giúp nhanh */}
-      <Modal
-        open={moTroGiup}
-        title="Trợ giúp & Hướng dẫn nhanh Cổng Quản trị"
-        footer={
-          <Button type="primary" onClick={() => setMoTroGiup(false)}>
-            Đã hiểu
-          </Button>
-        }
-        onCancel={() => setMoTroGiup(false)}
-      >
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Thanh điều hướng phía trên:</strong> Chuyển nhanh giữa các phân hệ theo đúng quyền được cấp.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Thanh công cụ dọc bên trái:</strong> Truy cập 1 chạm tới Nhiệm vụ/Ca, Nhập hàng, Kiểm kê, Lịch làm việc, Báo cáo và Cài đặt.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Xuất báo cáo &amp; Chế độ Sáng/Tối:</strong> Dùng nút <em>Chia sẻ / Xuất báo cáo</em> và nút biểu tượng Mặt trời / Mặt trăng ở góc trên bên phải.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Trợ lý AI:</strong> Bấm nút chatbot ở góc dưới bên phải để hỏi nhanh doanh thu, tồn kho FEFO, công nợ NCC hoặc khuyến mãi.
-          </Typography.Paragraph>
-        </Space>
       </Modal>
 
       <ChatbotWidget />

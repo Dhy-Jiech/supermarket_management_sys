@@ -11,7 +11,6 @@ import {
 } from '@ant-design/icons';
 import { layNhanTrangThai, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
-  Alert,
   Button,
   Card,
   Descriptions,
@@ -794,9 +793,9 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
         </Form>
       </Modal>
 
-      {/* Modal Lập phiếu hủy hàng hết hạn / hàng lỗi (FR-KHO-07) */}
+      {/* Modal Lập phiếu hủy hàng hết hạn / hàng lỗi */}
       <Modal
-        title="Lập phiếu hủy hàng hết hạn / hư hỏng (FR-KHO-07)"
+        title="Lập phiếu hủy hàng hết hạn / hư hỏng"
         open={moLapPhieuHuy}
         onCancel={() => setMoLapPhieuHuy(false)}
         width={920}
@@ -850,13 +849,6 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Alert
-            type="warning"
-            showIcon
-            message="Hủy lô hàng sẽ trừ tồn kho theo đúng lô FEFO và ghi nhận chi phí hao hụt vào Báo cáo Lãi/Lỗ (P&L)"
-            description="Lô đã hết hạn không thể bán tại POS hoặc Website. Bạn có thể hủy từng lô hoặc bấm nút gom nhanh toàn bộ lô quá hạn."
-          />
-
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Select
               showSearch

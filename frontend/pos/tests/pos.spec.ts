@@ -213,7 +213,7 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
     // Khóa đổi điểm khi offline
     const doiDiemOk = await useGioHangStore.getState().chonVoucherGiuDiem('mv-1', true);
     expect(doiDiemOk).toBe(false);
-    expect(useGioHangStore.getState().loiNghiepVu).toContain('UR-KH-17');
+    expect(useGioHangStore.getState().loiNghiepVu).toContain('đổi điểm voucher');
 
     // Thanh toán tiền mặt khi offline -> vào Dexie hangDoiHoaDon
     const ttKq = await useGioHangStore.getState().thanhToanHoaDon({

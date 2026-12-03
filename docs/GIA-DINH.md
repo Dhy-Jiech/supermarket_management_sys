@@ -92,3 +92,10 @@ Tài liệu này tổng hợp toàn bộ các quyết định kỹ thuật và n
   6. **Phân quyền & Quy tắc hủy đơn (`D-Online-06`)**: Mã quyền `@Quyen('don_online.xu_ly')` cấp cho cả `QUAN_LY` và `NHAN_VIEN`. Khách chỉ được tự hủy trên Web khi đơn còn ở `CHO_XAC_NHAN` và chưa thanh toán.
   7. **Đồng bộ thiết kế Google Stitch & Dữ liệu thật (`D-Online-07`)**: Loại bỏ toàn bộ dữ liệu giả lập khỏi mẫu Stitch (ví ảo, bản đồ GPS giả, đánh giá ảo), chạy độc lập `frontend/web` tại cổng `5175`.
 => chốt theo đề xuất ✅
+
+### 13. D-Desktop-01: Đóng gói Ứng dụng Desktop Windows bằng Electron (`apps/desktop`)
+- **Chốt trực tiếp với Chủ dự án (03/12/2026):**
+  - Chuyển phương án đóng gói Desktop từ Tauri (SRS v0.1) sang **Electron + `electron-builder`** (`apps/desktop`, tên ứng dụng **`KeyMart POS & Quản Trị`**) để đóng gói chung **2 ứng dụng nội bộ `frontend/pos` và `frontend/quan-tri`** thành file **Portable `.exe`** (`KeyMart-POS-QuanTri-Portable-0.1.0.exe`), **tuyệt đối không đóng gói lẫn `frontend/web`**.
+  - Khởi động mở sẵn **2 cửa sổ song song** (POS & Cổng Quản Trị), dùng custom protocol `keymart://pos/` và `keymart://quan-tri/` (secure context, proxy `/uploads/...` sang Backend, SPA reload fallback).
+  - Cấu hình `API Base URL` linh hoạt qua `config.json` (và cửa sổ *Cấu hình máy chủ Backend* trong Menu Electron) không cần build lại `.exe`; in hóa đơn qua hộp thoại in Windows (`Ctrl+P` / `window.print`).
+=> chốt theo đề xuất ✅

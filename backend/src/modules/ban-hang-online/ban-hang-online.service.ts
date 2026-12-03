@@ -349,8 +349,7 @@ export class BanHangOnlineService {
     homNayVn: Date,
   ): SanPhamStorefront {
     const tonKhaDungCoSo = tonThucTeMap.get(h.id) ?? 0;
-    const tonToiThieu = Number(h.ton_toi_thieu || 0);
-    const nguongSapHet = tonToiThieu > 0 ? tonToiThieu : nguongAnToanMacDinh;
+    const nguongSapHet = 10;
     const trangThaiTon: 'CON_HANG' | 'SAP_HET' | 'HET_HANG' =
       tonKhaDungCoSo <= 0
         ? 'HET_HANG'

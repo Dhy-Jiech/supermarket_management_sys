@@ -368,7 +368,7 @@ export const MayQuetDanhMucModal: React.FC<Props> = ({
 
           <div>
             <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-              Địa chỉ truy cập trên điện thoại (LAN HTTPS / Cloudflare / localhost qua ADB):
+              Địa chỉ truy cập trên điện thoại (IP mạng nội bộ hoặc tên miền HTTPS):
             </Text>
             <Space.Compact style={{ width: '100%' }}>
               <Input

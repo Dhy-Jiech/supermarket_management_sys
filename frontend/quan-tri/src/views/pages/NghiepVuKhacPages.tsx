@@ -859,12 +859,12 @@ export const KiemKePage: React.FC = () => {
                     {
                       title: 'Thao tác',
                       key: 'thaoTac',
-                      width: 195,
-                      fixed: 'right',
+                      width: 128,
                       render: (_, r) => (
-                        <Space size={6}>
+                        <Space direction="vertical" size={4} style={{ width: '100%' }}>
                           <Button
                             size="small"
+                            block
                             icon={<EyeOutlined />}
                             onClick={() => {
                               setLyDoTuChoiDc('');
@@ -885,6 +885,7 @@ export const KiemKePage: React.FC = () => {
                             >
                               <Button
                                 size="small"
+                                block
                                 type="primary"
                                 icon={<CheckOutlined />}
                                 loading={duyetDieuChinh.isPending}
@@ -1636,11 +1637,12 @@ export const CaHoaDonPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 165,
+                      width: 126,
                       render: (_, r) => (
-                        <Space size={6}>
+                        <Space direction="vertical" size={4} style={{ width: '100%' }}>
                           <Button
                             size="small"
+                            block
                             type={r.trangThai === 'CHO_XAC_NHAN' ? 'primary' : 'default'}
                             icon={<EyeOutlined />}
                             onClick={() => moModalChiTietCa(r)}
@@ -1649,7 +1651,7 @@ export const CaHoaDonPage: React.FC = () => {
                           </Button>
                           {r.trangThai === 'DANG_MO' ? (
                             <Tooltip title="Không thể xóa ca đang mở, vui lòng đóng ca trước">
-                              <Button size="small" danger icon={<DeleteOutlined />} disabled>
+                              <Button size="small" block danger icon={<DeleteOutlined />} disabled>
                                 Xóa
                               </Button>
                             </Tooltip>
@@ -1664,6 +1666,7 @@ export const CaHoaDonPage: React.FC = () => {
                             >
                               <Button
                                 size="small"
+                                block
                                 danger
                                 icon={<DeleteOutlined />}
                                 loading={xoaCaLamViec.isPending}
@@ -2287,12 +2290,13 @@ export const KhachHangPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 260,
+                      width: 138,
                       render: (_, r) =>
                         xemThungRac ? (
-                          <Space size={4}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             <Button
                               size="small"
+                              block
                               type="primary"
                               icon={<RollbackOutlined />}
                               onClick={() => khoiPhucKhachHang.mutate(r.id)}
@@ -2307,15 +2311,16 @@ export const KhachHangPage: React.FC = () => {
                               okButtonProps={{ danger: true }}
                               onConfirm={() => xoaVinhVienKhachHang.mutate(r.id)}
                             >
-                              <Button size="small" danger icon={<DeleteOutlined />}>
+                              <Button size="small" block danger icon={<DeleteOutlined />}>
                                 Xóa vĩnh viễn
                               </Button>
                             </Popconfirm>
                           </Space>
                         ) : (
-                          <Space size={4}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             <Button
                               size="small"
+                              block
                               icon={<EditOutlined />}
                               onClick={() => {
                                 setKhSua(r);
@@ -2327,6 +2332,7 @@ export const KhachHangPage: React.FC = () => {
                             </Button>
                             <Button
                               size="small"
+                              block
                               onClick={() => {
                                 setKhSuaDiem(r);
                                 formDiem.resetFields();
@@ -2338,7 +2344,7 @@ export const KhachHangPage: React.FC = () => {
                               title="Chuyển khách hàng vào Thùng rác?"
                               onConfirm={() => xoaMemKhachHang.mutate(r.id)}
                             >
-                              <Button size="small" danger icon={<DeleteOutlined />}>
+                              <Button size="small" block danger icon={<DeleteOutlined />}>
                                 Xóa
                               </Button>
                             </Popconfirm>
@@ -2395,12 +2401,13 @@ export const KhachHangPage: React.FC = () => {
                       },
                       {
                         title: 'Thao tác',
-                        width: 200,
+                        width: 136,
                         render: (_, r) =>
                           xemThungRac ? (
-                            <Space size={4}>
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
                               <Button
                                 size="small"
+                                block
                                 type="primary"
                                 icon={<RollbackOutlined />}
                                 onClick={() => khoiPhucMucVoucher.mutate(r.id)}
@@ -2415,7 +2422,7 @@ export const KhachHangPage: React.FC = () => {
                                 okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienMucVoucher.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa vĩnh viễn
                                 </Button>
                               </Popconfirm>
@@ -2425,7 +2432,7 @@ export const KhachHangPage: React.FC = () => {
                               title="Chuyển mức voucher vào Thùng rác?"
                               onConfirm={() => xoaMemMucVoucher.mutate(r.id)}
                             >
-                              <Button size="small" danger icon={<DeleteOutlined />}>
+                              <Button size="small" block danger icon={<DeleteOutlined />}>
                                 Xóa
                               </Button>
                             </Popconfirm>

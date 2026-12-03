@@ -1613,4 +1613,41 @@ export const quanTriApi = {
     );
     return res.data;
   },
+
+  async kiemTraSucKhoeHeThong(): Promise<{
+    trangThai: string;
+    csdl: string;
+    phienBanApi?: string;
+    soSuKienOutboxCho?: number;
+    dungLuongDiaTrongMb?: number | null;
+    thoiGianMayChu?: string;
+  }> {
+    const res = await httpClient.get<RawObj>('/suc-khoe');
+    const d = (res.data || {}) as RawObj;
+    const csdlObj = (d.csdl && typeof d.csdl === 'object' ? d.csdl : null) as RawObj | null;
+    return {
+      trangThai: str(d.trangThai ?? d.status, 'OK'),
+      csdl: csdlObj ? str(csdlObj.trangThai, 'OK') : str(d.csdl, 'OK'),
+      phienBanApi: str(d.phienBanApi ?? d.phienBan, '1.0.0'),
+      soSuKienOutboxCho: num(d.soSuKienOutboxCho ?? d.outboxCho),
+      dungLuongDiaTrongMb:
+        d.dungLuongDiaTrongMb != null ? num(d.dungLuongDiaTrongMb) : null,
+      thoiGianMayChu: str(d.thoiGianMayChu ?? d.thoiGian ?? new Date().toISOString()),
+    };
+  },
+
+  async layTrangThaiAiHeThong(): Promise<{
+    trangThai: string;
+    sanSang: boolean;
+    thongDiep?: string;
+  }> {
+    const res = await httpClient.get<RawObj>('/ai/trang-thai');
+    const d = (res.data || {}) as RawObj;
+    const tt = str(d.trangThai ?? d.trang_thai, 'CHUA_KET_NOI');
+    return {
+      trangThai: tt,
+      sanSang: tt === 'SAN_SANG' || tt === 'TRUC_TUYEN' || Boolean(d.sanSang),
+      thongDiep: d.thongDiep ? str(d.thongDiep) : undefined,
+    };
+  },
 };

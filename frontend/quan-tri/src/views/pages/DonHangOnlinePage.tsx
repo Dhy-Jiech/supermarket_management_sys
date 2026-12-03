@@ -421,13 +421,14 @@ export const DonHangOnlinePage: React.FC = () => {
               },
             },
             {
-              title: 'Thao tác xử lý nhanh',
+              title: 'Thao tác',
               key: 'action',
-              width: 250,
+              width: 136,
               render: (_, r) => (
-                <Space size={6} wrap>
+                <Space direction="vertical" size={4} style={{ width: '100%' }}>
                   <Button
                     size="small"
+                    block
                     icon={<EyeOutlined />}
                     onClick={() => setDonDangXemId(r.id)}
                   >
@@ -437,6 +438,7 @@ export const DonHangOnlinePage: React.FC = () => {
                   {r.trangThai === 'CHO_XAC_NHAN' && (
                     <Button
                       size="small"
+                      block
                       type="primary"
                       icon={<SyncOutlined />}
                       loading={chuyenTrangThaiMut.isPending}
@@ -454,6 +456,7 @@ export const DonHangOnlinePage: React.FC = () => {
                   {r.trangThai === 'DANG_CHUAN_BI' && r.hinhThucNhan === 'GIAO_TAN_NOI' && (
                     <Button
                       size="small"
+                      block
                       type="primary"
                       icon={<CarOutlined />}
                       loading={chuyenTrangThaiMut.isPending}
@@ -472,6 +475,7 @@ export const DonHangOnlinePage: React.FC = () => {
                     (r.trangThai === 'DANG_CHUAN_BI' && r.hinhThucNhan === 'NHAN_TAI_QUAY')) && (
                     <Button
                       size="small"
+                      block
                       type="primary"
                       style={{ background: '#649C1C', borderColor: '#649C1C' }}
                       icon={<CheckCircleOutlined />}

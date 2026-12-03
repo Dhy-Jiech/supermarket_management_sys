@@ -71,7 +71,7 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
         <div className="pos-modal-header">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Inbox size={18} />
-            Nhận hàng & Nhập kho FEFO (FR-MH-04)
+            Nhận hàng & Nhập kho FEFO
           </h2>
           <button type="button" className="btn-icon" onClick={onDong} aria-label="Đóng">
             <X size={18} />

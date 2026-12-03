@@ -8,7 +8,7 @@ import {
   dinhDangSoLuong,
   dinhDangTienVnd,
 } from '../src/models/utils/dinhDang';
-import { layMucMenuMacDinh } from '../src/views/KhungQuanTriView';
+import { CAC_MUC_MENU, layMucMenuMacDinh } from '../src/views/KhungQuanTriView';
 
 describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => {
   beforeEach(() => {
@@ -468,6 +468,35 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
       lyDo: 'Đã đối chiếu sao kê ngân hàng',
       maThamChieuNganHang: 'FT999',
     });
+  });
+
+  it('13. Trang Hướng dẫn & Thông tin hệ thống: mở cho mọi vai trò đăng nhập & gọi đúng API /suc-khoe, /ai/trang-thai', async () => {
+    const mucHuongDan = CAC_MUC_MENU.find((m) => m.key === 'huong-dan-he-thong');
+    expect(mucHuongDan).toBeDefined();
+    expect(mucHuongDan?.quyen).toEqual([]);
+
+    const getSpy = vi
+      .spyOn(httpClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          trangThai: 'OK',
+          csdl: { trangThai: 'OK' },
+          phienBanApi: '1.0.0',
+          soSuKienOutboxCho: 0,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { trangThai: 'SAN_SANG', sanSang: true },
+      });
+
+    const sk = await quanTriApi.kiemTraSucKhoeHeThong();
+    expect(getSpy).toHaveBeenCalledWith('/suc-khoe');
+    expect(sk.trangThai).toBe('OK');
+    expect(sk.csdl).toBe('OK');
+
+    const ai = await quanTriApi.layTrangThaiAiHeThong();
+    expect(getSpy).toHaveBeenCalledWith('/ai/trang-thai');
+    expect(ai.sanSang).toBe(true);
   });
 });
 

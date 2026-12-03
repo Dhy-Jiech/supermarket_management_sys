@@ -1,0 +1,50 @@
+{
+  "name": "@sieuthi/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KeyMart POS & Quan Tri — Ung dung Desktop Windows (Electron)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/chuan-bi-tai-nguyen.mjs",
+    "dev": "tsc -p tsconfig.json && node scripts/chuan-bi-tai-nguyen.mjs && electron .",
+    "pack:win": "pnpm run build && electron-builder --win portable --x64",
+    "test": "node --test tests/desktop.test.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "build": {
+    "appId": "vn.keymart.desktop",
+    "productName": "KeyMart POS & Quản Trị",
+    "copyright": "Copyright © 2026 KeyMart",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "resources/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "KeyMart-POS-QuanTri-Portable-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3"
+  }
+}
+

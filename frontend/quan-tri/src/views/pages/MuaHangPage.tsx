@@ -16,7 +16,6 @@ import {
 } from '@ant-design/icons';
 import { layNhanTrangThai, layNhanTrangThaiDonHang } from '@sieuthi/shared';
 import {
-  Alert,
   Button,
   Card,
   Descriptions,
@@ -365,11 +364,12 @@ export const MuaHangPage: React.FC = () => {
               },
               {
                 title: 'Thao tác',
-                width: 340,
+                width: 148,
                 render: (_, r) => (
-                  <Space size={4} wrap>
+                  <Space direction="vertical" size={4} style={{ width: '100%' }}>
                     <Button
                       size="small"
+                      block
                       icon={<EyeOutlined />}
                       onClick={() => setDonChiTiet(r)}
                     >
@@ -379,6 +379,7 @@ export const MuaHangPage: React.FC = () => {
                       <>
                         <Button
                           size="small"
+                          block
                           icon={<EditOutlined />}
                           onClick={() => {
                             setDonDangSua(r);
@@ -390,6 +391,7 @@ export const MuaHangPage: React.FC = () => {
                         </Button>
                         <Button
                           size="small"
+                          block
                           type="primary"
                           icon={<SendOutlined />}
                           onClick={async () => {
@@ -411,7 +413,7 @@ export const MuaHangPage: React.FC = () => {
                           title="Hủy đơn đặt hàng này?"
                           onConfirm={() => huyDonDatHang.mutate(r.id)}
                         >
-                          <Button size="small" danger icon={<CloseCircleOutlined />}>
+                          <Button size="small" block danger icon={<CloseCircleOutlined />}>
                             Hủy
                           </Button>
                         </Popconfirm>
@@ -432,6 +434,7 @@ export const MuaHangPage: React.FC = () => {
                         >
                           <Button
                             size="small"
+                            block
                             type="primary"
                             icon={<InboxOutlined />}
                             disabled={!coTheNhan}
@@ -553,12 +556,13 @@ export const MuaHangPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 195,
+                      width: 140,
                       render: (_, r) => {
                         if (r.trangThai !== 'HOAN_TAT') {
                           return coNhapGia ? (
                             <Button
                               size="small"
+                              block
                               type="primary"
                               icon={<DollarOutlined />}
                               onClick={() => setPhieuNhapGia(r)}
@@ -570,13 +574,14 @@ export const MuaHangPage: React.FC = () => {
                           );
                         }
                         return (
-                          <Space size={4}>
-                            <Tag color="green" icon={<CheckOutlined />}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                            <Tag color="green" icon={<CheckOutlined />} style={{ margin: 0, textAlign: 'center' }}>
                               Đã chốt giá
                             </Tag>
                             {coNhapGia && (
                               <Button
                                 size="small"
+                                block
                                 icon={<EditOutlined />}
                                 onClick={() => setPhieuNhapGia(r)}
                               >
@@ -657,11 +662,12 @@ export const MuaHangPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 185,
+                      width: 130,
                       render: (_, r) => (
-                        <Space size={4}>
+                        <Space direction="vertical" size={4} style={{ width: '100%' }}>
                           <Button
                             size="small"
+                            block
                             icon={<EyeOutlined />}
                             onClick={() => setPhieuTraChiTiet(r)}
                           >
@@ -670,6 +676,7 @@ export const MuaHangPage: React.FC = () => {
                           {r.trangThai === 'CHO_DUYET' && (
                             <Button
                               size="small"
+                              block
                               type="primary"
                               icon={<CheckOutlined />}
                               onClick={() => xacNhanPhieuTraHang.mutate(r.id)}
@@ -824,12 +831,13 @@ export const MuaHangPage: React.FC = () => {
                 ? [
                     {
                       title: 'Thao tác',
-                      width: 260,
+                      width: 158,
                       render: (_: unknown, r: NhaCungCapQt) =>
                         xemThungRacNcc ? (
-                          <Space size={4}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             <Button
                               size="small"
+                              block
                               type="primary"
                               icon={<RollbackOutlined />}
                               onClick={() => khoiPhucNcc.mutate(r.id)}
@@ -844,16 +852,17 @@ export const MuaHangPage: React.FC = () => {
                               okButtonProps={{ danger: true }}
                               onConfirm={() => xoaVinhVienNcc.mutate(r.id)}
                             >
-                              <Button size="small" danger icon={<DeleteOutlined />}>
+                              <Button size="small" block danger icon={<DeleteOutlined />}>
                                 Xóa vĩnh viễn
                               </Button>
                             </Popconfirm>
                           </Space>
                         ) : (
-                          <Space size={4}>
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             {coMuaHang && (
                               <Button
                                 size="small"
+                                block
                                 icon={<AppstoreOutlined />}
                                 onClick={() => moModalGanHangNcc(r)}
                               >
@@ -863,6 +872,7 @@ export const MuaHangPage: React.FC = () => {
                             {coMuaHang && (
                               <Button
                                 size="small"
+                                block
                                 icon={<EditOutlined />}
                                 onClick={() => {
                                   setNccDangSua(r);
@@ -878,7 +888,7 @@ export const MuaHangPage: React.FC = () => {
                                 title="Chuyển nhà cung cấp vào Thùng rác?"
                                 onConfirm={() => xoaMemNcc.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa
                                 </Button>
                               </Popconfirm>
@@ -1289,11 +1299,6 @@ export const MuaHangPage: React.FC = () => {
         width={680}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Liên kết Nhà cung cấp ↔ Hàng hóa chỉ xác định danh sách sản phẩm cung ứng (không lưu giá nhập cố định). Giá nhập thực tế do Quản lý nhập theo từng lần giao hàng sau khi xác nhận hàng thiếu/lỗi."
-          />
           <Space wrap>
             <Select
               showSearch

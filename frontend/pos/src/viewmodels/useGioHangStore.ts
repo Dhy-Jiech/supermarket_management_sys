@@ -804,7 +804,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
 
     const lyDoTrim = lyDo.trim();
     if (!lyDoTrim) {
-      set({ loiNghiepVu: 'Bắt buộc nhập lý do giảm giá tay (FR-BH-03)' });
+      set({ loiNghiepVu: 'Bắt buộc nhập lý do giảm giá tay' });
       return;
     }
 
@@ -985,7 +985,7 @@ export const useGioHangStore = create<GioHangState>((set, get) => ({
     if (laOffline) {
       set({
         loiNghiepVu:
-          'Chế độ Offline không được phép đổi điểm voucher (UR-KH-17 / FR-KH-13)',
+          'Chế độ ngoại tuyến không hỗ trợ đổi điểm voucher',
       });
       return false;
     }

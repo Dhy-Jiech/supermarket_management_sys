@@ -272,10 +272,12 @@ export const ProductDetailModal: React.FC = () => {
                           <span className="tabular-nums mt-1 text-sm font-extrabold text-[#084824]">
                             {dinhDangTienVnd(dv.giaSauKhuyenMai)}
                           </span>
-                          <span className="tabular-nums mt-0.5 text-[11px] text-[#6B7280]">
+                          <span className="mt-0.5 text-[11px] text-[#6B7280]">
                             {hetQuyDoi
-                              ? 'Không đủ tồn quy đổi'
-                              : `Khả dụng: ${dinhDangSoLuong(dv.soLuongKhaDungQuyDoi)} ${dv.tenDv}`}
+                              ? 'Tạm hết quy cách này'
+                              : sanPham.trangThaiTon === 'SAP_HET' || sanPham.tonKhaDungCoSo <= 10
+                                ? 'Sắp hết hàng'
+                                : 'Còn hàng'}
                           </span>
                         </button>
                       );
@@ -283,15 +285,9 @@ export const ProductDetailModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Thông tin tồn cơ sở & Hạn dùng gần nhất */}
-                <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#4B5563]">
-                  <span className="tabular-nums">
-                    Tổng tồn kho thực tế:{' '}
-                    <strong className="font-bold text-[#111827]">
-                      {dinhDangSoLuong(sanPham.tonKhaDungCoSo)} {sanPham.donViCoSo}
-                    </strong>
-                  </span>
-                  {sanPham.hanSuDungGanNhat && (
+                {/* Hạn sử dụng lô xuất gần nhất (FEFO) — không lộ số lượng tồn nội bộ */}
+                {sanPham.hanSuDungGanNhat && (
+                  <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#4B5563]">
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarClock className="h-4 w-4 text-[#649C1C]" strokeWidth={1.75} />
                       <span>
@@ -301,8 +297,8 @@ export const ProductDetailModal: React.FC = () => {
                         </strong>
                       </span>
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* Bộ chọn số lượng & 2 nút CTA */}
@@ -350,6 +346,12 @@ export const ProductDetailModal: React.FC = () => {
                         <Plus className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </div>
+                    {toiDaCoTheThemMoi > 0 && soLuongChon >= toiDaCoTheThemMoi && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-[#D97706]">
+                        Sản phẩm này hiện chỉ còn tối đa {dinhDangSoLuong(toiDaCoTheThemMoi)}{' '}
+                        {donViDangChon.tenDv}
+                      </p>
+                    )}
                   </div>
 
                   <div className="text-right">
