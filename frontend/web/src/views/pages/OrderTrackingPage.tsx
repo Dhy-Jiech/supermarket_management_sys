@@ -16,7 +16,11 @@ import {
   Search,
   Truck,
 } from 'lucide-react';
-import { layNhanTrangThai, type DonHangOnlineView } from '@sieuthi/shared';
+import {
+  dinhDangLichNhanHang,
+  layNhanTrangThai,
+  type DonHangOnlineView,
+} from '@sieuthi/shared';
 import { dinhDangNgayGioVn, dinhDangSoLuong, dinhDangTienVnd } from '../../models/dinhDang';
 import { storefrontApi } from '../../models/storefrontApi';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
@@ -534,10 +538,12 @@ export const OrderTrackingPage: React.FC = () => {
                         : donHang.diaChiGiao}
                     </span>
                   </div>
-                  {donHang.khungGioNhan && (
+                  {(donHang.ngayMuonNhan || donHang.khungGioNhan) && (
                     <div>
-                      <span className="text-[#6B7280]">Khung giờ: </span>
-                      <span className="font-semibold text-[#111827]">{donHang.khungGioNhan}</span>
+                      <span className="text-[#6B7280]">Lịch hẹn nhận: </span>
+                      <span className="font-semibold text-[#111827]">
+                        {dinhDangLichNhanHang(donHang.ngayMuonNhan, donHang.khungGioNhan)}
+                      </span>
                     </div>
                   )}
                   <div>

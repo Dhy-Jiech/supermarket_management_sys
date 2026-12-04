@@ -23,7 +23,7 @@ const NoiDungUngDung: React.FC = () => {
 
 export const App: React.FC = () => {
   const laTrangQuetDiDong =
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/mobile-scanner');
+    typeof window !== 'undefined' && window.location.pathname.includes('/mobile-scanner');
 
   if (laTrangQuetDiDong) {
     return <MobileScannerQuanTriPage />;

@@ -125,11 +125,23 @@ export class TaoDonHangOnlineDto {
   @MaxLength(500)
   diaChiGiao?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Ngày muốn nhận hàng (YYYY-MM-DD theo múi giờ Việt Nam UTC+7)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  ngayMuonNhan?: string;
+
+  @ApiPropertyOptional({ description: 'Khung giờ mong muốn nhận hàng' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   khungGioNhan?: string;
+
+  @ApiPropertyOptional({ description: 'Bí danh tương thích cho khungGioNhan' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  khungGioMongMuon?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

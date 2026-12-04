@@ -76,6 +76,7 @@ export interface DonHangOnlineTomTatQt {
   soDienThoai: string;
   hinhThucNhan: string;
   diaChiGiao: string | null;
+  ngayMuonNhan?: string | null;
   khungGioNhan: string | null;
   phuongThucThanhToan: string;
   trangThai: string;

@@ -10,7 +10,11 @@ import {
   ShopOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { layNhanTrangThai, type DonHangOnlineView } from '@sieuthi/shared';
+import {
+  dinhDangLichNhanHang,
+  layNhanTrangThai,
+  type DonHangOnlineView,
+} from '@sieuthi/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -360,6 +364,18 @@ export const DonHangOnlinePage: React.FC = () => {
                       {r.soDongSanPham} món
                     </span>
                   </Space>
+                  {(r.ngayMuonNhan || r.khungGioNhan) && (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: '#084824',
+                        fontWeight: 600,
+                        marginTop: 3,
+                      }}
+                    >
+                      Hẹn: {dinhDangLichNhanHang(r.ngayMuonNhan, r.khungGioNhan)}
+                    </div>
+                  )}
                   {r.diaChiGiao && r.hinhThucNhan === 'GIAO_TAN_NOI' && (
                     <div
                       style={{
@@ -626,8 +642,10 @@ export const DonHangOnlinePage: React.FC = () => {
               <Descriptions.Item label="Hình thức nhận">
                 {layNhanTrangThai(donChiTiet.hinhThucNhan).nhan}
               </Descriptions.Item>
-              <Descriptions.Item label="Khung giờ hẹn">
-                {donChiTiet.khungGioNhan || 'Giao sớm nhất'}
+              <Descriptions.Item label="Lịch hẹn nhận hàng">
+                <strong>
+                  {dinhDangLichNhanHang(donChiTiet.ngayMuonNhan, donChiTiet.khungGioNhan)}
+                </strong>
               </Descriptions.Item>
               <Descriptions.Item label="Địa chỉ giao" span={2}>
                 {donChiTiet.hinhThucNhan === 'NHAN_TAI_QUAY'

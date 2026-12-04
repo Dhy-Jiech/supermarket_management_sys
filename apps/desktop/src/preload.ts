@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('keymartDesktop', {
     const url = ipcRenderer.sendSync('keymart:lay-dia-chi-may-chu') as string;
     return typeof url === 'string' && url.trim() ? url.trim() : 'http://localhost:3000';
   },
+  layDiaChiMayQuetDienThoai: (loai: 'pos' | 'quan-tri'): string => {
+    const url = ipcRenderer.sendSync('keymart:lay-dia-chi-may-quet', loai) as string;
+    return typeof url === 'string' && url.trim() ? url.trim() : '';
+  },
   layThongTinCauHinh: (): Promise<{
     diaChiMayChu: string;
     duongDanFileCauHinh: string;

@@ -20,6 +20,10 @@ import {
   layDuongDanFileCauHinh,
   luuCauHinhDesktop,
 } from './cau-hinh';
+import {
+  khoiDongMayChuQuetLan,
+  type MayChuQuetLan,
+} from './may-chu-quet-lan';
 
 // Đăng ký custom protocol keymart:// với secure context trước khi app sẵn sàng
 // Giúp Dexie (IndexedDB), localStorage, Camera (getUserMedia) và Web Audio hoạt động ổn định 100%
@@ -48,6 +52,7 @@ const QUYEN_TU_DONG_CAP = new Set([
 let cuaSoPos: BrowserWindow | null = null;
 let cuaSoQuanTri: BrowserWindow | null = null;
 let cuaSoCauHinh: BrowserWindow | null = null;
+let mayChuQuetLan: MayChuQuetLan | null = null;
 let diaChiMayChuHienTai = 'http://localhost:3000';
 
 function layThuMucGocApp(): string {
@@ -394,6 +399,15 @@ function dangKyIpc() {
     event.returnValue = diaChiMayChuHienTai;
   });
 
+  ipcMain.on('keymart:lay-dia-chi-may-quet', (event, loai: 'pos' | 'quan-tri') => {
+    if (!mayChuQuetLan) {
+      event.returnValue = diaChiMayChuHienTai;
+      return;
+    }
+    event.returnValue =
+      loai === 'quan-tri' ? mayChuQuetLan.urlQuanTri : mayChuQuetLan.urlPos;
+  });
+
   ipcMain.handle('keymart:lay-thong-tin-cau-hinh', () => ({
     diaChiMayChu: diaChiMayChuHienTai,
     duongDanFileCauHinh: layDuongDanFileCauHinh(app.getPath('userData')),
@@ -475,13 +489,28 @@ if (!khoaDonBan) {
     }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     capNhatCauHinhTuDia();
     cauHinhQuyenPhanCung();
     dangKyGiaoThucKeymart();
+    try {
+      mayChuQuetLan = await khoiDongMayChuQuetLan({
+        thuMucPos: layThuMucTaiNguyen('pos'),
+        thuMucQuanTri: layThuMucTaiNguyen('quan-tri'),
+        layDiaChiMayChu: () => diaChiMayChuHienTai,
+        thuMucDuLieuNguoiDung: app.getPath('userData'),
+      });
+    } catch {
+      mayChuQuetLan = null;
+    }
     dangKyIpc();
     thietLapMenuTiengViet();
     moSongSongHaiCuaSo();
+  });
+
+  app.on('before-quit', () => {
+    mayChuQuetLan?.dong();
+    mayChuQuetLan = null;
   });
 
   app.on('window-all-closed', () => {

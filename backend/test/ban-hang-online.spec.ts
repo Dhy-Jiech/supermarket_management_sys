@@ -720,4 +720,64 @@ describe('Kênh Bán Hàng Online (Storefront, Đặt đơn, Giữ tồn, SePay 
     expect(gioDaGoMa.khuyenMaiHoaDonApDung).toBeNull();
     expect(gioDaGoMa.tongThanhToan).toBe(gioCoMa.tongThanhToan + 20000);
   });
+
+  it('5. Validate ngayMuonNhan theo UTC+7 (chặn ngày quá khứ) và trả đồng bộ Ngày + Khung giờ ở Web & Quản trị', async () => {
+    // 5a. Chặn ngày quá khứ
+    let loiQuaKhu: any = null;
+    try {
+      await banHangOnlineService.taoDonHangOnline(
+        `idem-past-${Date.now()}`,
+        {
+          hoTenNguoiNhan: 'Khách Chọn Quá Khứ',
+          soDienThoai: '0911222333',
+          hinhThucNhan: HinhThucNhanHangOnline.NHAN_TAI_QUAY,
+          ngayMuonNhan: '2020-01-01',
+          khungGioNhan: 'Khung sáng (08:00 – 11:00)',
+          phuongThucThanhToan: PhuongThucThanhToanOnline.COD,
+          dong: [{ hangHoaId: spHienThiId, donViId: dvHopId, soLuong: 1 }],
+        },
+        maChiNhanh,
+      );
+    } catch (err) {
+      loiQuaKhu = err;
+    }
+    expect(loiQuaKhu).not.toBeNull();
+    expect(loiQuaKhu.getResponse()).toMatchObject({
+      maLoi: 'NGAY_MUON_NHAN_KHONG_HOP_LE',
+      thongDiep: expect.stringContaining('hôm nay'),
+    });
+
+    // 5b. Đặt hẹn hợp lệ cho ngày mai -> hiển thị đầy đủ ngayMuonNhan & khungGioNhan ở cả Web lẫn Quản trị
+    const ngayMai = new Date(Date.now() + 7 * 3600 * 1000 + 86400 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const donHen = await banHangOnlineService.taoDonHangOnline(
+      `idem-future-${Date.now()}`,
+      {
+        hoTenNguoiNhan: 'Khách Hẹn Ngày Mai',
+        soDienThoai: '0911222333',
+        hinhThucNhan: HinhThucNhanHangOnline.GIAO_TAN_NOI,
+        diaChiGiao: '88 Trần Hưng Đạo, Quận 1',
+        ngayMuonNhan: ngayMai,
+        khungGioNhan: 'Khung sáng (08:00 – 11:00)',
+        phuongThucThanhToan: PhuongThucThanhToanOnline.COD,
+        dong: [{ hangHoaId: spHienThiId, donViId: dvHopId, soLuong: 1 }],
+      },
+      maChiNhanh,
+    );
+
+    expect(donHen.ngayMuonNhan).toBe(ngayMai);
+    expect(donHen.khungGioNhan).toBe('Khung sáng (08:00 – 11:00)');
+
+    const dsQt = await banHangOnlineService.layDanhSachDonQuanTri(chiNhanhId, {
+      tuKhoa: donHen.maDon,
+    });
+    const itemQt = dsQt.items.find((x) => x.id === donHen.id);
+    expect(itemQt?.ngayMuonNhan).toBe(ngayMai);
+    expect(itemQt?.khungGioNhan).toBe('Khung sáng (08:00 – 11:00)');
+
+    const traCuu = await banHangOnlineService.layChiTietDonQuanTri(chiNhanhId, donHen.id);
+    expect(traCuu.ngayMuonNhan).toBe(ngayMai);
+    expect(traCuu.khungGioNhan).toBe('Khung sáng (08:00 – 11:00)');
+  });
 });

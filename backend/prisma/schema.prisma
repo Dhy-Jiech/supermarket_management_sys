@@ -1678,6 +1678,7 @@ model DonHangOnline {
   so_dien_thoai          String                    @db.VarChar(20)
   hinh_thuc_nhan         HinhThucNhanHangOnline    @default(GIAO_TAN_NOI)
   dia_chi_giao           String?                   @db.VarChar(500)
+  ngay_muon_nhan         String?                   @db.VarChar(10)
   khung_gio_nhan         String?                   @db.VarChar(100)
   ghi_chu                String?                   @db.Text
   phuong_thuc_thanh_toan PhuongThucThanhToanOnline @default(COD)

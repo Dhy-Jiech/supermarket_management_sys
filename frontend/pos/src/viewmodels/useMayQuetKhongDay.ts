@@ -35,7 +35,8 @@ export interface KetQuaXuLyMaVach {
 function docUrlCongKhaiDaLuu(): string {
   if (typeof window === 'undefined') return '';
   try {
-    return window.localStorage.getItem(KHOA_BASE_URL_SCANNER) || '';
+    const saved = (window.localStorage.getItem(KHOA_BASE_URL_SCANNER) || '').trim();
+    return /^https?:\/\//i.test(saved) ? saved : '';
   } catch {
     return '';
   }
@@ -43,7 +44,19 @@ function docUrlCongKhaiDaLuu(): string {
 
 function layOriginMacDinh(): string {
   if (typeof window === 'undefined') return 'http://localhost:5173';
-  return window.location.origin;
+  const bridge = (
+    window as unknown as {
+      keymartDesktop?: { layDiaChiMayQuetDienThoai?: (loai: 'pos' | 'quan-tri') => string };
+    }
+  ).keymartDesktop;
+  const desktopUrl = bridge?.layDiaChiMayQuetDienThoai?.('pos');
+  if (desktopUrl && /^https?:\/\//i.test(desktopUrl)) {
+    return desktopUrl.replace(/\/+$/, '');
+  }
+  if (window.location?.origin?.startsWith('http')) {
+    return window.location.origin;
+  }
+  return 'http://localhost:5173';
 }
 
 interface MayQuetKhongDayState {

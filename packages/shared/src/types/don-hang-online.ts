@@ -212,6 +212,7 @@ export interface DonHangOnlineView {
   soDienThoai: string;
   hinhThucNhan: HinhThucNhanOnlineType;
   diaChiGiao: string | null;
+  ngayMuonNhan: string | null;
   khungGioNhan: string | null;
   ghiChu: string | null;
   phuongThucThanhToan: PhuongThucThanhToanOnlineType;

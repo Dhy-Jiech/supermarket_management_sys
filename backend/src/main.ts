@@ -1,12 +1,17 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { ganStaticUploads } from './common/utils/upload-anh.util';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
+
+  // Cho phép payload JSON lớn (tối đa 50MB) để gửi nhiều ảnh mẫu huấn luyện Camera AI (tối đa 12 ảnh)
+  app.use(json({ limit: '50mb' }));
+  app.use(urlencoded({ extended: true, limit: '50mb' }));
 
   // 0. Phục vụ thư mục tĩnh /uploads/... (ảnh sản phẩm & bộ ảnh dự phòng danh mục KeyMart)
   ganStaticUploads(app.getHttpAdapter().getInstance());

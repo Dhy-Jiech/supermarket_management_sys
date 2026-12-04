@@ -83,6 +83,7 @@ export interface DuLieuDatHangOnlineInput {
   soDienThoai: string;
   hinhThucNhan: HinhThucNhanOnlineType;
   diaChiGiao?: string;
+  ngayMuonNhan?: string;
   khungGioNhan?: string;
   ghiChu?: string;
   phuongThucThanhToan: PhuongThucThanhToanOnlineType;

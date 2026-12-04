@@ -29,12 +29,25 @@ export function layBaseUrlScannerWsQuanTri(): string {
 export function docUrlCongKhaiQuanTri(): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_URL_CONG_KHAI);
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
+    if (saved && saved.trim() && /^https?:\/\//i.test(saved.trim())) {
+      return saved.trim().replace(/\/+$/, '');
+    }
   } catch {
     // ignore
   }
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
+  if (typeof window !== 'undefined') {
+    const bridge = (
+      window as unknown as {
+        keymartDesktop?: { layDiaChiMayQuetDienThoai?: (loai: 'pos' | 'quan-tri') => string };
+      }
+    ).keymartDesktop;
+    const desktopUrl = bridge?.layDiaChiMayQuetDienThoai?.('quan-tri');
+    if (desktopUrl && /^https?:\/\//i.test(desktopUrl)) {
+      return desktopUrl.replace(/\/+$/, '');
+    }
+    if (window.location?.origin?.startsWith('http')) {
+      return window.location.origin;
+    }
   }
   return '';
 }

@@ -290,6 +290,33 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
 
   if (!mo) return null;
 
+  const nenAnhTruocKhiGuiAi = (dataUrl: string, maxCanh = 1024): Promise<string> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const { width, height } = img;
+          const tiLe = Math.min(1, maxCanh / Math.max(width, height));
+          const w = Math.max(1, Math.round(width * tiLe));
+          const h = Math.max(1, Math.round(height * tiLe));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+
   const xuLyTaiAnhTuMay = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
@@ -297,7 +324,9 @@ export const KiemThuPosModal: React.FC<KiemThuPosModalProps> = ({
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          themAnhMauBase64(reader.result);
+          void nenAnhTruocKhiGuiAi(reader.result).then((anhDaNen) => {
+            themAnhMauBase64(anhDaNen);
+          });
         }
       };
       reader.readAsDataURL(file);

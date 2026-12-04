@@ -27,7 +27,9 @@ import {
   TrangThaiThanhToanOnline,
 } from '@prisma/client';
 import {
+  kiemTraNgayMuonNhanHopLe,
   lamTronNuaLen,
+  layNgayHienTaiVn,
   tinhKhuyenMaiDongTotNhat,
   tinhTienGiamKhuyenMaiHoaDon,
   type DanhMucStorefront,
@@ -1319,6 +1321,20 @@ export class BanHangOnlineService {
       });
     }
 
+    // Validate ngày muốn nhận theo múi giờ Việt Nam (UTC+7): chặn ngày quá khứ & vượt quá 7 ngày
+    const ngayMuonNhanChuan = dto.ngayMuonNhan?.trim() || layNgayHienTaiVn();
+    if (dto.ngayMuonNhan?.trim()) {
+      const kqNgay = kiemTraNgayMuonNhanHopLe(ngayMuonNhanChuan);
+      if (!kqNgay.hopLe) {
+        throw new BadRequestException({
+          maLoi: 'NGAY_MUON_NHAN_KHONG_HOP_LE',
+          thongDiep: kqNgay.thongDiep || 'Ngày muốn nhận không hợp lệ',
+        });
+      }
+    }
+    const khungGioNhanChuan =
+      (dto.khungGioNhan || dto.khungGioMongMuon || '').trim() || null;
+
     const cn = await this.layChiNhanhStorefront(maChiNhanh);
     const mapCh = await this.docMapCauHinh(this.prisma, cn.id);
     const soPhutQr = Math.max(5, Number(mapCh.get('qr.thoi_gian_hieu_luc_phut') ?? 15));
@@ -1426,7 +1442,8 @@ export class BanHangOnlineService {
           hinh_thuc_nhan: dto.hinhThucNhan,
           dia_chi_giao:
             dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI ? diaChi : null,
-          khung_gio_nhan: dto.khungGioNhan?.trim() || null,
+          ngay_muon_nhan: ngayMuonNhanChuan,
+          khung_gio_nhan: khungGioNhanChuan,
           ghi_chu: dto.ghiChu?.trim() || null,
           phuong_thuc_thanh_toan: dto.phuongThucThanhToan,
           trang_thai: TrangThaiDonHangOnline.CHO_XAC_NHAN,
@@ -1749,6 +1766,7 @@ export class BanHangOnlineService {
         soDienThoai: d.so_dien_thoai,
         hinhThucNhan: d.hinh_thuc_nhan,
         diaChiGiao: d.dia_chi_giao,
+        ngayMuonNhan: (d as { ngay_muon_nhan?: string | null }).ngay_muon_nhan ?? null,
         khungGioNhan: d.khung_gio_nhan,
         phuongThucThanhToan: d.phuong_thuc_thanh_toan,
         trangThai: d.trang_thai,
@@ -1836,6 +1854,7 @@ export class BanHangOnlineService {
       soDienThoai: don.so_dien_thoai,
       hinhThucNhan: don.hinh_thuc_nhan,
       diaChiGiao: don.dia_chi_giao,
+      ngayMuonNhan: (don as { ngay_muon_nhan?: string | null }).ngay_muon_nhan ?? null,
       khungGioNhan: don.khung_gio_nhan,
       ghiChu: don.ghi_chu,
       phuongThucThanhToan: don.phuong_thuc_thanh_toan,

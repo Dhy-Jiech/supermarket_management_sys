@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowRight,
+  Loader2,
   MapPin,
   Menu,
   PackageSearch,
@@ -12,10 +15,12 @@ import {
 } from 'lucide-react';
 import logoIcon from '@sieuthi/shared/logo/logo1.png';
 import logoChu from '@sieuthi/shared/logo/logo2.png';
-import type { ThongTinCuaHangStorefront } from '@sieuthi/shared';
+import type { SanPhamStorefront, ThongTinCuaHangStorefront } from '@sieuthi/shared';
 import { dinhDangTienVnd } from '../../models/dinhDang';
+import { storefrontApi } from '../../models/storefrontApi';
 import { useDieuHuongWeb, type TrangWebKeyMart } from '../../viewmodels/useDieuHuongWeb';
 import { useGioHangWebStore } from '../../viewmodels/useGioHangWebStore';
+import { ProductImageWeb } from './ProductImageWeb';
 
 interface NavbarProps {
   cuaHang?: ThongTinCuaHangStorefront;
@@ -33,13 +38,65 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
   const { trang, thamSo, dieuHuong } = useDieuHuongWeb();
   const dongGioHang = useGioHangWebStore((s) => s.dongGioHang);
   const moGioHangDrawer = useGioHangWebStore((s) => s.moGioHangDrawer);
+  const moChiTietSanPham = useGioHangWebStore((s) => s.moChiTietSanPham);
 
   const [tuKhoaNhap, setTuKhoaNhap] = useState(thamSo.tuKhoa || '');
+  const [tuKhoaDebounce, setTuKhoaDebounce] = useState('');
+  const [moGoiY, setMoGoiY] = useState(false);
+  const [chiSoGoiYChon, setChiSoGoiYChon] = useState(-1);
   const [moMenuMobile, setMoMenuMobile] = useState(false);
+
+  const khungTimDesktopRef = useRef<HTMLFormElement>(null);
+  const khungTimMobileRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     setTuKhoaNhap(thamSo.tuKhoa || '');
   }, [thamSo.tuKhoa]);
+
+  // Debounce 220ms để gợi ý sản phẩm mượt khi người dùng đang gõ
+  useEffect(() => {
+    const q = tuKhoaNhap.trim();
+    if (!q) {
+      setTuKhoaDebounce('');
+      setChiSoGoiYChon(-1);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setTuKhoaDebounce(q);
+      setChiSoGoiYChon(-1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [tuKhoaNhap]);
+
+  // Đóng hộp gợi ý khi bấm ra ngoài
+  useEffect(() => {
+    if (!moGoiY) return;
+    const xuLyClickNgoai = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const trongDesktop = khungTimDesktopRef.current?.contains(target);
+      const trongMobile = khungTimMobileRef.current?.contains(target);
+      if (!trongDesktop && !trongMobile) {
+        setMoGoiY(false);
+      }
+    };
+    document.addEventListener('mousedown', xuLyClickNgoai);
+    return () => document.removeEventListener('mousedown', xuLyClickNgoai);
+  }, [moGoiY]);
+
+  const goiYQuery = useQuery({
+    queryKey: ['storefront', 'goi-y-tim-kiem', tuKhoaDebounce],
+    queryFn: () =>
+      storefrontApi.layDanhSachSanPham({
+        tuKhoa: tuKhoaDebounce,
+        limit: 6,
+        page: 1,
+      }),
+    enabled: moGoiY && tuKhoaDebounce.length >= 1,
+    staleTime: 15_000,
+  });
+
+  const dsGoiY = goiYQuery.data?.items || [];
+  const tongKetQuaGoiY = goiYQuery.data?.total ?? 0;
 
   const tongSoMonTrongGio = dongGioHang.reduce((tong, d) => tong + d.soLuong, 0);
   const tamTinhNhanh = dongGioHang.reduce(
@@ -47,13 +104,150 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
     0,
   );
 
+  const chonSanPhamGoiY = (sp: SanPhamStorefront) => {
+    setMoGoiY(false);
+    setMoMenuMobile(false);
+    moChiTietSanPham(sp.id);
+  };
+
   const xuLyTimKiem = (e: React.FormEvent) => {
     e.preventDefault();
+    if (moGoiY && chiSoGoiYChon >= 0 && dsGoiY[chiSoGoiYChon]) {
+      chonSanPhamGoiY(dsGoiY[chiSoGoiYChon]);
+      return;
+    }
+    setMoGoiY(false);
     dieuHuong('san-pham', {
       ...thamSo,
       tuKhoa: tuKhoaNhap.trim() || undefined,
     });
     setMoMenuMobile(false);
+  };
+
+  const xuLyPhimTimKiem = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!moGoiY || dsGoiY.length === 0) {
+      if (e.key === 'Escape') setMoGoiY(false);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setChiSoGoiYChon((prev) => (prev + 1) % dsGoiY.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setChiSoGoiYChon((prev) => (prev <= 0 ? dsGoiY.length - 1 : prev - 1));
+    } else if (e.key === 'Escape') {
+      setMoGoiY(false);
+    }
+  };
+
+  const renderHopGoiY = () => {
+    if (!moGoiY || !tuKhoaNhap.trim()) return null;
+
+    return (
+      <div
+        role="listbox"
+        aria-label="Gợi ý sản phẩm tìm kiếm"
+        className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xl ring-1 ring-black/5"
+      >
+        {goiYQuery.isFetching && dsGoiY.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 px-4 py-5 text-xs font-medium text-[#6B7280]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#084824]" />
+            <span>Đang tìm sản phẩm phù hợp...</span>
+          </div>
+        ) : dsGoiY.length === 0 && tuKhoaDebounce ? (
+          <div className="px-4 py-5 text-center text-xs text-[#6B7280]">
+            Không tìm thấy sản phẩm nào khớp với{' '}
+            <strong className="text-[#111827]">"{tuKhoaDebounce}"</strong>
+          </div>
+        ) : (
+          <>
+            <ul className="max-h-80 divide-y divide-[#F3F4F6] overflow-y-auto py-1">
+              {dsGoiY.map((sp, idx) => {
+                const dvGoc = sp.donViList.find((d) => d.laCoSo) || sp.donViList[0];
+                const giaHienThi = dvGoc?.giaSauKhuyenMai ?? sp.giaHienThiThapNhat;
+                const coGiam = dvGoc && dvGoc.giaBanGoc > dvGoc.giaSauKhuyenMai;
+                const dangActive = idx === chiSoGoiYChon;
+
+                return (
+                  <li key={sp.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={dangActive}
+                      onMouseDown={(ev) => {
+                        ev.preventDefault();
+                        chonSanPhamGoiY(sp);
+                      }}
+                      onMouseEnter={() => setChiSoGoiYChon(idx)}
+                      className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition ${
+                        dangActive ? 'bg-[#F0FDF4]' : 'hover:bg-[#F9FAFB]'
+                      }`}
+                    >
+                      <ProductImageWeb
+                        alt={sp.tenHang}
+                        hinhAnh={sp.hinhAnh}
+                        hinhAnhMacDinhNhom={sp.hinhAnhMacDinhNhom}
+                        maNhom={sp.maNhom}
+                        tenNhom={sp.tenNhom}
+                        className="h-11 w-11 shrink-0 rounded-xl border border-[#E5E7EB]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold text-[#111827]">
+                          {sp.tenHang}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#6B7280]">
+                          <span className="truncate">{sp.tenNhom}</span>
+                          {sp.trangThaiTon === 'HET_HANG' && (
+                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500">
+                              Hết hàng
+                            </span>
+                          )}
+                          {sp.coKhuyenMai && sp.nhanKhuyenMai && (
+                            <span className="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+                              {sp.nhanKhuyenMai}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="tabular-nums text-sm font-extrabold text-[#084824]">
+                          {dinhDangTienVnd(giaHienThi)}
+                        </div>
+                        {coGiam && (
+                          <div className="tabular-nums text-[11px] text-[#9CA3AF] line-through">
+                            {dinhDangTienVnd(dvGoc.giaBanGoc)}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <button
+              type="submit"
+              onMouseDown={(ev) => {
+                ev.preventDefault();
+                setMoGoiY(false);
+                dieuHuong('san-pham', {
+                  ...thamSo,
+                  tuKhoa: tuKhoaNhap.trim() || undefined,
+                });
+                setMoMenuMobile(false);
+              }}
+              className="flex w-full items-center justify-center gap-1.5 border-t border-[#F3F4F6] bg-[#F9FAFB] px-4 py-2.5 text-xs font-bold text-[#084824] transition hover:bg-[#F0FDF4]"
+            >
+              <span>
+                Xem tất cả {tongKetQuaGoiY > 0 ? `${tongKetQuaGoiY} ` : ''}kết quả cho "
+                {tuKhoaNhap.trim()}"
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -116,18 +310,29 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
             </div>
           </button>
 
-          {/* Thanh tìm kiếm Pill thông minh */}
-          <form onSubmit={xuLyTimKiem} className="hidden max-w-xl flex-1 md:block">
+          {/* Thanh tìm kiếm Pill thông minh kèm gợi ý trực tiếp */}
+          <form
+            ref={khungTimDesktopRef}
+            onSubmit={xuLyTimKiem}
+            className="hidden max-w-xl flex-1 md:block"
+          >
             <div className="relative flex items-center">
               <Search
                 className="pointer-events-none absolute left-4 h-4 w-4 text-[#6B7280]"
                 strokeWidth={1.75}
               />
               <input
-                type="search"
+                type="text"
+                inputMode="search"
+                autoComplete="off"
                 value={tuKhoaNhap}
-                onChange={(e) => setTuKhoaNhap(e.target.value)}
-                placeholder="Tìm thực phẩm tươi, sữa, đồ uống, mã SKU..."
+                onFocus={() => setMoGoiY(true)}
+                onChange={(e) => {
+                  setTuKhoaNhap(e.target.value);
+                  setMoGoiY(true);
+                }}
+                onKeyDown={xuLyPhimTimKiem}
+                placeholder="Tìm thực phẩm tươi, sữa, đồ uống, bánh kẹo..."
                 aria-label="Tìm kiếm sản phẩm"
                 className="h-11 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] pl-11 pr-28 text-sm text-[#111827] placeholder-[#6B7280] transition focus:border-[#084824] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#084824]/15"
               />
@@ -136,6 +341,8 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
                   type="button"
                   onClick={() => {
                     setTuKhoaNhap('');
+                    setTuKhoaDebounce('');
+                    setMoGoiY(false);
                     if (trang === 'san-pham') {
                       dieuHuong('san-pham', { ...thamSo, tuKhoa: undefined });
                     }
@@ -152,6 +359,7 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
               >
                 Tìm kiếm
               </button>
+              {renderHopGoiY()}
             </div>
           </form>
 
@@ -254,25 +462,51 @@ export const Navbar: React.FC<NavbarProps> = ({ cuaHang }) => {
 
         {/* Thanh tìm kiếm & Menu trên Mobile (390px) */}
         <div className="pb-3 md:hidden">
-          <form onSubmit={xuLyTimKiem} className="relative flex items-center">
+          <form
+            ref={khungTimMobileRef}
+            onSubmit={xuLyTimKiem}
+            className="relative flex items-center"
+          >
             <Search
               className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#6B7280]"
               strokeWidth={1.75}
             />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
+              autoComplete="off"
               value={tuKhoaNhap}
-              onChange={(e) => setTuKhoaNhap(e.target.value)}
+              onFocus={() => setMoGoiY(true)}
+              onChange={(e) => {
+                setTuKhoaNhap(e.target.value);
+                setMoGoiY(true);
+              }}
+              onKeyDown={xuLyPhimTimKiem}
               placeholder="Tìm sản phẩm tại KeyMart..."
               aria-label="Tìm kiếm sản phẩm trên di động"
-              className="h-10 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] pl-10 pr-20 text-sm text-[#111827] placeholder-[#6B7280] focus:border-[#084824] focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] pl-10 pr-24 text-sm text-[#111827] placeholder-[#6B7280] focus:border-[#084824] focus:bg-white focus:outline-none"
             />
+            {tuKhoaNhap && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTuKhoaNhap('');
+                  setTuKhoaDebounce('');
+                  setMoGoiY(false);
+                }}
+                aria-label="Xóa từ khóa tìm kiếm"
+                className="absolute right-14 rounded-full p-1 text-[#6B7280] hover:bg-gray-200/70"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )}
             <button
               type="submit"
               className="absolute right-1.5 h-7 rounded-full bg-[#084824] px-3 text-xs font-semibold text-white"
             >
               Tìm
             </button>
+            {renderHopGoiY()}
           </form>
 
           {moMenuMobile && (

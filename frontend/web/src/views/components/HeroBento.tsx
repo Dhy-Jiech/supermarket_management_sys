@@ -159,7 +159,7 @@ export const HeroBento: React.FC<HeroBentoProps> = ({ cuaHang, khuyenMaiNoiBat =
                   <h2 className="text-sm font-extrabold text-[#111827]">
                     Giao tận nơi hoặc Nhận tại quầy
                   </h2>
-                  <p className="text-xs text-[#6B7280]">Linh hoạt 2 hình thức nhận hàng</p>
+                  <p className="text-xs text-[#6B7280]">Giao nhanh 20 – 30 phút hoặc nhận tại quầy</p>
                 </div>
               </div>
 

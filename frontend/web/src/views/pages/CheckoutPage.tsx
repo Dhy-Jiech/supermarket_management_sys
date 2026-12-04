@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Award,
   Banknote,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -18,7 +19,18 @@ import {
   Store,
   Truck,
 } from 'lucide-react';
-import type { DonHangOnlineView, PhuongThucThanhToanOnlineType } from '@sieuthi/shared';
+import {
+  SO_NGAY_DAT_TRUOC_TOI_DA,
+  congNgayIso,
+  dinhDangLichNhanHang,
+  dinhDangNgayNhanVn,
+  kiemTraNgayMuonNhanHopLe,
+  layDanhSachKhungGioHopLe,
+  layNgayHienTaiVn,
+  layNgayNhanMacDinh,
+  type DonHangOnlineView,
+  type PhuongThucThanhToanOnlineType,
+} from '@sieuthi/shared';
 import { dinhDangSoLuong, dinhDangTienVnd, taoUuidV7 } from '../../models/dinhDang';
 import { storefrontApi } from '../../models/storefrontApi';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
@@ -28,13 +40,6 @@ import {
   useTinhThuGioHangQuery,
 } from '../../viewmodels/useStorefrontQueries';
 import { ProductImageWeb } from '../components/ProductImageWeb';
-
-const KHUNG_GIO_GOI_Y = [
-  'Giao ngay trong 45 – 60 phút',
-  'Khung sáng (08:00 – 11:00)',
-  'Khung chiều (14:00 – 17:00)',
-  'Khung tối (18:00 – 20:30)',
-];
 
 function laUrlHinhAnhQr(maQr: string): boolean {
   return /^https?:\/\//i.test(maQr) || maQr.startsWith('data:image/');
@@ -56,13 +61,36 @@ export const CheckoutPage: React.FC = () => {
   const xoaSachGioHang = useGioHangWebStore((s) => s.xoaSachGioHang);
   const hienThongBao = useGioHangWebStore((s) => s.hienThongBao);
 
+  const homNayVn = useMemo(() => layNgayHienTaiVn(), []);
+  const ngayMaiVn = useMemo(() => congNgayIso(homNayVn, 1), [homNayVn]);
+  const ngayToiDaVn = useMemo(
+    () => congNgayIso(homNayVn, SO_NGAY_DAT_TRUOC_TOI_DA),
+    [homNayVn],
+  );
+  const { ngayMacDinh, daQuaKhungCoDinhHomNay } = useMemo(() => layNgayNhanMacDinh(), []);
+
   const [hoTen, setHoTen] = useState(nguoiNhanLuu.hoTenNguoiNhan || '');
   const [soDienThoai, setSoDienThoai] = useState(nguoiNhanLuu.soDienThoai || '');
   const [diaChiGiao, setDiaChiGiao] = useState(nguoiNhanLuu.diaChiGiao || '');
-  const [khungGioNhan, setKhungGioNhan] = useState(KHUNG_GIO_GOI_Y[0]);
+  const [ngayMuonNhan, setNgayMuonNhan] = useState(ngayMacDinh);
+  const dsKhungGioHopLe = useMemo(
+    () => layDanhSachKhungGioHopLe(ngayMuonNhan, hinhThucNhan),
+    [ngayMuonNhan, hinhThucNhan],
+  );
+  const [khungGioNhan, setKhungGioNhan] = useState(() => {
+    const ds = layDanhSachKhungGioHopLe(ngayMacDinh, hinhThucNhan);
+    return ds[0]?.giaTri || '';
+  });
   const [ghiChu, setGhiChu] = useState('');
   const [phuongThucThanhToan, setPhuongThucThanhToan] =
     useState<PhuongThucThanhToanOnlineType>('SEPAY_QR');
+
+  // Đồng bộ khung giờ hợp lệ mỗi khi khách đổi Ngày muốn nhận hoặc Hình thức nhận
+  useEffect(() => {
+    if (!dsKhungGioHopLe.some((kg) => kg.giaTri === khungGioNhan)) {
+      setKhungGioNhan(dsKhungGioHopLe[0]?.giaTri || '');
+    }
+  }, [dsKhungGioHopLe, khungGioNhan]);
 
   const [dangGuiDon, setDangGuiDon] = useState(false);
   const [loiDatDon, setLoiDatDon] = useState<string | null>(null);
@@ -148,6 +176,11 @@ export const CheckoutPage: React.FC = () => {
       setLoiDatDon('Vui lòng nhập địa chỉ nhận hàng chi tiết để nhân viên giao đúng nơi.');
       return;
     }
+    const kqNgay = kiemTraNgayMuonNhanHopLe(ngayMuonNhan);
+    if (!kqNgay.hopLe) {
+      setLoiDatDon(kqNgay.thongDiep || 'Ngày muốn nhận không hợp lệ.');
+      return;
+    }
 
     setDangGuiDon(true);
     try {
@@ -163,6 +196,7 @@ export const CheckoutPage: React.FC = () => {
           soDienThoai: soDienThoai.trim(),
           hinhThucNhan,
           diaChiGiao: hinhThucNhan === 'GIAO_TAN_NOI' ? diaChiGiao.trim() : undefined,
+          ngayMuonNhan,
           khungGioNhan,
           ghiChu: ghiChu.trim() || undefined,
           phuongThucThanhToan,
@@ -498,6 +532,61 @@ export const CheckoutPage: React.FC = () => {
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
+                  htmlFor="ngay-muon-nhan"
+                  className="block text-xs font-bold text-[#374151]"
+                >
+                  Ngày muốn nhận <span className="text-[#DC2626]">*</span>
+                </label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setNgayMuonNhan(homNayVn)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                      ngayMuonNhan === homNayVn
+                        ? 'border-[#084824] bg-[#084824] text-white'
+                        : 'border-[#E5E7EB] bg-[#F6F7F8] text-[#374151] hover:border-[#BBF7D0] hover:bg-[#F0FDF4]'
+                    }`}
+                  >
+                    Hôm nay ({dinhDangNgayNhanVn(homNayVn).slice(0, 5)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNgayMuonNhan(ngayMaiVn)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                      ngayMuonNhan === ngayMaiVn
+                        ? 'border-[#084824] bg-[#084824] text-white'
+                        : 'border-[#E5E7EB] bg-[#F6F7F8] text-[#374151] hover:border-[#BBF7D0] hover:bg-[#F0FDF4]'
+                    }`}
+                  >
+                    Ngày mai ({dinhDangNgayNhanVn(ngayMaiVn).slice(0, 5)})
+                  </button>
+                </div>
+                <div className="relative mt-2 flex items-center">
+                  <Calendar
+                    className="pointer-events-none absolute left-3 h-4 w-4 text-[#6B7280]"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    id="ngay-muon-nhan"
+                    type="date"
+                    min={homNayVn}
+                    max={ngayToiDaVn}
+                    value={ngayMuonNhan}
+                    onChange={(e) => {
+                      if (e.target.value) setNgayMuonNhan(e.target.value);
+                    }}
+                    className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] pl-9 pr-3 text-sm font-medium text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                {daQuaKhungCoDinhHomNay && ngayMuonNhan === ngayMaiVn && (
+                  <p className="mt-1 text-[11px] text-[#6B7280]">
+                    Đã qua các khung hẹn hôm nay — gợi ý đặt cho ngày mai (vẫn có thể chọn lại Hôm nay để giao nhanh).
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
                   htmlFor="khung-gio-nhan"
                   className="block text-xs font-bold text-[#374151]"
                 >
@@ -509,30 +598,33 @@ export const CheckoutPage: React.FC = () => {
                   onChange={(e) => setKhungGioNhan(e.target.value)}
                   className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 text-sm font-medium text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
                 >
-                  {KHUNG_GIO_GOI_Y.map((kg) => (
-                    <option key={kg} value={kg}>
-                      {kg}
+                  {dsKhungGioHopLe.map((kg) => (
+                    <option key={kg.giaTri} value={kg.giaTri}>
+                      {kg.nhan}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1.5 text-[11.5px] font-medium text-[#084824]">
+                  Lịch hẹn: {dinhDangLichNhanHang(ngayMuonNhan, khungGioNhan)}
+                </p>
               </div>
+            </div>
 
-              <div>
-                <label
-                  htmlFor="ghi-chu-don"
-                  className="block text-xs font-bold text-[#374151]"
-                >
-                  Ghi chú cho siêu thị (tùy chọn)
-                </label>
-                <input
-                  id="ghi-chu-don"
-                  type="text"
-                  value={ghiChu}
-                  onChange={(e) => setGhiChu(e.target.value)}
-                  placeholder="Ví dụ: Gọi điện trước khi giao, chọn quả chín vừa..."
-                  className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 text-sm text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
-                />
-              </div>
+            <div className="mt-4">
+              <label
+                htmlFor="ghi-chu-don"
+                className="block text-xs font-bold text-[#374151]"
+              >
+                Ghi chú cho siêu thị (tùy chọn)
+              </label>
+              <input
+                id="ghi-chu-don"
+                type="text"
+                value={ghiChu}
+                onChange={(e) => setGhiChu(e.target.value)}
+                placeholder="Ví dụ: Gọi điện trước khi giao, chọn quả chín vừa..."
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 text-sm text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
+              />
             </div>
           </section>
 
