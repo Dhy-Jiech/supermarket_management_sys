@@ -18,6 +18,7 @@ import type {
   DoanhThuThuTrongTuanItem,
   HangBanXepHangItem,
   KhoanThatThoatTaiChinhItem,
+  TopKhuyenMaiItem,
 } from '@sieuthi/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -208,7 +209,22 @@ export class BaoCaoPhanTichService {
         },
         include: {
           chi_tiet_hoa_dons: {
-            include: { don_vi: true, phan_bo_los: true },
+            include: {
+              don_vi: true,
+              phan_bo_los: true,
+              khuyen_mai: {
+                select: { id: true, ma_km: true, ten_km: true, loai: true },
+              },
+            },
+          },
+          don_hang_online: {
+            select: {
+              khuyen_mai_hoa_don_id: true,
+              giam_gia_hoa_don: true,
+              khuyen_mai_hoa_don: {
+                select: { id: true, ma_km: true, ten_km: true, loai: true },
+              },
+            },
           },
           thanh_toans: true,
         },
@@ -234,8 +250,13 @@ export class BaoCaoPhanTichService {
         select: {
           id: true,
           ma_hang: true,
+          ma_vach: true,
           ten_hang: true,
+          hinh_anh: true,
           don_vi_co_so: true,
+          nhom_hang: {
+            select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+          },
         },
       }),
     ]);
@@ -279,7 +300,12 @@ export class BaoCaoPhanTichService {
       hangMap.set(hh.id, {
         hangHoaId: hh.id,
         maHang: hh.ma_hang,
+        maVach: hh.ma_vach || null,
         tenHang: hh.ten_hang,
+        hinhAnh: hh.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: hh.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: hh.nhom_hang?.ma_nhom ?? null,
+        tenNhom: hh.nhom_hang?.ten_nhom ?? null,
         donViCoSo: hh.don_vi_co_so,
         soLuongBan: 0,
         doanhThu: 0,
@@ -287,6 +313,19 @@ export class BaoCaoPhanTichService {
         loiNhuanGop: 0,
       });
     }
+
+    const khuyenMaiMap = new Map<
+      string,
+      {
+        khuyenMaiId: string;
+        maKm: string;
+        tenKm: string;
+        loai: string;
+        soLuotDung: number;
+        hoaDonIds: Set<string>;
+        tongTienGiam: number;
+      }
+    >();
 
     for (const hd of hoaDons) {
       const dtHd = this.tinhDoanhThuHoaDon(hd);
@@ -308,6 +347,49 @@ export class BaoCaoPhanTichService {
           mucHang.doanhThu += Number(ct.thanh_tien);
           mucHang.giaVon += gvDong;
           mucHang.loiNhuanGop = mucHang.doanhThu - mucHang.giaVon;
+        }
+
+        if (ct.khuyen_mai_id && ct.khuyen_mai) {
+          const km = ct.khuyen_mai;
+          const tienGiamDong = Math.max(
+            0,
+            Math.round(slDong * Number(ct.don_gia)) - Number(ct.thanh_tien),
+          );
+          const cur = khuyenMaiMap.get(km.id) || {
+            khuyenMaiId: km.id,
+            maKm: km.ma_km,
+            tenKm: km.ten_km,
+            loai: km.loai,
+            soLuotDung: 0,
+            hoaDonIds: new Set<string>(),
+            tongTienGiam: 0,
+          };
+          cur.soLuotDung += 1;
+          cur.hoaDonIds.add(hd.id);
+          cur.tongTienGiam += tienGiamDong;
+          khuyenMaiMap.set(km.id, cur);
+        }
+      }
+
+      if (
+        hd.don_hang_online?.khuyen_mai_hoa_don_id &&
+        hd.don_hang_online.khuyen_mai_hoa_don
+      ) {
+        const km = hd.don_hang_online.khuyen_mai_hoa_don;
+        const cur = khuyenMaiMap.get(km.id) || {
+          khuyenMaiId: km.id,
+          maKm: km.ma_km,
+          tenKm: km.ten_km,
+          loai: km.loai,
+          soLuotDung: 0,
+          hoaDonIds: new Set<string>(),
+          tongTienGiam: 0,
+        };
+        if (!cur.hoaDonIds.has(hd.id)) {
+          cur.soLuotDung += 1;
+          cur.hoaDonIds.add(hd.id);
+          cur.tongTienGiam += Number(hd.don_hang_online.giam_gia_hoa_don ?? 0);
+          khuyenMaiMap.set(km.id, cur);
         }
       }
       tongSoLuongBan = lamTron(tongSoLuongBan + slTrongHd, 3);
@@ -421,6 +503,23 @@ export class BaoCaoPhanTichService {
       })
       .slice(0, top);
 
+    const topKhuyenMai: TopKhuyenMaiItem[] = Array.from(khuyenMaiMap.values())
+      .map((km) => ({
+        khuyenMaiId: km.khuyenMaiId,
+        maKm: km.maKm,
+        tenKm: km.tenKm,
+        loai: km.loai,
+        soLuotDung: km.soLuotDung,
+        soHoaDon: km.hoaDonIds.size,
+        tongTienGiam: km.tongTienGiam,
+      }))
+      .sort((a, b) =>
+        b.soLuotDung !== a.soLuotDung
+          ? b.soLuotDung - a.soLuotDung
+          : b.tongTienGiam - a.tongTienGiam,
+      )
+      .slice(0, top);
+
     return {
       tuNgay: tu.toISOString(),
       denNgay: den.toISOString(),
@@ -439,6 +538,7 @@ export class BaoCaoPhanTichService {
       tieuChiTop,
       topBanChay,
       topBanCham,
+      topKhuyenMai,
     };
   }
 

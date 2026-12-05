@@ -53,6 +53,7 @@ interface NhanHangPosState {
   chonNcc: (nccId: string) => void;
   quetHoacThemHang: (tuKhoa: string) => Promise<void>;
   capNhatDong: (key: string, patch: Partial<DongNhanHangPos>) => void;
+  tachLoDong: (key: string) => void;
   xoaDong: (key: string) => void;
   guiPhieuNhanHang: () => Promise<boolean>;
   xoaThongBao: () => void;
@@ -215,6 +216,70 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
     }));
   },
 
+  tachLoDong(key) {
+    set((s) => {
+      const idx = s.dongList.findIndex((d) => d.key === key);
+      if (idx < 0) return s;
+      const goc = s.dongList[idx];
+      if (goc.laHangNgoaiDon) return s;
+
+      const cacDongCungHang = s.dongList.filter(
+        (d) => d.hangHoaId === goc.hangHoaId && !d.laHangNgoaiDon,
+      );
+      const tongDaNhap = cacDongCungHang.reduce(
+        (acc, d) => acc + Math.max(0, Number((d.slThucNhan - d.slLoi).toFixed(3))),
+        0,
+      );
+
+      let slGocMoi = goc.slThucNhan;
+      let slTachMoi = 0;
+
+      if (goc.slConLai > 0 && tongDaNhap < goc.slConLai) {
+        slTachMoi = Math.max(0, Number((goc.slConLai - tongDaNhap).toFixed(3)));
+      } else if (goc.slThucNhan > 1) {
+        if (Number.isInteger(goc.slThucNhan)) {
+          slGocMoi = Math.ceil(goc.slThucNhan / 2);
+          slTachMoi = goc.slThucNhan - slGocMoi;
+        } else {
+          slGocMoi = Number((goc.slThucNhan / 2).toFixed(3));
+          slTachMoi = Number((goc.slThucNhan - slGocMoi).toFixed(3));
+        }
+      } else {
+        slTachMoi = 1;
+      }
+
+      const existingLoSet = new Set(
+        cacDongCungHang.map((d) => d.maLo.trim().toUpperCase()),
+      );
+      const gocBase = (goc.maLo.trim() || `LO-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}`)
+        .replace(/-[A-Z0-9]+$/i, (m) => (m.length <= 3 ? '' : m));
+      let stt = cacDongCungHang.length + 1;
+      let maLoMoi = `${gocBase}-L${stt}`;
+      while (existingLoSet.has(maLoMoi.toUpperCase())) {
+        stt += 1;
+        maLoMoi = `${gocBase}-L${stt}`;
+      }
+
+      const dongMoi: DongNhanHangPos = {
+        ...goc,
+        key: `${goc.hangHoaId}-tach-${Date.now()}-${stt}`,
+        slThucNhan: slTachMoi,
+        slLoi: 0,
+        maLo: maLoMoi,
+        hanSuDung: '',
+      };
+
+      const nextList = [...s.dongList];
+      nextList[idx] = {
+        ...goc,
+        slThucNhan: slGocMoi,
+        slLoi: Math.min(goc.slLoi, slGocMoi),
+      };
+      nextList.splice(idx + 1, 0, dongMoi);
+      return { dongList: nextList, loi: null };
+    });
+  },
+
   xoaDong(key) {
     set((s) => ({
       dongList: s.dongList.filter((d) => d.key !== key),
@@ -231,6 +296,7 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
       set({ loi: 'Danh sách nhận hàng không được để trống' });
       return false;
     }
+    const maLoTheoHang = new Map<string, Set<string>>();
     for (const d of dongList) {
       if (d.slLoi > d.slThucNhan) {
         set({ loi: `"${d.tenHang}": SL lỗi không được vượt quá SL thực nhận` });
@@ -245,6 +311,18 @@ export const useNhanHangPosStore = create<NhanHangPosState>((set, get) => ({
         if (d.batBuocHanDung && !d.hanSuDung.trim()) {
           set({ loi: `"${d.tenHang}" bắt buộc nhập hạn sử dụng` });
           return false;
+        }
+        if (d.maLo.trim()) {
+          const keyLo = d.maLo.trim().toUpperCase();
+          const setLo = maLoTheoHang.get(d.hangHoaId) ?? new Set<string>();
+          if (setLo.has(keyLo)) {
+            set({
+              loi: `"${d.tenHang}" bị trùng mã lô "${d.maLo.trim()}" khi tách lô. Vui lòng nhập mã lô khác nhau.`,
+            });
+            return false;
+          }
+          setLo.add(keyLo);
+          maLoTheoHang.set(d.hangHoaId, setLo);
         }
       }
     }

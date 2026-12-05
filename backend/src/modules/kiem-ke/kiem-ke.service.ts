@@ -12,6 +12,7 @@ import {
   TaoKeHoachKiemKeDto,
   TaoPhieuKiemKeDto,
   DongDemKiemKeItemDto,
+  GhiNhanDemDongDto,
   TaoPhieuDieuChinhDto,
   KhongDuyetPhieuDieuChinhDto,
   CanBangKhoKiemKeDto,
@@ -21,6 +22,9 @@ import {
   TrangThaiPhieu,
   LoaiHang,
   TrangThaiLo,
+  LoaiCanhBao,
+  NhomThongBao,
+  MucDoNghiemTrong,
   Prisma,
 } from '@prisma/client';
 
@@ -58,8 +62,10 @@ export class KiemKeService {
       ? phieu.chi_tiet_kiem_kes.map((ct: any) => {
           const tonChot = epSo(ct.ton_chot, 0);
           const slSoSach = epSo(ct.sl_so_sach ?? ct.ton_chot, tonChot);
-          const slThucTe = epSo(ct.sl_thuc_te, slSoSach);
-          const chenhLech = Number((slThucTe - slSoSach).toFixed(3));
+          const daDem = Boolean(ct.thoi_gian_dem);
+          const slThucTe = daDem ? epSo(ct.sl_thuc_te, 0) : epSo(ct.sl_thuc_te, slSoSach);
+          const chenhLech = daDem ? Number((slThucTe - slSoSach).toFixed(3)) : 0;
+          const soLuongBanTrongCa = epSo(ct.so_luong_ban_trong_ca, 0);
           const hh = ct.hang_hoa || null;
           const lo = ct.lo_hang || null;
 
@@ -96,7 +102,12 @@ export class KiemKeService {
             tonHeThong: slSoSach,
             tonChot,
             slSoSach,
+            tonLyThuyetTaiThoiDiem: daDem ? slSoSach : null,
             slThucTe,
+            soLuongThucTeDem: daDem ? slThucTe : null,
+            soLuongBanTrongCa,
+            thoiDiemDem: ct.thoi_gian_dem ? new Date(ct.thoi_gian_dem).toISOString() : null,
+            daDem,
             chenhLech,
             danhSachMaVach: Array.from(dsMaVach),
             nhomHangId: hh?.nhom_hang_id ?? hh?.nhom_hang?.id ?? null,
@@ -114,8 +125,29 @@ export class KiemKeService {
         })
       : undefined;
 
+    const tongSoDong = Array.isArray(chiTiets)
+      ? chiTiets.length
+      : epSo(phieu._count?.chi_tiet_kiem_kes, 0);
+    const soDongDaDem = Array.isArray(chiTiets)
+      ? chiTiets.filter((c: any) => c.daDem).length
+      : 0;
+    const soDongChenhLech = Array.isArray(chiTiets)
+      ? chiTiets.filter((c: any) => c.daDem && Math.abs(c.chenhLech) >= 0.001).length
+      : 0;
+
     return {
       ...phieu,
+      loaiPhieu: phieu.loai_phieu || 'DOT_XUAT',
+      caLamViecId: phieu.ca_lam_viec_id ?? null,
+      maCa: phieu.ca_lam_viec?.ma_ca ?? null,
+      mocKetCa: phieu.moc_ket_ca
+        ? new Date(phieu.moc_ket_ca).toISOString()
+        : phieu.ca_lam_viec?.moc_ket_ca
+          ? new Date(phieu.ca_lam_viec.moc_ket_ca).toISOString()
+          : null,
+      tongSoDong,
+      soDongDaDem,
+      soDongChenhLech,
       ...(chiTiets !== undefined ? { chi_tiet_kiem_kes: chiTiets } : {}),
     };
   }
@@ -417,7 +449,14 @@ export class KiemKeService {
               include: {
                 hang_hoa: {
                   include: {
-                    nhom_hang: { select: { id: true, ten_nhom: true } },
+                    nhom_hang: {
+                  select: {
+                    id: true,
+                    ma_nhom: true,
+                    ten_nhom: true,
+                    hinh_anh_mac_dinh: true,
+                  },
+                },
                     don_vi_quy_dois: {
                       where: { da_xoa_vinh_vien_luc: null },
                       select: { id: true, ma_vach: true, ten_dv: true, la_co_so: true },
@@ -566,14 +605,217 @@ export class KiemKeService {
     });
   }
 
+  /**
+   * Ghi nhận kết quả đếm cho từng dòng hàng/lô tại thời điểm T riêng (PATCH /phieu-kiem-ke/:id/dong/:dongId).
+   * - Lưu thoi_gian_dem = T riêng trên dòng đó
+   * - Gọi KhoService.tinhTonLyThuyetTaiThoiDiem(..., T) từ Thẻ kho (bien_dong_ton)
+   * - Tính ngay chenh_lech = slThucTe - tonLyThuyetTaiThoiDiem
+   * - Tự chuyển phiếu từ CHO_KIEM_DEM -> DANG_KIEM_DEM
+   */
+  async ghiNhanDemDong(
+    chiNhanhId: string,
+    phieuId: string,
+    dongId: string,
+    nguoiDemTen: string,
+    dto: GhiNhanDemDongDto,
+  ) {
+    if (dto.slThucTe < 0) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Số lượng thực tế đếm không được âm',
+      });
+    }
+
+    const thoiDiemDem = dto.thoiDiemDem ? new Date(dto.thoiDiemDem) : new Date();
+    if (Number.isNaN(thoiDiemDem.getTime())) {
+      throw new BadRequestException({
+        maLoi: 'DU_LIEU_KHONG_HOP_LE',
+        thongDiep: 'Thời điểm đếm không hợp lệ',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const phieu = await tx.phieuKiemKe.findFirst({
+        where: { id: phieuId, chi_nhanh_id: chiNhanhId },
+      });
+      if (!phieu) {
+        throw new NotFoundException({
+          maLoi: 'KHONG_TIM_THAY',
+          thongDiep: `Không tìm thấy phiếu kiểm kê ${phieuId}`,
+        });
+      }
+      if (
+        phieu.trang_thai === TrangThaiPhieu.HOAN_TAT ||
+        phieu.trang_thai === TrangThaiPhieu.DA_HUY
+      ) {
+        throw new ConflictException({
+          maLoi: 'TRANG_THAI_KHONG_HOP_LE',
+          thongDiep: `Phiếu kiểm kê đang ở trạng thái ${phieu.trang_thai}, không thể cập nhật số đếm`,
+        });
+      }
+
+      const dong = await tx.chiTietKiemKe.findFirst({
+        where: { id: dongId, phieu_id: phieu.id },
+        include: { hang_hoa: true, lo_hang: true },
+      });
+      if (!dong) {
+        throw new NotFoundException({
+          maLoi: 'KHONG_TIM_THAY',
+          thongDiep: `Không tìm thấy dòng kiểm kê ${dongId}`,
+        });
+      }
+
+      const tonLyThuyet = await this.khoService.tinhTonLyThuyetTaiThoiDiem(
+        chiNhanhId,
+        dong.hang_hoa_id,
+        dong.lo_hang_id,
+        thoiDiemDem,
+        tx,
+      );
+      const slThucTe = Number(Number(dto.slThucTe).toFixed(3));
+      const chenhLech = Number((slThucTe - tonLyThuyet).toFixed(3));
+
+      const dongCapNhat = await tx.chiTietKiemKe.update({
+        where: { id: dong.id },
+        data: {
+          thoi_gian_dem: thoiDiemDem,
+          sl_so_sach: tonLyThuyet,
+          sl_thuc_te: slThucTe,
+          chenh_lech: chenhLech,
+          ghi_chu: dto.ghiChu !== undefined ? dto.ghiChu : dong.ghi_chu,
+          tao_boi: nguoiDemTen,
+          phien_ban: { increment: 1 },
+        },
+        include: { hang_hoa: true, lo_hang: true },
+      });
+
+      if (phieu.trang_thai === TrangThaiPhieu.CHO_KIEM_DEM) {
+        await tx.phieuKiemKe.update({
+          where: { id: phieu.id },
+          data: {
+            trang_thai: TrangThaiPhieu.DANG_KIEM_DEM,
+            phien_ban: { increment: 1 },
+          },
+        });
+      }
+
+      const tatCaDong = await tx.chiTietKiemKe.findMany({
+        where: { phieu_id: phieu.id },
+        select: { id: true, thoi_gian_dem: true, chenh_lech: true },
+      });
+      const soDongDaDem = tatCaDong.filter((d) => d.thoi_gian_dem !== null).length;
+      const soDongChenhLech = tatCaDong.filter(
+        (d) => d.thoi_gian_dem !== null && Math.abs(Number(d.chenh_lech)) >= 0.001,
+      ).length;
+
+      return {
+        dong: {
+          ...dongCapNhat,
+          thoiDiemDem: thoiDiemDem.toISOString(),
+          tonLyThuyetTaiThoiDiem: tonLyThuyet,
+          soLuongThucTeDem: slThucTe,
+          slSoSach: tonLyThuyet,
+          slThucTe,
+          chenhLech,
+          daDem: true,
+        },
+        tienDo: {
+          tongSoDong: tatCaDong.length,
+          soDongDaDem,
+          soDongChenhLech,
+        },
+      };
+    });
+  }
+
+  /**
+   * Hoàn tất kiểm đếm & Gửi duyệt chênh lệch (POST /phieu-kiem-ke/:id/gui-duyet).
+   * - Yêu cầu đã đếm đủ các dòng trong lệnh kiểm kê.
+   * - Nếu 0 dòng lệch -> tự động hoàn tất HOAN_TAT.
+   * - Nếu có chênh lệch -> chuyển CHO_DUYET, sinh PhieuDieuChinh CHO_DUYET và gửi cảnh báo cho QUAN_LY.
+   */
+  async guiDuyetPhieuKiemKe(
+    chiNhanhId: string,
+    phieuId: string,
+    nguoiGuiId: string,
+    hoTenNguoiGui: string,
+    lyDo?: string,
+  ) {
+    const phieu = await this.prisma.phieuKiemKe.findFirst({
+      where: { id: phieuId, chi_nhanh_id: chiNhanhId },
+      include: {
+        chi_tiet_kiem_kes: true,
+        phieu_dieu_chinhs: true,
+      },
+    });
+    if (!phieu) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: `Không tìm thấy phiếu kiểm kê ${phieuId}`,
+      });
+    }
+    if (phieu.trang_thai === TrangThaiPhieu.HOAN_TAT) {
+      return this.layChiTietPhieuKiemKe(chiNhanhId, phieuId);
+    }
+
+    const soChuaDem = phieu.chi_tiet_kiem_kes.filter((d) => !d.thoi_gian_dem).length;
+    if (soChuaDem > 0) {
+      throw new UnprocessableEntityException({
+        maLoi: 'CHUA_DEM_DU',
+        thongDiep: `Còn ${soChuaDem} dòng chưa ghi nhận số lượng thực tế. Vui lòng kiểm đếm đủ trước khi gửi duyệt.`,
+      });
+    }
+
+    const doiSoat = await this.doiSoatPhieuKiemKe(chiNhanhId, phieuId);
+
+    if (doiSoat.soDongChenhLech === 0) {
+      await this.prisma.phieuKiemKe.update({
+        where: { id: phieu.id },
+        data: { trang_thai: TrangThaiPhieu.HOAN_TAT },
+      });
+      return this.layChiTietPhieuKiemKe(chiNhanhId, phieuId);
+    }
+
+    const daCoPdcChoDuyet = phieu.phieu_dieu_chinhs.some(
+      (p) => p.trang_thai === TrangThaiPhieu.CHO_DUYET,
+    );
+    if (!daCoPdcChoDuyet) {
+      await this.taoPhieuDieuChinh(chiNhanhId, nguoiGuiId, hoTenNguoiGui, {
+        phieuKiemKeId: phieu.id,
+        lyDo:
+          (lyDo || '').trim() ||
+          `Đề nghị duyệt cân bằng chênh lệch kiểm kê (${phieu.ma_phieu})`,
+      });
+    }
+
+    await this.prisma.phieuKiemKe.update({
+      where: { id: phieu.id },
+      data: { trang_thai: TrangThaiPhieu.CHO_DUYET },
+    });
+
+    await this.prisma.canhBao.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        loai: LoaiCanhBao.TON_THAP,
+        nhom_thong_bao: NhomThongBao.TON_KHO,
+        muc_do_nghiem_trong: MucDoNghiemTrong.KHAN_CAP,
+        tieu_de: `Chờ duyệt chênh lệch kiểm kê ${phieu.ma_phieu}`,
+        noi_dung: `${hoTenNguoiGui} đã hoàn tất kiểm đếm ${phieu.ma_phieu}, phát hiện ${doiSoat.soDongChenhLech} dòng chênh lệch cần Quản lý duyệt cân bằng kho.`,
+        muc_do: 3,
+      },
+    });
+
+    return this.layChiTietPhieuKiemKe(chiNhanhId, phieuId);
+  }
+
   // ============================================================================
   // 4. ĐỐI SOÁT KIỂM KÊ CUỐN CHIẾU TRONG LÚC BÁN HÀNG (FR-KK-04, CQ-04)
   // ============================================================================
   /**
-   * Công thức đối soát kiểm kê cuốn chiếu (FR-KK-04, CQ-04):
-   * sl_so_sach = ton_chot + SUM(bien_dong_ton.so_luong) trong khoảng (chot_luc, thoi_gian_dem]
-   * chenh_lech = sl_thuc_te - sl_so_sach
-   * Nhờ đó hàng bán ra trong khoảng (chot_luc, thoi_gian_dem] không gây lệch giả!
+   * Công thức đối soát kiểm kê:
+   * - Với Lệnh kiểm kê giao ca (GIAO_CA): tính trực tiếp tồn lý thuyết tại thoi_gian_dem từ Thẻ kho (bien_dong_ton <= T).
+   * - Với kiểm kê cuốn chiếu cũ (DOT_XUAT): sl_so_sach = ton_chot + SUM(bien_dong_ton) trong (chot_luc, thoi_gian_dem].
+   * chenh_lech = sl_thuc_te - sl_so_sach.
    */
   async doiSoatPhieuKiemKe(chiNhanhId: string, phieuId: string) {
     return this.prisma.$transaction(async (tx) => {
@@ -600,28 +842,49 @@ export class KiemKeService {
       const danhSachChenhLech: any[] = [];
 
       for (const dong of phieu.chi_tiet_kiem_kes) {
-        const bienDongs = await tx.bienDongTon.findMany({
-          where: {
-            chi_nhanh_id: chiNhanhId,
-            hang_hoa_id: dong.hang_hoa_id,
-            ...(dong.lo_hang_id ? { lo_hang_id: dong.lo_hang_id } : {}),
-            thoi_gian: {
-              gt: phieu.chot_luc,
-              lte: dong.thoi_gian_dem,
-            },
-          },
-          select: { so_luong: true },
-        });
-
-        const tongBienDongGiuaGio = bienDongs.reduce(
-          (acc, b) => acc + Number(b.so_luong),
-          0,
-        );
-
+        let slSoSach: number;
+        let slThucTe = Number(dong.sl_thuc_te);
+        let chenhLech: number;
+        let tongBienDongGiuaGio = 0;
         const tonChot = Number(dong.ton_chot);
-        const slThucTe = Number(dong.sl_thuc_te);
-        const slSoSach = Number((tonChot + tongBienDongGiuaGio).toFixed(3));
-        const chenhLech = Number((slThucTe - slSoSach).toFixed(3));
+
+        if (phieu.loai_phieu === 'GIAO_CA') {
+          if (!dong.thoi_gian_dem) {
+            slSoSach = Number(dong.sl_so_sach);
+            chenhLech = 0;
+          } else {
+            slSoSach = await this.khoService.tinhTonLyThuyetTaiThoiDiem(
+              chiNhanhId,
+              dong.hang_hoa_id,
+              dong.lo_hang_id,
+              dong.thoi_gian_dem,
+              tx,
+            );
+            chenhLech = Number((slThucTe - slSoSach).toFixed(3));
+          }
+        } else {
+          const mocDem = dong.thoi_gian_dem ?? phieu.chot_luc;
+          const bienDongs = await tx.bienDongTon.findMany({
+            where: {
+              chi_nhanh_id: chiNhanhId,
+              hang_hoa_id: dong.hang_hoa_id,
+              ...(dong.lo_hang_id ? { lo_hang_id: dong.lo_hang_id } : {}),
+              thoi_gian: {
+                gt: phieu.chot_luc,
+                lte: mocDem,
+              },
+            },
+            select: { so_luong: true },
+          });
+
+          tongBienDongGiuaGio = bienDongs.reduce(
+            (acc, b) => acc + Number(b.so_luong),
+            0,
+          );
+
+          slSoSach = Number((tonChot + tongBienDongGiuaGio).toFixed(3));
+          chenhLech = Number((slThucTe - slSoSach).toFixed(3));
+        }
 
         const dongCapNhat = await tx.chiTietKiemKe.update({
           where: { id: dong.id },
@@ -1260,17 +1523,41 @@ export class KiemKeService {
     chiNhanhId: string,
     keHoachId?: string,
     trangThai?: TrangThaiPhieu,
+    loaiPhieu?: string,
   ) {
     const danhSach = await this.prisma.phieuKiemKe.findMany({
       where: {
         chi_nhanh_id: chiNhanhId,
         ...(keHoachId ? { ke_hoach_id: keHoachId } : {}),
         ...(trangThai ? { trang_thai: trangThai } : {}),
+        ...(loaiPhieu ? { loai_phieu: loaiPhieu } : {}),
       },
       include: {
         ke_hoach: { include: { nhom_hang: true } },
+        ca_lam_viec: {
+          select: {
+            id: true,
+            ma_ca: true,
+            may_id: true,
+            thoi_gian_mo: true,
+            moc_ket_ca: true,
+            thoi_gian_bam_ket_ca: true,
+            nhan_vien: { select: { id: true, ho_ten: true, ten_dang_nhap: true } },
+          },
+        },
         nguoi_kiem: {
           select: { id: true, ho_ten: true, ten_dang_nhap: true },
+        },
+        chi_tiet_kiem_kes: {
+          select: {
+            id: true,
+            thoi_gian_dem: true,
+            chenh_lech: true,
+            so_luong_ban_trong_ca: true,
+            sl_so_sach: true,
+            sl_thuc_te: true,
+            ton_chot: true,
+          },
         },
         phieu_dieu_chinhs: true,
         _count: { select: { chi_tiet_kiem_kes: true } },
@@ -1285,6 +1572,17 @@ export class KiemKeService {
       where: { id: phieuId, chi_nhanh_id: chiNhanhId },
       include: {
         ke_hoach: { include: { nhom_hang: true } },
+        ca_lam_viec: {
+          select: {
+            id: true,
+            ma_ca: true,
+            may_id: true,
+            thoi_gian_mo: true,
+            moc_ket_ca: true,
+            thoi_gian_bam_ket_ca: true,
+            nhan_vien: { select: { id: true, ho_ten: true, ten_dang_nhap: true } },
+          },
+        },
         nguoi_kiem: {
           select: { id: true, ho_ten: true, ten_dang_nhap: true },
         },
@@ -1292,7 +1590,14 @@ export class KiemKeService {
           include: {
             hang_hoa: {
               include: {
-                nhom_hang: { select: { id: true, ten_nhom: true } },
+                nhom_hang: {
+                  select: {
+                    id: true,
+                    ma_nhom: true,
+                    ten_nhom: true,
+                    hinh_anh_mac_dinh: true,
+                  },
+                },
                 don_vi_quy_dois: {
                   where: { da_xoa_vinh_vien_luc: null },
                   select: { id: true, ma_vach: true, ten_dv: true, la_co_so: true },
@@ -1305,7 +1610,16 @@ export class KiemKeService {
         phieu_dieu_chinhs: {
           include: {
             chi_tiet_dieu_chinhs: {
-              include: { hang_hoa: true, lo_hang: true },
+              include: {
+                hang_hoa: {
+                  include: {
+                    nhom_hang: {
+                      select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                    },
+                  },
+                },
+                lo_hang: true,
+              },
             },
           },
           orderBy: { tao_luc: 'desc' },

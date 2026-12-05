@@ -46,6 +46,7 @@ import type {
   PhieuKiemKeQt,
 } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangNgayVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import {
   useCaVaHoaDonQueries,
   useDanhMucQueries,
@@ -54,6 +55,8 @@ import {
   useKiemKeQueries,
 } from '../../viewmodels/useQuanTriQueries';
 import { ChipTrangThai, OAnhSanPham, ONguoiPhuTrach } from '../components/BentoTableCells';
+import { DieuChinhLoKiemKeModal } from '../components/DieuChinhLoKiemKeModal';
+import { ProductImage } from '../components/ProductImage';
 
 export const KhuyenMaiPage: React.FC = () => {
   const [xemThungRac, setXemThungRac] = useState(false);
@@ -226,14 +229,34 @@ export const KhuyenMaiPage: React.FC = () => {
               width: 170,
               render: (_, r) => {
                 if (r.hangHoaId) {
-                  const tenSp =
-                    r.tenHang ||
-                    (hangHoa.data || []).find((h) => h.id === r.hangHoaId)?.tenHang ||
-                    'Sản phẩm';
+                  const hh = (hangHoa.data || []).find((h) => h.id === r.hangHoaId);
+                  const tenSp = r.tenHang || hh?.tenHang || 'Sản phẩm';
                   return (
-                    <Tag color="green" style={{ maxWidth: 154, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>
-                      SP: {tenSp}
-                    </Tag>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <ProductImage
+                        tenSanPham={tenSp}
+                        hinhAnh={r.hinhAnh ?? hh?.hinhAnh}
+                        hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom ?? hh?.hinhAnhMacDinhNhom}
+                        maNhom={r.maNhom ?? hh?.maNhom}
+                        tenNhom={r.tenNhom ?? hh?.tenNhom}
+                        kichThuoc={30}
+                        boGoc={7}
+                      />
+                      <Tag
+                        color="green"
+                        style={{
+                          maxWidth: 120,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          display: 'inline-block',
+                          marginInlineEnd: 0,
+                        }}
+                        title={tenSp}
+                      >
+                        {tenSp}
+                      </Tag>
+                    </div>
                   );
                 }
                 if (r.nhomHangId) {
@@ -591,13 +614,17 @@ export const KiemKePage: React.FC = () => {
     phieuKiemKe,
     phieuDieuChinh,
     taoKeHoach,
+    taoPhieuDieuChinh,
     duyetDieuChinh,
     canBangKho,
   } = useKiemKeQueries();
+  const { coQuyen } = useAuthQuanTri();
+  const coQuyenDuyetKho = coQuyen('kho.duyet');
   const { nhomHang } = useDanhMucQueries();
   const [tuKhoa, setTuKhoa] = useState('');
   const [locTrangThai, setLocTrangThai] = useState<string | undefined>(undefined);
   const [moKeHoach, setMoKeHoach] = useState(false);
+  const [moDieuChinhLo, setMoDieuChinhLo] = useState(false);
   const [formKh] = Form.useForm();
 
   const [phieuDcXem, setPhieuDcXem] = useState<PhieuDieuChinhQt | null>(null);
@@ -742,6 +769,12 @@ export const KiemKePage: React.FC = () => {
           />
           <Button
             type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setMoDieuChinhLo(true)}
+          >
+            Kiểm kê &amp; Điều chỉnh theo lô
+          </Button>
+          <Button
             icon={<PlusOutlined />}
             onClick={() => {
               formKh.resetFields();
@@ -1135,10 +1168,21 @@ export const KiemKePage: React.FC = () => {
                   title: 'Sản phẩm',
                   key: 'sp',
                   render: (_, ct) => (
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
-                        {ct.maHang} · ĐVT: {ct.donViCoSo}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <ProductImage
+                        tenSanPham={ct.tenHang}
+                        hinhAnh={ct.hinhAnh}
+                        hinhAnhMacDinhNhom={ct.hinhAnhMacDinhNhom}
+                        maNhom={ct.maNhom}
+                        tenNhom={ct.tenNhom}
+                        kichThuoc={34}
+                        boGoc={8}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                        <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                          {ct.maHang} · ĐVT: {ct.donViCoSo}
+                        </div>
                       </div>
                     </div>
                   ),
@@ -1296,11 +1340,22 @@ export const KiemKePage: React.FC = () => {
                   title: 'Sản phẩm',
                   key: 'sp',
                   render: (_, ct) => (
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
-                        {ct.maHang} · ĐVT: {ct.donViCoSo}
-                        {ct.tenNhom ? ` · ${ct.tenNhom}` : ''}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <ProductImage
+                        tenSanPham={ct.tenHang}
+                        hinhAnh={ct.hinhAnh}
+                        hinhAnhMacDinhNhom={ct.hinhAnhMacDinhNhom}
+                        maNhom={ct.maNhom}
+                        tenNhom={ct.tenNhom}
+                        kichThuoc={34}
+                        boGoc={8}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                        <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                          {ct.maHang} · ĐVT: {ct.donViCoSo}
+                          {ct.tenNhom ? ` · ${ct.tenNhom}` : ''}
+                        </div>
                       </div>
                     </div>
                   ),
@@ -1410,6 +1465,16 @@ export const KiemKePage: React.FC = () => {
           </Form.Item>
         </Form>
       </Modal>
+
+      <DieuChinhLoKiemKeModal
+        open={moDieuChinhLo}
+        onCancel={() => setMoDieuChinhLo(false)}
+        coQuyenDuyetKho={coQuyenDuyetKho}
+        dangGui={taoPhieuDieuChinh.isPending}
+        onSubmit={async (payload) => {
+          await taoPhieuDieuChinh.mutateAsync(payload);
+        }}
+      />
     </div>
   );
 };
@@ -2100,6 +2165,10 @@ export const CaHoaDonPage: React.FC = () => {
                         <OAnhSanPham
                           ten={r.tenHang}
                           ma={r.maHang}
+                          anhUrl={r.hinhAnh}
+                          hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                          maNhom={r.maNhom}
+                          tenNhom={r.tenNhom}
                           phuDe={`${r.maHang}${r.maVach ? ` · ${r.maVach}` : ''}${r.tenKhuyenMai ? ` · KM: ${r.tenKhuyenMai}` : ''}`}
                         />
                       ),
@@ -2281,6 +2350,31 @@ export const KhachHangPage: React.FC = () => {
                       render: (v) => (
                         <strong className="so-tien">{Number(v ?? 0).toLocaleString('vi-VN')}</strong>
                       ),
+                    },
+                    {
+                      title: 'Hạn sử dụng điểm',
+                      dataIndex: 'hanSuDungDiem',
+                      width: 175,
+                      render: (v: string | null | undefined, r) => {
+                        if (!r.diemHienCo || !v) {
+                          return <Typography.Text type="secondary">—</Typography.Text>;
+                        }
+                        const han = new Date(v);
+                        const conNgay = Math.ceil((han.getTime() - Date.now()) / 86400_000);
+                        const ngayText = new Intl.DateTimeFormat('vi-VN', {
+                          timeZone: 'Asia/Ho_Chi_Minh',
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        }).format(han);
+                        if (conNgay < 0) {
+                          return <Tag color="red">Quá hạn ({ngayText})</Tag>;
+                        }
+                        if (conNgay <= 30) {
+                          return <Tag color="orange">Sắp hết hạn · {ngayText}</Tag>;
+                        }
+                        return <Tag color="green">{ngayText}</Tag>;
+                      },
                     },
                     {
                       title: 'Trạng thái',

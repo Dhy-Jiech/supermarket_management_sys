@@ -107,8 +107,8 @@ const TooltipVongQuayNhom: React.FC<TooltipVongQuayProps> = ({ active, payload, 
 
 export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading }) => {
   const { laToi } = useChuDeQuanTri();
-  const mauNhan = laToi ? '#7ED957' : '#59C94A';
-  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauNhan = laToi ? '#7ED957' : '#649C1C';
+  const mauThan = laToi ? '#1E6F52' : '#084824';
   const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
   const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
 
@@ -145,7 +145,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
         extra={vq && <Tag color="green">Kỳ phân tích: {vq.soNgayTrongKy} ngày</Tag>}
         loading={loading}
       >
-        <div className="qt-bento-kpi-grid" style={{ marginBottom: 18 }}>
+        <div className="qt-bento-kpi-grid" style={{ marginBottom: 14 }}>
           <TheKpiBento
             tieuDe="Vòng quay tồn kho"
             giaTri={vq ? `${vq.vongQuay.toFixed(2)} vòng` : '0,00 vòng'}
@@ -195,7 +195,7 @@ export const TabTonKhoKiemKe: React.FC<TabTonKhoKiemKeProps> = ({ data, loading 
                   <Empty description="Chưa có dữ liệu tồn kho theo nhóm hàng trong kỳ" />
                 </div>
               ) : (
-                <div style={{ flex: 1, width: '100%', minHeight: 340 }}>
+                <div style={{ flex: 1, width: '100%', minHeight: 270 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={theoNhomVq.map((item) => ({

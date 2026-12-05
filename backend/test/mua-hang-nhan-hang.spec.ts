@@ -407,4 +407,88 @@ describe('Mua hàng, Nhận hàng, Đối soát & Nhập giá NCC sau đối so�
     expect(Number(loCoc.so_luong_ton)).toBe(12);
     expect(Number(loCoc.gia_von)).toBe(20000);
   });
+
+  it('6. Tách lô khi nhận hàng (200 cái tách 2 thùng 100 + 100 khác HSD): tạo 2 lô FEFO riêng, kết quả phiếu & đơn vẫn DU, và chặn trùng mã lô', async () => {
+    const donTach = await muaHangService.taoDonDatHang(chiNhanhId, adminId, 'test', {
+      nccId,
+      chiTietList: [{ hangHoaId: hangId, slDat: 200, daXemXet: true }],
+    });
+    await muaHangService.guiDonDatHang(donTach.id, {
+      kenhGui: KenhGuiDon.ZALO,
+      xacNhanDaXemXet: true,
+    });
+
+    // Chặn trùng mã lô trên cùng 1 sản phẩm trong 1 phiếu nhận
+    await expect(
+      muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
+        donDatHangId: donTach.id,
+        nccId,
+        chiTietList: [
+          { hangHoaId: hangId, slThucNhan: 100, maLo: `LO-${suf}-TRUNG`, hanSuDung: '2028-04-01' },
+          { hangHoaId: hangId, slThucNhan: 100, maLo: `LO-${suf}-TRUNG`, hanSuDung: '2028-04-02' },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ maLoi: 'TRUNG_MA_LO_TRONG_PHIEU' }),
+    });
+
+    // Tách hợp lệ thành 2 lô khác HSD cách nhau 1 ngày (100 + 100 = 200) -> phiếu & đơn phải DU
+    const pnTach = await muaHangService.taoPhieuNhanHang(chiNhanhId, adminId, 'test', {
+      donDatHangId: donTach.id,
+      nccId,
+      chiTietList: [
+        { hangHoaId: hangId, slThucNhan: 100, maLo: `LO-${suf}-TACH-A`, hanSuDung: '2028-04-01' },
+        { hangHoaId: hangId, slThucNhan: 100, maLo: `LO-${suf}-TACH-B`, hanSuDung: '2028-04-02' },
+      ],
+    });
+    expect(pnTach.ket_qua).toBe('DU');
+
+    const donSau = await prisma.donDatHang.findUniqueOrThrow({ where: { id: donTach.id } });
+    expect(donSau.trang_thai).toBe('DU');
+
+    const loA = await prisma.loHang.findFirstOrThrow({ where: { ma_lo: `LO-${suf}-TACH-A` } });
+    const loB = await prisma.loHang.findFirstOrThrow({ where: { ma_lo: `LO-${suf}-TACH-B` } });
+    expect(Number(loA.so_luong_ton)).toBe(100);
+    expect(Number(loB.so_luong_ton)).toBe(100);
+    expect(loA.han_su_dung!.toISOString().slice(0, 10)).toBe('2028-04-01');
+    expect(loB.han_su_dung!.toISOString().slice(0, 10)).toBe('2028-04-02');
+  });
+
+  it('7. Các API Kho (Lô hàng FEFO, Tổng tồn) và Mua hàng (PO, Phiếu nhận, Lịch sử nhập, Đề xuất) trả về đầy đủ hinhAnh & thông tin nhóm hàng fallback', async () => {
+    const anhMau = `/uploads/products/test-${suf}.jpg`;
+    await prisma.hangHoa.update({
+      where: { id: hangId },
+      data: { hinh_anh: anhMau },
+    });
+
+    // 1. Kho: Tổng tồn & Lô hàng FEFO
+    const tonList = await khoService.layTonKho(chiNhanhId, hangId);
+    expect(tonList.length).toBe(1);
+    expect(tonList[0].hinhAnh).toBe(anhMau);
+    expect(tonList[0].tenNhom).toBeTruthy();
+
+    const loList = await khoService.layDanhSachLoHang(chiNhanhId, hangId);
+    expect(loList.length).toBeGreaterThanOrEqual(1);
+    expect(loList[0].hinhAnh).toBe(anhMau);
+    expect(loList[0].hang_hoa.hinh_anh).toBe(anhMau);
+
+    // 2. Mua hàng: Đơn đặt hàng, Phiếu nhận hàng, Lịch sử nhập
+    const dsDon = await muaHangService.layDanhSachDonDatHang(chiNhanhId);
+    const ctDon = dsDon
+      .flatMap((d) => d.chiTietList)
+      .find((c) => c.hangHoaId === hangId);
+    expect(ctDon).toBeDefined();
+    expect(ctDon!.hinhAnh).toBe(anhMau);
+
+    const dsPhieuNhan = await muaHangService.layDanhSachPhieuNhanHang(chiNhanhId);
+    const ctPn = dsPhieuNhan
+      .flatMap((p) => p.chiTietList)
+      .find((c) => c.hangHoaId === hangId);
+    expect(ctPn).toBeDefined();
+    expect(ctPn!.hinhAnh).toBe(anhMau);
+
+    const lichSu = await muaHangService.layLichSuMuaHang(chiNhanhId, hangId);
+    expect(lichSu.lichSuNhap.length).toBeGreaterThanOrEqual(1);
+    expect(lichSu.lichSuNhap[0].hangHoa?.hinhAnh).toBe(anhMau);
+  });
 });

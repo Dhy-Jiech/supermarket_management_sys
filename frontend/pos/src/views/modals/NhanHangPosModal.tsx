@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { layNhanTrangThaiDonHang, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
-import { Inbox, Plus, Trash2, X } from 'lucide-react';
+import { Inbox, Plus, Split, Trash2, X } from 'lucide-react';
 import { useNhanHangPosStore } from '../../viewmodels/useNhanHangPosStore';
 
 interface NhanHangPosModalProps {
@@ -24,6 +24,7 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
     chonNcc,
     quetHoacThemHang,
     capNhatDong,
+    tachLoDong,
     xoaDong,
     guiPhieuNhanHang,
     xoaThongBao,
@@ -48,19 +49,52 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
     let coLoi = false;
     let coHong = false;
     let tongDatChuan = 0;
+
+    const tongDatTheoHang = new Map<string, number>();
+    const slConLaiTheoHang = new Map<string, number>();
+    const hsdTheoHangMap = new Map<string, Map<string, number>>();
+    const canhBaoTrungHsd: string[] = [];
+
     for (const d of dongList) {
       if (d.laHangNgoaiDon) continue;
-      const dat = Math.max(0, d.slThucNhan - d.slLoi);
+      const dat = Math.max(0, Number((d.slThucNhan - d.slLoi).toFixed(3)));
       tongDatChuan += dat;
-      const thieu = d.slConLai > 0 ? Math.max(0, d.slConLai - dat) : 0;
-      if (thieu > 0) coThieu = true;
+      tongDatTheoHang.set(
+        d.hangHoaId,
+        Number(((tongDatTheoHang.get(d.hangHoaId) ?? 0) + dat).toFixed(3)),
+      );
+      if (!slConLaiTheoHang.has(d.hangHoaId) && d.slConLai > 0) {
+        slConLaiTheoHang.set(d.hangHoaId, d.slConLai);
+      }
       if (d.slLoi > 0) {
         if (d.loaiLoi === 'HONG') coHong = true;
         else coLoi = true;
       }
+      const hsdNorm = d.hanSuDung.trim().slice(0, 10);
+      if (hsdNorm) {
+        const m = hsdTheoHangMap.get(d.hangHoaId) ?? new Map<string, number>();
+        m.set(hsdNorm, (m.get(hsdNorm) ?? 0) + 1);
+        hsdTheoHangMap.set(d.hangHoaId, m);
+      }
     }
+
+    for (const [hangId, slConLai] of slConLaiTheoHang.entries()) {
+      if (slConLai > 0 && (tongDatTheoHang.get(hangId) ?? 0) < slConLai) {
+        coThieu = true;
+      }
+    }
+
+    for (const [hangId, hsdMap] of hsdTheoHangMap.entries()) {
+      for (const [hsd, count] of hsdMap.entries()) {
+        if (count > 1) {
+          const ten = dongList.find((d) => d.hangHoaId === hangId)?.tenHang || hangId;
+          canhBaoTrungHsd.push(`"${ten}" có ${count} dòng tách lô cùng HSD ${hsd}`);
+        }
+      }
+    }
+
     const trangThai = coThieu ? 'THIEU' : coHong ? 'HONG' : coLoi ? 'LOI' : 'DU';
-    return { tongDatChuan, trangThai };
+    return { tongDatChuan, trangThai, canhBaoTrungHsd };
   }, [dongList]);
 
   if (!mo) return null;
@@ -148,7 +182,7 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                   <th style={{ textAlign: 'right' }}>SL đạt chuẩn nhập kho</th>
                   <th style={{ width: 115 }}>Mã lô</th>
                   <th style={{ width: 130 }}>Hạn sử dụng</th>
-                  <th style={{ width: 40 }} />
+                  <th style={{ width: 108 }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -244,14 +278,27 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
                           />
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn-icon"
-                            onClick={() => xoaDong(d.key)}
-                            aria-label="Xóa dòng"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                            {!d.laHangNgoaiDon && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: '3px 7px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+                                title="Tách thêm lô khác HSD cho sản phẩm này"
+                                onClick={() => tachLoDong(d.key)}
+                              >
+                                <Split size={12} /> Tách lô
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              onClick={() => xoaDong(d.key)}
+                              aria-label="Xóa dòng"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -260,6 +307,22 @@ export const NhanHangPosModal: React.FC<NhanHangPosModalProps> = ({ mo, onDong }
               </tbody>
             </table>
           </div>
+
+          {duKien.canhBaoTrungHsd.length > 0 && (
+            <div
+              role="status"
+              style={{
+                background: '#FEF3C7',
+                border: '1px solid #F59E0B',
+                color: '#92400E',
+                borderRadius: 8,
+                padding: '8px 12px',
+                fontSize: 12.5,
+              }}
+            >
+              ⚠️ Lưu ý: {duKien.canhBaoTrungHsd.join('; ')}. Nếu 2 thùng cùng HSD, nên gộp chung 1 lô để dễ kiểm kê FEFO.
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
             <span>

@@ -6,12 +6,37 @@ import { socketPosClient } from '../models/services/socketClient';
 
 const KHOA_NGUOI_DUNG = 'sieuthi_pos_nguoi_dung';
 
+export function layDanhSachQuyenPos(nd: ThongTinNguoiDungPos | null): string[] {
+  if (!nd) return [];
+  if (Array.isArray(nd.quyen) && nd.quyen.length > 0) return nd.quyen;
+  if (Array.isArray(nd.danhSachQuyen)) return nd.danhSachQuyen;
+  return Array.isArray(nd.quyen) ? nd.quyen : [];
+}
+
+export function chuanHoaNguoiDungPos(
+  nd: ThongTinNguoiDungPos | null,
+): ThongTinNguoiDungPos | null {
+  if (!nd) return null;
+  const dsQuyen = layDanhSachQuyenPos(nd);
+  return {
+    ...nd,
+    quyen: dsQuyen,
+    danhSachQuyen: dsQuyen,
+  };
+}
+
+export function coQuyenPos(nd: ThongTinNguoiDungPos | null, maQuyen: string): boolean {
+  if (!nd) return false;
+  if (nd.vaiTroMa === 'QUAN_LY' || nd.vaiTroMa === 'ADMIN') return true;
+  return layDanhSachQuyenPos(nd).includes(maQuyen);
+}
+
 function docNguoiDungLuu(): ThongTinNguoiDungPos | null {
   if (typeof globalThis.localStorage === 'undefined') return null;
   const raw = globalThis.localStorage.getItem(KHOA_NGUOI_DUNG);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as ThongTinNguoiDungPos;
+    return chuanHoaNguoiDungPos(JSON.parse(raw) as ThongTinNguoiDungPos);
   } catch {
     return null;
   }
@@ -22,7 +47,7 @@ function luuNguoiDung(nd: ThongTinNguoiDungPos | null): void {
   if (!nd) {
     globalThis.localStorage.removeItem(KHOA_NGUOI_DUNG);
   } else {
-    globalThis.localStorage.setItem(KHOA_NGUOI_DUNG, JSON.stringify(nd));
+    globalThis.localStorage.setItem(KHOA_NGUOI_DUNG, JSON.stringify(chuanHoaNguoiDungPos(nd)));
   }
 }
 
@@ -79,12 +104,16 @@ interface AuthCaState {
   dangXuat: () => Promise<KetQuaDangXuatPos>;
   taiCaHienTai: () => Promise<void>;
   moCa: (quyDauCa: number) => Promise<boolean>;
-  ketCa: (tienDem: { tienMat: number; chuyenKhoan?: number }) => Promise<KetQuaKetCa | null>;
+  ketCa: (tienDem: { tienMat: number; chuyenKhoan?: number; mocKetCa?: string }) => Promise<KetQuaKetCa | null>;
   giaiTrinhCa: (dong: Array<{ dongDoiSoatId: string; lyDo: string }>) => Promise<boolean>;
   dongKetQuaKetCa: () => void;
   xinTokenDuyetPin: (maPin: string) => Promise<string>;
   coQuyen: (maQuyen: string) => boolean;
   xoaLoi: () => void;
+}
+
+function coQuyenBanHangPos(nd: ThongTinNguoiDungPos | null): boolean {
+  return coQuyenPos(nd, 'ban_hang.ban');
 }
 
 export const useAuthCaStore = create<AuthCaState>((set, get) => ({
@@ -112,7 +141,11 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
         }
       },
     });
-    await get().taiCaHienTai();
+    if (coQuyenBanHangPos(nd)) {
+      await get().taiCaHienTai();
+    } else {
+      set({ caHienTai: null, caChoXacNhan: null });
+    }
   },
 
   dangNhap: async (tenDangNhap, matKhau, mayId) => {
@@ -120,13 +153,14 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
     try {
       const mayChuan = mayId.trim() || 'POS-01';
       const kq = await posApi.dangNhap(tenDangNhap.trim(), matKhau);
+      const ndChuan = chuanHoaNguoiDungPos(kq.nguoiDung);
       luuPhien({
         accessToken: kq.accessToken,
         refreshToken: kq.refreshToken,
         mayId: mayChuan,
       });
-      luuNguoiDung(kq.nguoiDung);
-      set({ nguoiDung: kq.nguoiDung, mayId: mayChuan, dangTai: false });
+      luuNguoiDung(ndChuan);
+      set({ nguoiDung: ndChuan, mayId: mayChuan, dangTai: false });
 
       socketPosClient.ketNoi(kq.accessToken, mayChuan, {
         onPhienBan: (pb) => {
@@ -138,7 +172,11 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
         },
       });
 
-      await get().taiCaHienTai();
+      if (coQuyenBanHangPos(ndChuan)) {
+        await get().taiCaHienTai();
+      } else {
+        set({ caHienTai: null, caChoXacNhan: null });
+      }
       return true;
     } catch (err) {
       const msg =
@@ -313,16 +351,7 @@ export const useAuthCaStore = create<AuthCaState>((set, get) => ({
     return kq.tokenDuyet;
   },
 
-  coQuyen: (maQuyen) => {
-    const nd = get().nguoiDung;
-    if (!nd) return false;
-    if (nd.vaiTroMa === 'QUAN_LY') return true;
-    const dsQuyen =
-      nd.quyen ??
-      (nd as unknown as { danhSachQuyen?: string[] }).danhSachQuyen ??
-      [];
-    return Array.isArray(dsQuyen) && dsQuyen.includes(maQuyen);
-  },
+  coQuyen: (maQuyen) => coQuyenPos(get().nguoiDung, maQuyen),
 
   xoaLoi: () => set({ loi: null }),
 }));

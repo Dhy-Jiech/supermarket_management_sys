@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -77,17 +78,27 @@ export class DonHangOnlineController {
     @Param('id') id: string,
     @Body() dto: CapNhatTrangThaiDonOnlineDto,
   ) {
+    if (
+      (dto.trangThai === 'HOAN_THANH' || dto.trangThai === 'DA_HUY') &&
+      !(nguoiDung.danhSachQuyen || []).includes('don_online.hoan_thanh')
+    ) {
+      throw new ForbiddenException({
+        maLoi: 'KHONG_CO_QUYEN',
+        thongDiep:
+          'Chỉ Quản lý (có quyền don_online.hoan_thanh) mới được hoàn thành xuất hóa đơn hoặc hủy đơn hàng Online.',
+      });
+    }
     return this.banHangOnlineService.chuyenTrangThaiDonQuanTri(
       nguoiDung.chiNhanhId,
       nguoiDung.id,
-      nguoiDung.vaiTroMa || 'NHAN_VIEN',
+      nguoiDung.vaiTroMa || 'KIEM_KHO',
       id,
       dto,
     );
   }
 
   @Post(':id/xac-nhan-thanh-toan')
-  @Quyen('don_online.xu_ly')
+  @Quyen('don_online.hoan_thanh')
   @ApiOperation({ summary: 'Xác nhận thủ công đã nhận tiền chuyển khoản cho đơn SEPAY_QR (bắt buộc nhập lý do)' })
   xacNhanThanhToanTay(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,

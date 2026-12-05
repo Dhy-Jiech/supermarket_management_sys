@@ -61,7 +61,7 @@ describe('Giai đoạn 4: Kiểm Kê Cuốn Chiếu, Điều Chỉnh Tồn, Hủ
     adminId = ad!.id;
 
     const vaiTroNv = await prisma.vaiTro.findUnique({
-      where: { ma: 'NHAN_VIEN' },
+      where: { ma: 'KIEM_KHO' },
     });
     const nv = await prisma.taiKhoan.create({
       data: {

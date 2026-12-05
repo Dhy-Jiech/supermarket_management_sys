@@ -56,6 +56,14 @@ export class MoCaDto {
   @IsString()
   @IsNotEmpty()
   mayId!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Mốc thời gian kết ca chuẩn dự kiến (ISO 8601). Nếu bỏ trống, hệ thống tự lấy theo Lịch làm việc hôm nay (nếu có).',
+  })
+  @IsOptional()
+  @IsString()
+  mocKetCa?: string;
 }
 
 export class KetCaDto {
@@ -81,6 +89,14 @@ export class KetCaDto {
   @IsOptional()
   @IsString()
   lyDoChenhLech?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Mốc kết ca chuẩn (ISO 8601) dùng làm ranh giới xác định hóa đơn thuộc ca [thoiGianMo, mocKetCa]. Không phụ thuộc thời điểm bấm nút Kết ca.',
+  })
+  @IsOptional()
+  @IsString()
+  mocKetCa?: string;
 }
 
 export class DongGiaiTrinhDto {

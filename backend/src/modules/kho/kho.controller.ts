@@ -58,11 +58,17 @@ export class KhoController {
     return this.khoService.layTonKho(nguoiDung.chiNhanhId, hangHoaId);
   }
 
+  private duocXemGiaVon(nguoiDung: ThongTinNguoiDung): boolean {
+    const quyen = nguoiDung.danhSachQuyen || [];
+    return quyen.includes('nhap_hang.nhap_gia') || quyen.includes('bao_cao.tai_chinh');
+  }
+
   @Get('lo-hang')
+  @Quyen('kho.xem')
   @ApiOperation({
     summary: 'FR-KHO-01: Danh sách lô hàng kèm hạn sử dụng và mức cảnh báo 1/2 gắn tại lô',
   })
-  layDanhSachLoHang(
+  async layDanhSachLoHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('hangHoaId') hangHoaId?: string,
     @Query('trangThai') trangThai?: string,
@@ -70,13 +76,17 @@ export class KhoController {
     @Query('tuKhoa') tuKhoa?: string,
   ) {
     const chiConTonBool = chiConTon === 'true' || chiConTon === '1';
-    return this.khoService.layDanhSachLoHang(
+    const ds = await this.khoService.layDanhSachLoHang(
       nguoiDung.chiNhanhId,
       hangHoaId,
       trangThai,
       chiConTonBool,
       tuKhoa,
     );
+    if (this.duocXemGiaVon(nguoiDung) || !Array.isArray(ds)) {
+      return ds;
+    }
+    return ds.map((lo: any) => ({ ...lo, giaNhap: null }));
   }
 
   @Patch('lo-hang/:id/muc-canh-bao')
@@ -281,6 +291,7 @@ export class KhoController {
 
   // 6. Phiếu hủy hàng & hao hụt (FR-KHO-07, FR-KK-06)
   @Post('phieu-huy-hang')
+  @Quyen('kiem_ke.thuc_hien')
   @GhiNhatKy('TAO_PHIEU_HUY_HANG', 'PHIEU_HUY_HANG')
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -305,24 +316,43 @@ export class KhoController {
   }
 
   @Get('phieu-huy-hang')
+  @Quyen('kho.xem')
   @ApiOperation({ summary: 'FR-KHO-07: Danh sách phiếu hủy hàng' })
-  layDanhSachPhieuHuyHang(
+  async layDanhSachPhieuHuyHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('trangThai') trangThai?: TrangThaiPhieu,
   ) {
-    return this.khoService.layDanhSachPhieuHuyHang(
+    const ds = await this.khoService.layDanhSachPhieuHuyHang(
       nguoiDung.chiNhanhId,
       trangThai,
     );
+    if (this.duocXemGiaVon(nguoiDung) || !Array.isArray(ds)) {
+      return ds;
+    }
+    return ds.map((p: any) => ({ ...p, chiPhiHaoHut: null }));
   }
 
   @Get('phieu-huy-hang/:id')
+  @Quyen('kho.xem')
   @ApiOperation({ summary: 'FR-KHO-07: Xem chi tiết phiếu hủy hàng' })
-  layChiTietPhieuHuyHang(
+  async layChiTietPhieuHuyHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Param('id') id: string,
   ) {
-    return this.khoService.layChiTietPhieuHuyHang(nguoiDung.chiNhanhId, id);
+    const ct: any = await this.khoService.layChiTietPhieuHuyHang(
+      nguoiDung.chiNhanhId,
+      id,
+    );
+    if (this.duocXemGiaVon(nguoiDung) || !ct) {
+      return ct;
+    }
+    return {
+      ...ct,
+      chiPhiHaoHut: null,
+      dong: Array.isArray(ct.dong)
+        ? ct.dong.map((d: any) => ({ ...d, giaVon: null, thanhTien: null }))
+        : ct.dong,
+    };
   }
 
   @Post('phieu-huy-hang/:id/xac-nhan')
@@ -347,6 +377,7 @@ export class KhoController {
   }
 
   @Post('phieu-huy-hang/:id/huy-phieu')
+  @Quyen('kiem_ke.thuc_hien')
   @GhiNhatKy('HUY_PHIEU_HUY_HANG', 'PHIEU_HUY_HANG')
   @ApiOperation({
     summary: 'FR-KHO-07: Hủy phiếu hủy hàng (DA_HUY) chỉ khi chưa xác nhận',
@@ -363,6 +394,7 @@ export class KhoController {
   }
 
   @Post('phieu-huy-hang/:id/anh')
+  @Quyen('kiem_ke.thuc_hien')
   @GhiNhatKy('DINH_ANH_HANG_LOI', 'PHIEU_HUY_HANG')
   @ApiOperation({
     summary: 'FR-KHO-07: Đính kèm ảnh hàng lỗi cho phiếu hủy hàng',

@@ -33,6 +33,7 @@ import {
   ClipboardCheck,
   Clock,
   Database,
+  FileBarChart2,
   Gift,
   Globe,
   HelpCircle,
@@ -67,17 +68,19 @@ import { DonHangOnlinePage } from './pages/DonHangOnlinePage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
 import { HuongDanVaThongTinHeThongPage } from './pages/HuongDanVaThongTinHeThongPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
+import { KiemKeGiaoCaPage } from './pages/KiemKeGiaoCaPage';
 import { MuaHangPage } from './pages/MuaHangPage';
 import {
   CaHoaDonPage,
   KhachHangPage,
   KhuyenMaiPage,
-  KiemKePage,
 } from './pages/NghiepVuKhacPages';
+import { TongQuanNhanhPage } from './pages/TongQuanNhanhPage';
 import { TongQuanPage } from './pages/TongQuanPage';
 
 export type MucMenu =
   | 'tong-quan'
+  | 'bao-cao'
   | 'danh-muc'
   | 'mua-hang'
   | 'kho-can-date'
@@ -102,7 +105,7 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     key: 'tong-quan',
     icon: <BarChart3 size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
     label: 'Tổng quan',
-    moTa: 'Báo cáo trực quan hiệu suất bán hàng, nhập hàng, tồn kho và tài chính',
+    moTa: 'Bức tranh vận hành nhanh trong ngày: doanh thu, đơn Online, cảnh báo kho và ca làm việc',
     quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
   },
   {
@@ -131,14 +134,14 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     icon: <Database size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
     label: 'Kho & Cận date',
     moTa: 'Theo dõi lô hàng FEFO, cảnh báo hạn dùng, soát hạn và phiếu hủy hàng',
-    quyen: ['kho.duyet', 'can_date.xu_ly'],
+    quyen: ['kho.xem', 'kho.duyet', 'can_date.xu_ly'],
   },
   {
     key: 'khuyen-mai',
     icon: <Gift size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
     label: 'Khuyến mãi',
     moTa: 'Chương trình khuyến mãi theo đơn, nhóm hàng, sản phẩm và combo',
-    quyen: ['danh_muc.ghi', 'gia.giam_tay'],
+    quyen: ['danh_muc.ghi', 'gia.sua'],
   },
   {
     key: 'kiem-ke',
@@ -159,7 +162,14 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     icon: <Users size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
     label: 'Khách hàng',
     moTa: 'Hồ sơ khách hàng thân thiết, lịch sử tích điểm và đổi voucher',
-    quyen: ['khach_hang.quan_ly', 'khach_hang.dieu_chinh_diem', 'ban_hang.tich_diem'],
+    quyen: ['khach_hang.quan_ly', 'khach_hang.dieu_chinh_diem'],
+  },
+  {
+    key: 'bao-cao',
+    icon: <FileBarChart2 size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Báo cáo',
+    moTa: 'Báo cáo phân tích chi tiết doanh thu, nhập hàng NCC, tồn kho, tài chính P&L và xuất Excel/PDF',
+    quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
   },
   {
     key: 'he-thong',
@@ -425,6 +435,8 @@ export const KhungQuanTriView: React.FC = () => {
   const noiDungTrang = () => {
     switch (mucDangChon) {
       case 'tong-quan':
+        return <TongQuanNhanhPage onChuyenMuc={setMucDangChon} />;
+      case 'bao-cao':
         return <TongQuanPage onChuyenMuc={setMucDangChon} />;
       case 'don-hang-online':
         return <DonHangOnlinePage />;
@@ -442,7 +454,7 @@ export const KhungQuanTriView: React.FC = () => {
       case 'khuyen-mai':
         return <KhuyenMaiPage />;
       case 'kiem-ke':
-        return <KiemKePage />;
+        return <KiemKeGiaoCaPage />;
       case 'ca-hoa-don':
         return <CaHoaDonPage />;
       case 'khach-hang':

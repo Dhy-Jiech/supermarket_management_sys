@@ -16,7 +16,7 @@ import {
   Typography,
 } from 'antd';
 import {
-  Bar,
+  Area,
   CartesianGrid,
   ComposedChart,
   Legend,
@@ -62,11 +62,11 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
   onDoiDonVi,
 }) => {
   const { laToi } = useChuDeQuanTri();
-  const mauNhan = laToi ? '#7ED957' : '#59C94A';
-  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauNhan = laToi ? '#7ED957' : '#649C1C';
+  const mauThan = laToi ? '#1E6F52' : '#084824';
   const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
   const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
-  const mauLineNcc = [mauThan, '#59C94A', '#7ED957', mauXam, '#15803D'];
+  const mauLineNcc = [mauThan, mauNhan, '#0D9488', mauXam, '#15803D'];
 
   const tongQuanPo = nhapHang?.tongQuanPo;
   const xuHuongPo = nhapHang?.xuHuongPoTheoKy || [];
@@ -136,9 +136,15 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
         {xuHuongPo.length === 0 ? (
           <Empty description="Không có đơn đặt hàng (PO) trong kỳ đã chọn" />
         ) : (
-          <div style={{ width: '100%', height: 290 }}>
+          <div style={{ width: '100%', height: 255 }}>
             <ResponsiveContainer>
               <ComposedChart data={xuHuongPo}>
+                <defs>
+                  <linearGradient id="gradGiaTriPo" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={mauThan} stopOpacity={laToi ? 0.42 : 0.28} />
+                    <stop offset="95%" stopColor={mauThan} stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
                 <XAxis dataKey="ky" tick={{ fontSize: 12, fill: mauXam }} axisLine={false} tickLine={false} />
                 <YAxis
@@ -168,22 +174,25 @@ export const TabNhapHangNcc: React.FC<TabNhapHangNccProps> = ({
                   }}
                 />
                 <Legend />
-                <Bar
+                <Area
                   yAxisId="left"
+                  type="monotone"
                   dataKey="tongGiaTriPo"
                   name="Tổng giá trị PO"
-                  fill={mauNhan}
-                  radius={[8, 8, 0, 0]}
-                  maxBarSize={40}
+                  stroke={mauThan}
+                  strokeWidth={2.5}
+                  fill="url(#gradGiaTriPo)"
+                  activeDot={{ r: 5, fill: mauThan }}
                 />
                 <Line
                   yAxisId="right"
                   type="monotone"
                   dataKey="soDonPo"
                   name="Số lượng đơn PO"
-                  stroke={mauThan}
+                  stroke={mauNhan}
                   strokeWidth={2.25}
-                  dot={{ r: 4, fill: mauThan }}
+                  strokeDasharray="5 3"
+                  dot={{ r: 4, fill: mauNhan }}
                 />
               </ComposedChart>
             </ResponsiveContainer>

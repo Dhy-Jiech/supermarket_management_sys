@@ -153,6 +153,11 @@ const TU_DIEN_CAU_HINH: Record<string, ThongTinThamSoFriendly> = {
     goiY: 'Các mục đã xóa mềm sẽ nằm trong Thùng rác để khôi phục nếu xóa nhầm, quá số ngày này hệ thống sẽ tự động dọn dẹp vĩnh viễn.',
     nhomNghiepVu: 'HE_THONG',
   },
+  'diem.han_dung_thang': {
+    tenHienThi: 'Thời hạn sử dụng điểm tích lũy (tháng)',
+    goiY: 'Mặc định 6 tháng. Khi khách dùng (tiêu) điểm sẽ gia hạn thêm N tháng mới; quá N tháng không sử dụng điểm sẽ tự đặt lại về 0 vào 00:05 hằng ngày.',
+    nhomNghiepVu: 'KHACH_HANG',
+  },
 };
 
 function suyRaThongTinCauHinh(item: CauHinhQt): ThongTinThamSoFriendly {
@@ -457,13 +462,22 @@ export const HeThongVanHanhPage: React.FC = () => {
                       title: 'Vai trò',
                       dataIndex: 'vaiTroMa',
                       width: 145,
-                      render: (v: string, r) => (
-                        <ChipTrangThai
-                          ma={v}
-                          nhanTuyChinh={r.vaiTroTen || layNhanTrangThai(v).nhan}
-                          bienThe={v === 'QUAN_LY' ? 'charcoal' : 'accent'}
-                        />
-                      ),
+                      render: (v: string, r) => {
+                        const info = layNhanTrangThai(v);
+                        return (
+                          <Tag
+                            color={info.mau}
+                            style={{
+                              fontWeight: 600,
+                              borderRadius: 999,
+                              padding: '1px 10px',
+                              margin: 0,
+                            }}
+                          >
+                            {r.vaiTroTen || info.nhan}
+                          </Tag>
+                        );
+                      },
                     },
                     {
                       title: 'Trạng thái',

@@ -113,6 +113,8 @@ export interface ThongTinKhachPos {
   soDienThoai: string;
   hoTen?: string | null;
   diemHienCo: number;
+  hanSuDungDiem?: string | null;
+  diemDaHetHan?: boolean;
   duDiemDoiVoucher: boolean;
   thongBao?: string;
   cacMucDoiDuoc: MucVoucherPos[];
@@ -208,12 +210,14 @@ export interface NhatKyPosItem {
 
 export interface ThongTinNguoiDungPos {
   id: string;
-  maTk: string;
+  maTk?: string;
   hoTen: string;
   tenDangNhap: string;
+  vaiTro?: string;
   vaiTroMa: string;
-  chiNhanhId: string;
-  quyen: string[];
+  chiNhanhId?: string;
+  quyen?: string[];
+  danhSachQuyen?: string[];
 }
 
 export interface CaLamViecPos {

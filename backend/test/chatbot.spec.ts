@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../src/common/prisma/prisma.service';
+import { BaoCaoPhanTichService } from '../src/modules/bao-cao/bao-cao-phan-tich.service';
 import { ChatbotService } from '../src/modules/chatbot/chatbot.service';
 import { ChatbotController } from '../src/modules/chatbot/chatbot.controller';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
@@ -179,5 +180,40 @@ describe('Chatbot Trợ lý Quản trị (/api/v1/chatbot)', () => {
 
     await chatbotController.xoaCache(nguoiDung as any);
     await chatbotController.xoaPhien(nguoiDung as any, phien.id);
+  });
+
+  it('Số liệu Chatbot (doanh thu & top bán chạy hôm nay) khớp 100% Báo cáo Bán hàng & POS (đã nhân hệ số quy đổi ĐVT)', async () => {
+    const baoCaoService = new BaoCaoPhanTichService(prisma);
+    const now = new Date();
+    const vnNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    const ymdHomNay = `${vnNow.getUTCFullYear()}-${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}-${String(vnNow.getUTCDate()).padStart(2, '0')}`;
+
+    const bcHomNay = await baoCaoService.baoCaoBanHangHieuSuat(chiNhanhId, {
+      tuNgay: ymdHomNay,
+      denNgay: ymdHomNay,
+      top: '10',
+      tieuChiTop: 'soLuong',
+    });
+    const topChayBaoCao = bcHomNay.topBanChay.filter((x) => x.soLuongBan > 0);
+
+    const kqToolDoanhThu = await (chatbotService as any).thucThiCongCuCoCache(
+      chiNhanhId,
+      'truy_van_doanh_thu_va_don_hang',
+      { khoangThoiGian: 'HOM_NAY' },
+    );
+    expect(kqToolDoanhThu.doanhThu).toBe(bcHomNay.chiSoHoaDon.doanhThuThuan);
+    expect(kqToolDoanhThu.soDon).toBe(bcHomNay.chiSoHoaDon.soHoaDon);
+
+    const kqToolBanChay = await (chatbotService as any).thucThiCongCuCoCache(
+      chiNhanhId,
+      'truy_van_san_pham_ban_chay',
+      { khoangThoiGian: 'HOM_NAY', gioiHan: 10, tieuChi: 'soLuong', loai: 'BAN_CHAY' },
+    );
+    expect(kqToolBanChay.items.length).toBe(topChayBaoCao.length);
+    for (let i = 0; i < topChayBaoCao.length; i++) {
+      expect(kqToolBanChay.items[i].maHang).toBe(topChayBaoCao[i].maHang);
+      expect(kqToolBanChay.items[i].soLuongBan).toBe(topChayBaoCao[i].soLuongBan);
+      expect(kqToolBanChay.items[i].doanhThu).toBe(topChayBaoCao[i].doanhThu);
+    }
   });
 });

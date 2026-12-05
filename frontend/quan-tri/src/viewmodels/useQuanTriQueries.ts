@@ -620,9 +620,28 @@ export function useMuaHangQueries(
     onError: (err: Error) => message.error(err.message),
   });
 
+  const phanTichDeXuatAi = useMutation({
+    mutationFn: (thamSo?: {
+      soNgayDuTru?: number;
+      ghiChuQuanLy?: string;
+      khuVuc?: string;
+      batTraCuuBenNgoai?: boolean;
+    }) => quanTriApi.phanTichDeXuatBangAi(thamSo),
+    onSuccess: (res) => {
+      qc.setQueryData(['mua-hang', 'de-xuat'], res.danhSach || []);
+      if (res.nguonPhanTich === 'AI_AGENT') {
+        message.success(`AI Agent đã hoàn tất phân tích ${res.danhSach.length} đề xuất nhập hàng`);
+      } else {
+        message.info(res.moTaNguon || 'Đã cập nhật đề xuất theo công thức tốc độ bán & UOM');
+      }
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   return {
     nhaCungCap,
     deXuat,
+    phanTichDeXuatAi,
     lichSu,
     congNo,
     donDatHang,
@@ -830,6 +849,36 @@ export function useKiemKeQueries() {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const taoPhieuDieuChinh = useMutation({
+    mutationFn: async (p: {
+      lyDo: string;
+      dong: Array<{ hangHoaId: string; loHangId: string; slThucTe: number }>;
+      duyetNgay?: boolean;
+    }) => {
+      const phieu = await quanTriApi.taoPhieuDieuChinh({
+        lyDo: p.lyDo,
+        dong: p.dong,
+      });
+      if (p.duyetNgay && phieu.id) {
+        await quanTriApi.duyetPhieuDieuChinh(phieu.id, true);
+      }
+      return phieu;
+    },
+    onSuccess: (_res, vars) => {
+      message.success(
+        vars.duyetNgay
+          ? 'Đã lập & cân bằng tồn kho theo từng lô FEFO thành công'
+          : 'Đã lập phiếu điều chỉnh tồn theo lô (Chờ duyệt)',
+      );
+      void qc.invalidateQueries({ queryKey: ['kiem-ke'] });
+      void qc.invalidateQueries({ queryKey: ['kiem-ke-giao-ca'] });
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
+      void qc.invalidateQueries({ queryKey: ['thong-bao-header'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const duyetDieuChinh = useMutation({
     mutationFn: (p: { id: string; dongY: boolean; lyDoTuChoi?: string }) =>
       quanTriApi.duyetPhieuDieuChinh(p.id, p.dongY, p.lyDoTuChoi),
@@ -840,8 +889,10 @@ export function useKiemKeQueries() {
           : 'Đã từ chối phiếu điều chỉnh tồn kho',
       );
       void qc.invalidateQueries({ queryKey: ['kiem-ke'] });
+      void qc.invalidateQueries({ queryKey: ['kiem-ke-giao-ca'] });
       void qc.invalidateQueries({ queryKey: ['kho'] });
       void qc.invalidateQueries({ queryKey: ['bao-cao'] });
+      void qc.invalidateQueries({ queryKey: ['thong-bao-header'] });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -863,6 +914,7 @@ export function useKiemKeQueries() {
     phieuKiemKe,
     phieuDieuChinh,
     taoKeHoach,
+    taoPhieuDieuChinh,
     duyetDieuChinh,
     canBangKho,
   };

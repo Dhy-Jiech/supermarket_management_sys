@@ -1,5 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { giaiQuyetNguonAnhSanPham } from '@sieuthi/shared';
+import { layDiaChiMayChuDesktop } from '../../models/services/apiClient';
+
+function chuanHoaUrlAnhDesktop(src: string): string {
+  if (!src || !src.startsWith('/uploads/')) return src;
+  const desktopOrigin = layDiaChiMayChuDesktop();
+  if (desktopOrigin) return `${desktopOrigin}${src}`;
+  const envApi = (import.meta.env?.VITE_API_URL as string | undefined)?.trim();
+  if (envApi && /^https?:\/\//i.test(envApi)) {
+    try {
+      const origin = new URL(envApi).origin;
+      return `${origin}${src}`;
+    } catch {
+      return src;
+    }
+  }
+  return src;
+}
 
 export interface ProductImageProps {
   tenSanPham: string;
@@ -41,7 +58,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     setDaLoiAnhNhom(false);
   }, [hinhAnhMacDinhNhom]);
 
-  const { src, laAnhDuPhong } = giaiQuyetNguonAnhSanPham({
+  const { src: rawSrc, laAnhDuPhong } = giaiQuyetNguonAnhSanPham({
     hinhAnh,
     hinhAnhMacDinhNhom,
     maNhom,
@@ -49,6 +66,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     daLoiAnhChinh,
     daLoiAnhNhom,
   });
+  const src = chuanHoaUrlAnhDesktop(rawSrc);
 
   const handleError = () => {
     if (!daLoiAnhChinh && hinhAnh) {

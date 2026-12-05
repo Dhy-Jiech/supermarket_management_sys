@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   ConflictException,
   Body,
@@ -24,6 +25,8 @@ import {
   TaoKeHoachKiemKeDto,
   TaoPhieuKiemKeDto,
   DongDemKiemKeItemDto,
+  GhiNhanDemDongDto,
+  GuiDuyetKiemKeDto,
   TaoPhieuDieuChinhDto,
   KhongDuyetPhieuDieuChinhDto,
   CanBangKhoKiemKeDto,
@@ -68,6 +71,7 @@ export class KiemKeController {
   }
 
   @Get('ke-hoach-kiem-ke')
+  @Quyen('kiem_ke.thuc_hien')
   @ApiOperation({ summary: 'FR-KK-01: Danh sách kế hoạch kiểm kê' })
   layDanhSachKeHoachKiemKe(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -134,6 +138,49 @@ export class KiemKeController {
     );
   }
 
+  @Patch('phieu-kiem-ke/:id/dong/:dongId')
+  @Quyen('kiem_ke.thuc_hien')
+  @GhiNhatKy('GHI_NHAN_DEM_DONG_KIEM_KE', 'PHIEU_KIEM_KE')
+  @ApiOperation({
+    summary:
+      'Ghi nhận kết quả đếm cho từng dòng hàng/lô tại thời điểm T riêng, tự tính tồn lý thuyết tại T từ Thẻ kho và chênh lệch',
+  })
+  ghiNhanDemDong(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Param('dongId') dongId: string,
+    @Body() dto: GhiNhanDemDongDto,
+  ) {
+    return this.kiemKeService.ghiNhanDemDong(
+      nguoiDung.chiNhanhId,
+      id,
+      dongId,
+      nguoiDung.hoTen,
+      dto,
+    );
+  }
+
+  @Post('phieu-kiem-ke/:id/gui-duyet')
+  @Quyen('kiem_ke.thuc_hien')
+  @GhiNhatKy('GUI_DUYET_KIEM_KE', 'PHIEU_KIEM_KE')
+  @ApiOperation({
+    summary:
+      'Hoàn tất kiểm đếm & gửi Quản lý duyệt chênh lệch (nếu không lệch sẽ tự hoàn tất phiếu)',
+  })
+  guiDuyetPhieuKiemKe(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Param('id') id: string,
+    @Body() dto: GuiDuyetKiemKeDto,
+  ) {
+    return this.kiemKeService.guiDuyetPhieuKiemKe(
+      nguoiDung.chiNhanhId,
+      id,
+      nguoiDung.id,
+      nguoiDung.hoTen,
+      dto?.lyDo,
+    );
+  }
+
   @Post('phieu-kiem-ke/:id/doi-soat')
   @Quyen('kiem_ke.thuc_hien')
   @GhiNhatKy('DOI_SOAT_KIEM_KE', 'PHIEU_KIEM_KE')
@@ -189,16 +236,18 @@ export class KiemKeController {
 
   @Get('phieu-kiem-ke')
   @Quyen('kiem_ke.thuc_hien')
-  @ApiOperation({ summary: 'FR-KK-07: Danh sách phiếu kiểm kê' })
+  @ApiOperation({ summary: 'FR-KK-07: Danh sách phiếu / lệnh kiểm kê (hỗ trợ lọc loaiPhieu=GIAO_CA|DOT_XUAT)' })
   layDanhSachPhieuKiemKe(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('keHoachId') keHoachId?: string,
     @Query('trangThai') trangThai?: TrangThaiPhieu,
+    @Query('loaiPhieu') loaiPhieu?: string,
   ) {
     return this.kiemKeService.layDanhSachPhieuKiemKe(
       nguoiDung.chiNhanhId,
       keHoachId,
       trangThai,
+      loaiPhieu,
     );
   }
 

@@ -936,4 +936,100 @@ describe('POS Frontend MVVM, Dexie & Offline Queue', () => {
       loaiKiemKe: 'CHI_TIET',
     });
   });
+
+  it('phân quyền POS đọc đúng danhSachQuyen từ backend cho Thu ngân và Kiểm kho', async () => {
+    const { chuanHoaNguoiDungPos, coQuyenPos } = await import(
+      '../src/viewmodels/useAuthCaStore'
+    );
+
+    // Payload thực tế backend /auth/dang-nhap trả về danhSachQuyen (không có field quyen)
+    const thuNganRaw = {
+      id: 'tk-thu-ngan',
+      tenDangNhap: 'duccoma123',
+      hoTen: 'Đặng Triều Thu',
+      vaiTro: 'Thu ngân',
+      vaiTroMa: 'THU_NGAN',
+      danhSachQuyen: ['ban_hang.ban', 'ban_hang.tich_diem', 'gia.giam_tay'],
+    };
+    const thuNganChuan = chuanHoaNguoiDungPos(thuNganRaw);
+    expect(thuNganChuan?.quyen).toEqual(['ban_hang.ban', 'ban_hang.tich_diem', 'gia.giam_tay']);
+    expect(coQuyenPos(thuNganRaw, 'ban_hang.ban')).toBe(true);
+    expect(coQuyenPos(thuNganRaw, 'kiem_ke.thuc_hien')).toBe(false);
+    expect(coQuyenPos(thuNganRaw, 'nhan_hang.ghi')).toBe(false);
+
+    const kiemKhoRaw = {
+      id: 'tk-kiem-kho',
+      tenDangNhap: 'kiemkho01',
+      hoTen: 'Trần Kiểm Kho',
+      vaiTro: 'Kiểm kho',
+      vaiTroMa: 'KIEM_KHO',
+      danhSachQuyen: ['kiem_ke.thuc_hien', 'kho.xem', 'nhan_hang.ghi', 'don_online.xu_ly'],
+    };
+    const kiemKhoChuan = chuanHoaNguoiDungPos(kiemKhoRaw);
+    expect(kiemKhoChuan?.quyen).toEqual([
+      'kiem_ke.thuc_hien',
+      'kho.xem',
+      'nhan_hang.ghi',
+      'don_online.xu_ly',
+    ]);
+    expect(coQuyenPos(kiemKhoRaw, 'ban_hang.ban')).toBe(false);
+    expect(coQuyenPos(kiemKhoRaw, 'kiem_ke.thuc_hien')).toBe(true);
+    expect(coQuyenPos(kiemKhoRaw, 'nhan_hang.ghi')).toBe(true);
+  });
+
+  it('tách lô nhận hàng trên POS chia thông minh theo SL đặt & chặn trùng mã lô', async () => {
+    const { useNhanHangPosStore } = await import('../src/viewmodels/useNhanHangPosStore');
+
+    // Khởi tạo 1 dòng đặt 200 cái
+    useNhanHangPosStore.setState({
+      donId: 'don-1',
+      nccId: 'ncc-1',
+      dongList: [
+        {
+          key: 'hh-1-0',
+          hangHoaId: 'hh-1',
+          maHang: 'SP-01',
+          tenHang: 'Sữa tươi 180ml',
+          donViCoSo: 'Hộp',
+          batBuocLo: true,
+          batBuocHanDung: true,
+          slConLai: 200,
+          slThucNhan: 200,
+          slLoi: 0,
+          loaiLoi: 'LOI',
+          maLo: 'LO-261204-1',
+          hanSuDung: '2028-04-01',
+          laHangNgoaiDon: false,
+        },
+      ],
+      loi: null,
+    });
+
+    // Trường hợp 1: Đang để đủ 200 -> bấm Tách lô tự chia đôi 100 / 100, sinh mã lô mới & để trống HSD mới
+    useNhanHangPosStore.getState().tachLoDong('hh-1-0');
+    const ds1 = useNhanHangPosStore.getState().dongList;
+    expect(ds1.length).toBe(2);
+    expect(ds1[0].slThucNhan).toBe(100);
+    expect(ds1[1].slThucNhan).toBe(100);
+    expect(ds1[1].maLo).not.toBe(ds1[0].maLo);
+    expect(ds1[1].hanSuDung).toBe('');
+
+    // Trường hợp 2: Sửa dòng 1 xuống 120, xóa dòng 2 rồi tách lại -> dòng mới tự điền phần còn lại 80
+    useNhanHangPosStore.getState().xoaDong(ds1[1].key);
+    useNhanHangPosStore.getState().capNhatDong('hh-1-0', { slThucNhan: 120 });
+    useNhanHangPosStore.getState().tachLoDong('hh-1-0');
+    const ds2 = useNhanHangPosStore.getState().dongList;
+    expect(ds2.length).toBe(2);
+    expect(ds2[0].slThucNhan).toBe(120);
+    expect(ds2[1].slThucNhan).toBe(80);
+
+    // Chặn trùng mã lô khi gửi phiếu
+    useNhanHangPosStore.getState().capNhatDong(ds2[1].key, {
+      maLo: ds2[0].maLo,
+      hanSuDung: '2028-04-02',
+    });
+    const ok = await useNhanHangPosStore.getState().guiPhieuNhanHang();
+    expect(ok).toBe(false);
+    expect(useNhanHangPosStore.getState().loi).toContain('trùng mã lô');
+  });
 });

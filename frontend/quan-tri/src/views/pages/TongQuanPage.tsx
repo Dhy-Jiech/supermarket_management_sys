@@ -4,7 +4,6 @@ import {
   Button,
   DatePicker,
   Segmented,
-  Typography,
 } from 'antd';
 import {
   BarChart3,
@@ -14,19 +13,14 @@ import {
   ShoppingBag,
   TrendingUp,
 } from 'lucide-react';
-import { dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
-import {
-  useBaoCaoPhanTichQueries,
-  useTongQuanQueries,
-} from '../../viewmodels/useQuanTriQueries';
+import { useBaoCaoPhanTichQueries } from '../../viewmodels/useQuanTriQueries';
 import type { MucMenu } from '../KhungQuanTriView';
 import { STROKE_WIDTH_CHUAN } from '../components/BieuTuong';
 import { TabBanHangPos } from '../components/bao-cao/TabBanHangPos';
 import { TabNhapHangNcc } from '../components/bao-cao/TabNhapHangNcc';
 import { TabTaiChinhLaiLo } from '../components/bao-cao/TabTaiChinhLaiLo';
 import { TabTonKhoKiemKe } from '../components/bao-cao/TabTonKhoKiemKe';
-import { TheKpiBento } from '../components/bao-cao/TheKpiBento';
 
 type PresetThoiGian = 'HOM_NAY' | '7_NGAY' | '30_NGAY' | 'THANG_NAY' | 'TUY_CHON';
 
@@ -85,7 +79,6 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
 
   const [tuNgay, denNgay] = khoangNgay;
 
-  const { kho, taiChinh } = useTongQuanQueries(tuNgay, denNgay);
   const {
     banHangHieuSuat,
     nhapHangNcc,
@@ -104,10 +97,6 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
     coQuyenBanHangKho,
     coQuyenTaiChinh,
   });
-
-  const khoData = (kho.data || {}) as Record<string, unknown>;
-  const tcData = (taiChinh.data || {}) as Record<string, unknown>;
-  const congNoTc = (tcData.congNoNhaCungCap || {}) as Record<string, unknown>;
 
   const loiMsg = useMemo(() => {
     const errors = [
@@ -133,8 +122,6 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
   };
 
   const lamMoiTatCa = () => {
-    void kho.refetch();
-    void taiChinh.refetch();
     if (coQuyenBanHangKho) {
       void banHangHieuSuat.refetch();
       void nhapHangNcc.refetch();
@@ -184,30 +171,21 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
       : []),
   ];
 
-  const soHoaDon = banHangHieuSuat.data?.chiSoHoaDon.soHoaDon ?? 0;
-  const aov = banHangHieuSuat.data?.chiSoHoaDon.aov ?? 0;
-  const bienLnRong = taiChinhLaiLo.data?.tongHop.bienLoiNhuanRongPhanTram ?? 0;
-  const soLoCanDate = Number(khoData.soLoCanDateHoacHetHan ?? 0);
-  const soHangThap = Number(khoData.soHangDuoiDinhMuc ?? 0);
-  const tongSoPo = nhapHangNcc.data?.tongQuanPo.tongSoDon ?? 0;
-
   return (
     <div>
-      {/* Header nội dung trang: Tiêu đề lớn hình học + mô tả xám + bộ lọc thời gian */}
-      <div className="qt-page-intro">
-        <div>
-          <Typography.Title level={2} className="qt-page-intro-title">
-            Tổng quan &amp; Báo cáo
-          </Typography.Title>
-          <div className="qt-page-intro-sub">
-            Theo dõi hiệu suất bán hàng, tồn kho FEFO và tài chính · Kỳ{' '}
-            <strong>
-              {dinhDangHienThiYmd(tuNgay)} – {dinhDangHienThiYmd(denNgay)}
-            </strong>
-          </div>
-        </div>
-
-        <div className="qt-toolbar">
+      {/* Thanh lọc kỳ ngày gọn gàng (bỏ tiêu đề & mô tả lặp đã có ở Header trên cùng) */}
+      <div
+        className="qt-toolbar"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          marginBottom: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <Segmented
             value={preset}
             onChange={(v) => xuLyDoiPreset(v as PresetThoiGian)}
@@ -235,6 +213,21 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
               }
             }}
           />
+          <span
+            style={{
+              fontSize: 12.5,
+              color: 'var(--ds-text-secondary, #64748B)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Kỳ dữ liệu:{' '}
+            <strong style={{ color: 'var(--ds-text-primary, #0F172A)' }}>
+              {dinhDangHienThiYmd(tuNgay)} – {dinhDangHienThiYmd(denNgay)}
+            </strong>
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Button
             icon={<RefreshCw size={15} strokeWidth={STROKE_WIDTH_CHUAN} />}
             onClick={lamMoiTatCa}
@@ -266,71 +259,13 @@ export const TongQuanPage: React.FC<{ onChuyenMuc?: (muc: MucMenu) => void }> = 
         />
       )}
 
-      {/* Bento Grid KPI tổng quan */}
-      <div className="qt-bento-kpi-grid">
-        <TheKpiBento
-          tieuDe="Doanh thu thuần trong kỳ"
-          giaTri={dinhDangTienVnd(banHangHieuSuat.data?.chiSoHoaDon.doanhThuThuan ?? 0)}
-          moTaPhu={`${soHoaDon.toLocaleString('vi-VN')} hóa đơn · TB ${dinhDangTienVnd(aov)}/đơn`}
-          loading={banHangHieuSuat.isLoading}
-          nhanManh="hero"
-          tooltipChiTiet="Xem chi tiết bán hàng POS"
-          onXemChiTiet={() => setTabDangChon('ban-hang')}
-        />
-
-        <TheKpiBento
-          tieuDe={coQuyenTaiChinh ? 'Lợi nhuận ròng thực tế' : 'Số hóa đơn hoàn tất'}
-          giaTri={
-            coQuyenTaiChinh
-              ? dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.loiNhuanRong ?? 0)
-              : `${soHoaDon.toLocaleString('vi-VN')} đơn`
-          }
-          moTaPhu={
-            coQuyenTaiChinh
-              ? `Biên LN ròng ${bienLnRong.toFixed(1)}% · Thất thoát -${dinhDangTienVnd(taiChinhLaiLo.data?.tongHop.tongThatThoat ?? 0)}`
-              : `UPT ${(banHangHieuSuat.data?.chiSoHoaDon.upt ?? 0).toLocaleString('vi-VN')} SP/đơn`
-          }
-          loading={coQuyenTaiChinh ? taiChinhLaiLo.isLoading : banHangHieuSuat.isLoading}
-          tooltipChiTiet="Xem phân tích tài chính Lãi/Lỗ & thất thoát"
-          onXemChiTiet={() => setTabDangChon(coQuyenTaiChinh ? 'tai-chinh' : 'ban-hang')}
-        />
-
-        <TheKpiBento
-          tieuDe="Giá trị tồn kho hiện tại"
-          giaTri={dinhDangTienVnd(Number(khoData.tongGiaTriTon ?? 0))}
-          moTaPhu={`Vòng quay ${(tonKhoKiemKe.data?.vongQuayTonKho.vongQuay ?? 0).toFixed(2)} vòng trong kỳ`}
-          loading={kho.isLoading}
-          tooltipChiTiet="Xem vòng quay tồn kho & kiểm kê"
-          onXemChiTiet={() => setTabDangChon('ton-kho')}
-        />
-
-        <TheKpiBento
-          tieuDe="Cảnh báo kho & Cận hạn"
-          giaTri={`${soLoCanDate} / ${soHangThap}`}
-          moTaPhu={`${soLoCanDate} lô cận hạn · ${soHangThap} SP dưới định mức`}
-          loading={kho.isLoading}
-          nhanManh={soLoCanDate > 0 || soHangThap > 0 ? 'canh-bao' : 'mac-dinh'}
-          tooltipChiTiet="Mở phân hệ Kho & Cận date"
-          onXemChiTiet={() => {
-            if (onChuyenMuc && coQuyen('kho.duyet')) onChuyenMuc('kho-can-date');
-            else setTabDangChon('ton-kho');
-          }}
-        />
-
-        {coQuyenTaiChinh && (
-          <TheKpiBento
-            tieuDe="Công nợ nhà cung cấp"
-            giaTri={dinhDangTienVnd(Number(congNoTc.tongDuNoHienTai ?? 0))}
-            moTaPhu={`${tongSoPo} đơn đặt hàng (PO) trong kỳ`}
-            loading={taiChinh.isLoading}
-            tooltipChiTiet="Xem nhập hàng & nhà cung cấp"
-            onXemChiTiet={() => setTabDangChon('nhap-hang')}
-          />
-        )}
-      </div>
-
       {/* Bộ chuyển 4 Tab Báo cáo dạng Pill */}
-      <div className="qt-report-pill-tabs" role="tablist" aria-label="Phân loại báo cáo">
+      <div
+        className="qt-report-pill-tabs"
+        role="tablist"
+        aria-label="Phân loại báo cáo"
+        style={{ marginBottom: 14 }}
+      >
         {tabDanhSach.map((tab) => {
           const active = tabDangChon === tab.key;
           return (

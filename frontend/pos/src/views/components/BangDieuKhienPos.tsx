@@ -230,6 +230,26 @@ export const BangDieuKhienPos: React.FC<BangDieuKhienPosProps> = ({
                   <strong style={{ color: 'var(--ds-accent)' }}>
                     {khachHang.diemHienCo.toLocaleString('vi-VN')} điểm
                   </strong>
+                  {khachHang.diemHienCo > 0 && khachHang.hanSuDungDiem && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        fontSize: 11.5,
+                        color: khachHang.diemDaHetHan ? '#DC2626' : '#64748B',
+                        fontWeight: khachHang.diemDaHetHan ? 700 : 500,
+                      }}
+                    >
+                      ·{' '}
+                      {khachHang.diemDaHetHan
+                        ? 'Đã quá hạn dùng'
+                        : `HSD: ${new Intl.DateTimeFormat('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                          }).format(new Date(khachHang.hanSuDungDiem))}`}
+                    </span>
+                  )}
                 </div>
               </div>
               <button

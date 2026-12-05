@@ -6,6 +6,33 @@ import { coQuyen as kiemTraQuyen } from '../models/utils/dinhDang';
 
 const KHOA_NGUOI_DUNG = 'sieuthi_qt_nguoi_dung';
 
+const QUYEN_CONG_QUAN_TRI = [
+  'bao_cao.ban_hang_kho',
+  'bao_cao.tai_chinh',
+  'don_online.xu_ly',
+  'danh_muc.ghi',
+  'gia.sua',
+  'mua_hang.ghi',
+  'nhan_hang.ghi',
+  'kho.xem',
+  'kho.duyet',
+  'can_date.xu_ly',
+  'kiem_ke.thuc_hien',
+  'kiem_ke.ke_hoach',
+  'ca.xac_nhan_chenh_lech',
+  'hoa_don.huy_doi_tra_duyet',
+  'ca.lap_lich',
+  'khach_hang.quan_ly',
+  'khach_hang.dieu_chinh_diem',
+  'tai_khoan.quan_ly',
+  'cau_hinh.diem_voucher',
+];
+
+export function duocVaoCongQuanTri(nd: ThongTinNguoiDungQt | null): boolean {
+  if (!nd) return false;
+  return QUYEN_CONG_QUAN_TRI.some((q) => kiemTraQuyen(nd, q));
+}
+
 function docNguoiDungLuu(): ThongTinNguoiDungQt | null {
   if (typeof globalThis.localStorage === 'undefined') return null;
   const raw = globalThis.localStorage.getItem(KHOA_NGUOI_DUNG);
@@ -37,7 +64,14 @@ const AuthQuanTriContext = createContext<AuthQuanTriContextValue | null>(null);
 export const AuthQuanTriProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [nguoiDung, setNguoiDung] = useState<ThongTinNguoiDungQt | null>(() => {
     const { accessToken } = docTokenQuanTri();
-    return accessToken ? docNguoiDungLuu() : null;
+    if (!accessToken) return null;
+    const ndLuu = docNguoiDungLuu();
+    if (!duocVaoCongQuanTri(ndLuu)) {
+      luuTokenQuanTri(null, null);
+      luuNguoiDung(null);
+      return null;
+    }
+    return ndLuu;
   });
   const [dangTai, setDangTai] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
@@ -47,6 +81,18 @@ export const AuthQuanTriProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setLoi(null);
     try {
       const kq = await quanTriApi.dangNhap(tenDangNhap, matKhau);
+      if (!duocVaoCongQuanTri(kq.nguoiDung)) {
+        if (kq.refreshToken) {
+          void quanTriApi.dangXuat(kq.refreshToken).catch(() => undefined);
+        }
+        luuTokenQuanTri(null, null);
+        luuNguoiDung(null);
+        setNguoiDung(null);
+        setLoi(
+          'Tài khoản Thu ngân chỉ sử dụng trên màn hình bán hàng POS. Vui lòng đăng nhập bằng tài khoản Quản lý hoặc Kiểm kho.',
+        );
+        return false;
+      }
       luuTokenQuanTri(kq.accessToken, kq.refreshToken);
       luuNguoiDung(kq.nguoiDung);
       setNguoiDung(kq.nguoiDung);

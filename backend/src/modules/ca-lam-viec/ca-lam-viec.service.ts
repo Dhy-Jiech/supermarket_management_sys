@@ -20,7 +20,13 @@ import {
   TrangThaiXuLyChenhLech,
   PhuongThucTT,
   TrangThaiHoaDon,
+  TrangThaiPhieu,
   HinhThucDoiTra,
+  LoaiCanhBao,
+  LoaiBienDongTon,
+  NhomThongBao,
+  MucDoNghiemTrong,
+  Prisma,
 } from '@prisma/client';
 
 @Injectable()
@@ -29,6 +35,239 @@ export class CaLamViecService {
     private readonly prisma: PrismaService,
     private readonly realtimeGateway: RealtimeGateway,
   ) {}
+
+  private async timMocKetCaTuLichLamViec(
+    chiNhanhId: string,
+    nhanVienId: string,
+    thoiGianMo: Date,
+  ): Promise<Date | null> {
+    const vnNow = new Date(thoiGianMo.getTime() + 7 * 3600 * 1000);
+    const yyyy = vnNow.getUTCFullYear();
+    const mm = String(vnNow.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(vnNow.getUTCDate()).padStart(2, '0');
+    const ngayDate = new Date(`${yyyy}-${mm}-${dd}T00:00:00.000Z`);
+
+    const cacLich = await this.prisma.lichLamViec.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        tai_khoan_id: nhanVienId,
+        ngay: ngayDate,
+      },
+      orderBy: { gio_bat_dau: 'asc' },
+    });
+
+    for (const lich of cacLich) {
+      if (!/^\d{2}:\d{2}$/.test(lich.gio_ket_thuc)) continue;
+      const moc = new Date(`${yyyy}-${mm}-${dd}T${lich.gio_ket_thuc}:00.000+07:00`);
+      if (!Number.isNaN(moc.getTime()) && moc.getTime() >= thoiGianMo.getTime()) {
+        return moc;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Xác định chính xác các hóa đơn thuộc 1 ca theo ranh giới thời gian [batDauHieuLuc, mocKetCa],
+   * hoàn toàn KHÔNG phụ thuộc vào thời điểm thu ngân bấm nút Kết ca.
+   * - Hóa đơn phát sinh SAU mocKetCa (dù gán ca_id của ca cũ vì chưa kịp bấm đóng ca) bị loại khỏi ca cũ
+   *   và tự động được gom vào ca kế tiếp trên cùng máy POS.
+   */
+  async layHoaDonThuocCaTrongTx(
+    tx: Prisma.TransactionClient,
+    chiNhanhId: string,
+    ca: { id: string; may_id: string; thoi_gian_mo: Date; moc_ket_ca?: Date | null },
+    mocKetCa: Date,
+  ) {
+    // Tìm ca liền trước đã chốt mốc kết ca trên cùng máy để tự động nhận hóa đơn phát sinh sau mốc ca trước
+    const caTruoc = await tx.caLamViec.findFirst({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        may_id: ca.may_id,
+        id: { not: ca.id },
+        moc_ket_ca: { not: null, lte: ca.thoi_gian_mo },
+        thoi_gian_bam_ket_ca: { not: null },
+        da_xoa_luc: null,
+      },
+      orderBy: { moc_ket_ca: 'desc' },
+      select: { id: true, moc_ket_ca: true, thoi_gian_bam_ket_ca: true },
+    });
+
+    const caTruocDongMuon =
+      caTruoc?.moc_ket_ca &&
+      caTruoc?.thoi_gian_bam_ket_ca &&
+      caTruoc.thoi_gian_bam_ket_ca.getTime() > caTruoc.moc_ket_ca.getTime();
+
+    const danhSachHoaDon = await tx.hoaDon.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
+        OR: [
+          {
+            ca_id: ca.id,
+            thoi_gian: { gte: ca.thoi_gian_mo, lte: mocKetCa },
+          },
+          ...(caTruocDongMuon
+            ? [
+                {
+                  ca_id: caTruoc.id,
+                  thoi_gian: { gt: caTruoc.moc_ket_ca!, lte: mocKetCa },
+                },
+              ]
+            : []),
+        ],
+      },
+      include: {
+        thanh_toans: true,
+        chi_tiet_hoa_dons: true,
+      },
+      orderBy: { thoi_gian: 'asc' },
+    });
+
+    return danhSachHoaDon;
+  }
+
+  /**
+   * Truy vấn công khai danh sách hóa đơn thuộc về 1 ca (phục vụ báo cáo ca & kiểm thử).
+   */
+  async layHoaDonThuocCa(chiNhanhId: string, caId: string) {
+    const ca = await this.prisma.caLamViec.findFirst({
+      where: { id: caId, chi_nhanh_id: chiNhanhId },
+    });
+    if (!ca) {
+      throw new NotFoundException({
+        maLoi: 'KHONG_TIM_THAY',
+        thongDiep: 'Không tìm thấy ca làm việc',
+      });
+    }
+    const mocKetCa = ca.moc_ket_ca ?? ca.thoi_gian_ket ?? new Date();
+    return this.layHoaDonThuocCaTrongTx(this.prisma, chiNhanhId, ca, mocKetCa);
+  }
+
+  /**
+   * Tự động sinh 1 Lệnh kiểm kê hàng đã bán sau giao ca (idempotent theo ca_lam_viec_id).
+   * Nếu ca không bán mặt hàng nào thì không tạo lệnh kiểm kê thừa.
+   */
+  private async taoLenhKiemKeGiaoCaTrongTx(
+    tx: Prisma.TransactionClient,
+    chiNhanhId: string,
+    ca: { id: string; ma_ca: string; nhan_vien_id: string },
+    mocKetCa: Date,
+    cacHoaDon: Array<{ id: string }>,
+    nguoiTaoId: string,
+  ) {
+    const daCo = await tx.phieuKiemKe.findFirst({
+      where: { chi_nhanh_id: chiNhanhId, ca_lam_viec_id: ca.id },
+      include: { chi_tiet_kiem_kes: true },
+    });
+    if (daCo) {
+      return {
+        id: daCo.id,
+        maPhieu: daCo.ma_phieu,
+        soMatHang: daCo.chi_tiet_kiem_kes.length,
+        trangThai: daCo.trang_thai,
+        daTonTai: true,
+      };
+    }
+
+    const hoaDonIds = cacHoaDon.map((h) => h.id);
+    if (hoaDonIds.length === 0) {
+      return null;
+    }
+
+    // Tổng hợp chính xác theo từng lô FEFO từ Thẻ kho (bien_dong_ton) của các hóa đơn thuộc ca
+    const cacBienDongBan = await tx.bienDongTon.findMany({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        loai: LoaiBienDongTon.BAN,
+        chung_tu_id: { in: hoaDonIds },
+      },
+    });
+
+    const tongHopTheoLo = new Map<
+      string,
+      { hangHoaId: string; loHangId: string; soLuongBan: number }
+    >();
+
+    for (const bd of cacBienDongBan) {
+      const key = `${bd.hang_hoa_id}::${bd.lo_hang_id}`;
+      const sl = Math.abs(Number(bd.so_luong));
+      if (sl <= 0) continue;
+      const cur = tongHopTheoLo.get(key);
+      if (cur) {
+        cur.soLuongBan = Number((cur.soLuongBan + sl).toFixed(3));
+      } else {
+        tongHopTheoLo.set(key, {
+          hangHoaId: bd.hang_hoa_id,
+          loHangId: bd.lo_hang_id,
+          soLuongBan: Number(sl.toFixed(3)),
+        });
+      }
+    }
+
+    if (tongHopTheoLo.size === 0) {
+      return null;
+    }
+
+    const dsDong = Array.from(tongHopTheoLo.values());
+    const loIds = dsDong.map((d) => d.loHangId);
+    const cacLo = await tx.loHang.findMany({
+      where: { id: { in: loIds } },
+      select: { id: true, so_luong_ton: true },
+    });
+    const mapTonLo = new Map(cacLo.map((l) => [l.id, Number(l.so_luong_ton)]));
+
+    const maPhieu = `KKCA-${ca.ma_ca}-${Date.now().toString().slice(-4)}`;
+    const phieu = await tx.phieuKiemKe.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_phieu: maPhieu,
+        loai_phieu: 'GIAO_CA',
+        ke_hoach_id: null,
+        ca_lam_viec_id: ca.id,
+        moc_ket_ca: mocKetCa,
+        chot_luc: mocKetCa,
+        nguoi_kiem_id: nguoiTaoId,
+        trang_thai: TrangThaiPhieu.CHO_KIEM_DEM,
+        tao_boi: 'HE_THONG_KET_CA',
+        chi_tiet_kiem_kes: {
+          create: dsDong.map((d) => {
+            const tonHienTai = mapTonLo.get(d.loHangId) ?? 0;
+            return {
+              hang_hoa_id: d.hangHoaId,
+              lo_hang_id: d.loHangId,
+              so_luong_ban_trong_ca: d.soLuongBan,
+              ton_chot: tonHienTai,
+              thoi_gian_dem: null, // Chưa kiểm đếm — sẽ ghi nhận riêng từng dòng khi KIEM_KHO đếm
+              sl_so_sach: tonHienTai,
+              sl_thuc_te: tonHienTai,
+              chenh_lech: 0,
+              tao_boi: 'HE_THONG_KET_CA',
+            };
+          }),
+        },
+      },
+    });
+
+    await tx.canhBao.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        loai: LoaiCanhBao.TON_THAP,
+        nhom_thong_bao: NhomThongBao.TON_KHO,
+        muc_do_nghiem_trong: MucDoNghiemTrong.CANH_BAO,
+        tieu_de: `Lệnh kiểm kê giao ca ${ca.ma_ca}`,
+        noi_dung: `Ca ${ca.ma_ca} đã kết ca (mốc ${mocKetCa.toISOString()}). Tự động tạo lệnh kiểm kê ${maPhieu} gồm ${dsDong.length} dòng hàng/lô đã bán cần kiểm đếm.`,
+        muc_do: 2,
+      },
+    });
+
+    return {
+      id: phieu.id,
+      maPhieu: phieu.ma_phieu,
+      soMatHang: dsDong.length,
+      trangThai: phieu.trang_thai,
+      daTonTai: false,
+    };
+  }
 
   /**
    * FR-CA-01: Mở ca làm việc mới cho nhân viên
@@ -51,6 +290,21 @@ export class CaLamViecService {
       });
     }
 
+    const thoiGianMo = new Date();
+    let mocKetCaDuKien: Date | null = null;
+    if (dto.mocKetCa) {
+      const parsed = new Date(dto.mocKetCa);
+      if (!Number.isNaN(parsed.getTime())) {
+        mocKetCaDuKien = parsed;
+      }
+    } else {
+      mocKetCaDuKien = await this.timMocKetCaTuLichLamViec(
+        chiNhanhId,
+        nhanVienId,
+        thoiGianMo,
+      );
+    }
+
     const maCa = `CA-${dto.mayId}-${Date.now().toString().slice(-6)}`;
     const caMoi = await this.prisma.caLamViec.create({
       data: {
@@ -58,6 +312,8 @@ export class CaLamViecService {
         ma_ca: maCa,
         nhan_vien_id: nhanVienId,
         may_id: dto.mayId,
+        thoi_gian_mo: thoiGianMo,
+        moc_ket_ca: mocKetCaDuKien,
         quy_dau_ca: BigInt(dto.quyDauCa),
         trang_thai: TrangThaiCa.DANG_MO,
         tao_boi: nhanVienId,
@@ -80,6 +336,7 @@ export class CaLamViecService {
       nhanVienId: caMoi.nhan_vien_id,
       mayId: caMoi.may_id,
       thoiGianMo: caMoi.thoi_gian_mo.toISOString(),
+      mocKetCa: caMoi.moc_ket_ca?.toISOString() ?? null,
       quyDauCa: Number(caMoi.quy_dau_ca),
       trangThai: caMoi.trang_thai,
       caChoXacNhan: caCho
@@ -135,6 +392,8 @@ export class CaLamViecService {
       nhanVienId: ca.nhan_vien_id,
       mayId: ca.may_id,
       thoiGianMo: ca.thoi_gian_mo.toISOString(),
+      mocKetCa: ca.moc_ket_ca?.toISOString() ?? null,
+      thoiGianBamKetCa: ca.thoi_gian_bam_ket_ca?.toISOString() ?? null,
       thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
       quyDauCa: Number(ca.quy_dau_ca),
       tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,
@@ -200,26 +459,49 @@ export class CaLamViecService {
       tienMatThucTe = BigInt(Math.round(Number(dto.tienDem)));
     }
 
+    const thoiGianBamKetCa = new Date();
+    let mocKetCa: Date;
+    if (dto.mocKetCa) {
+      const parsed = new Date(dto.mocKetCa);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new BadRequestException({
+          maLoi: 'DU_LIEU_KHONG_HOP_LE',
+          thongDiep: 'Mốc kết ca không hợp lệ',
+        });
+      }
+      mocKetCa = parsed;
+    } else if (ca.moc_ket_ca) {
+      mocKetCa = ca.moc_ket_ca;
+    } else {
+      mocKetCa = thoiGianBamKetCa;
+    }
+
+    if (mocKetCa.getTime() < ca.thoi_gian_mo.getTime()) {
+      throw new UnprocessableEntityException({
+        maLoi: 'MOC_KET_CA_KHONG_HOP_LE',
+        thongDiep: 'Mốc kết ca không được nhỏ hơn thời gian mở ca',
+      });
+    }
+
     const ketQua = await this.prisma.$transaction(async (tx) => {
-      // Bước 1 (Blind Close): Lưu tien_mat_dem_duoc trước
+      // Bước 1 (Blind Close): Lưu tien_mat_dem_duoc, moc_ket_ca và thoi_gian_bam_ket_ca trước
       await tx.caLamViec.update({
         where: { id: ca.id },
         data: {
           tien_mat_dem_duoc: tienMatThucTe,
+          moc_ket_ca: mocKetCa,
+          thoi_gian_bam_ket_ca: thoiGianBamKetCa,
           phien_ban: { increment: 1 },
         },
       });
 
-      // Bước 2: Tính doanh thu và tiền hệ thống theo từng phương thức của ca
-      const cacHoaDon = await tx.hoaDon.findMany({
-        where: {
-          ca_id: ca.id,
-          trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
-        },
-        include: {
-          thanh_toans: true,
-        },
-      });
+      // Bước 2: Xác định hóa đơn thuộc ca theo ranh giới [thoi_gian_mo, moc_ket_ca] (không phụ thuộc lúc bấm kết ca)
+      const cacHoaDon = await this.layHoaDonThuocCaTrongTx(
+        tx,
+        chiNhanhId,
+        ca,
+        mocKetCa,
+      );
 
       let thuTienMat = 0n;
       let thuChuyenKhoan = 0n;
@@ -332,14 +614,24 @@ export class CaLamViecService {
         : TrangThaiXuLyChenhLech.CHUA_XU_LY;
       let thoiGianKet: Date | null = null;
 
+      let lenhKiemKeGiaoCa: {
+        id: string;
+        maPhieu: string;
+        soMatHang: number;
+        trangThai: TrangThaiPhieu;
+        daTonTai: boolean;
+      } | null = null;
+
       if (khongChenhLech) {
         trangThaiMoi = TrangThaiCa.DA_KET;
-        thoiGianKet = new Date();
+        thoiGianKet = mocKetCa;
 
         await tx.caLamViec.update({
           where: { id: ca.id },
           data: {
             trang_thai: TrangThaiCa.DA_KET,
+            moc_ket_ca: mocKetCa,
+            thoi_gian_bam_ket_ca: thoiGianBamKetCa,
             thoi_gian_ket: thoiGianKet,
             trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.KHONG_CHENH_LECH,
             phien_ban: { increment: 1 },
@@ -361,11 +653,20 @@ export class CaLamViecService {
             tao_boi: nguoiThucHienId,
           },
         });
+
+        lenhKiemKeGiaoCa = await this.taoLenhKiemKeGiaoCaTrongTx(
+          tx,
+          chiNhanhId,
+          ca,
+          mocKetCa,
+          cacHoaDon,
+          nguoiThucHienId,
+        );
       } else if (lyDoNhap) {
         // Nếu thu ngân đã truyền kèm lý do chênh lệch ngay lúc kết ca -> chuyển CHO_XAC_NHAN ngay
         trangThaiMoi = TrangThaiCa.CHO_XAC_NHAN;
         trangThaiXuLyMoi = TrangThaiXuLyChenhLech.CHUA_XU_LY;
-        thoiGianKet = new Date();
+        thoiGianKet = mocKetCa;
 
         await tx.dongDoiSoat.updateMany({
           where: { ca_id: ca.id, chenh_lech: { not: 0n } },
@@ -376,12 +677,23 @@ export class CaLamViecService {
           where: { id: ca.id },
           data: {
             trang_thai: TrangThaiCa.CHO_XAC_NHAN,
+            moc_ket_ca: mocKetCa,
+            thoi_gian_bam_ket_ca: thoiGianBamKetCa,
             thoi_gian_ket: thoiGianKet,
             ly_do_chenh_lech: lyDoNhap,
             trang_thai_xu_ly_chenh_lech: TrangThaiXuLyChenhLech.CHUA_XU_LY,
             phien_ban: { increment: 1 },
           },
         });
+
+        lenhKiemKeGiaoCa = await this.taoLenhKiemKeGiaoCaTrongTx(
+          tx,
+          chiNhanhId,
+          ca,
+          mocKetCa,
+          cacHoaDon,
+          nguoiThucHienId,
+        );
       }
 
       const tongDoanhThuCa = thuTienMat + thuChuyenKhoan;
@@ -392,6 +704,8 @@ export class CaLamViecService {
         ca: { id: ca.id, maCa: ca.ma_ca, trangThai: trangThaiMoi },
         trangThai: trangThaiMoi,
         yeuCauGiaiTrinh: !khongChenhLech && !lyDoNhap,
+        mocKetCa: mocKetCa.toISOString(),
+        thoiGianBamKetCa: thoiGianBamKetCa.toISOString(),
         thoiGianKet: thoiGianKet?.toISOString() ?? null,
         quyDauCa: Number(ca.quy_dau_ca),
         doanhThuTienMat: Number(thuTienMat),
@@ -407,6 +721,7 @@ export class CaLamViecService {
           this.chuanHoaDongDoiSoat(dongChuyenKhoan),
         ],
         bienBanKetCa: bienBan ? this.chuanHoaBienBan(bienBan) : null,
+        lenhKiemKeGiaoCa,
       };
     });
 
@@ -414,6 +729,17 @@ export class CaLamViecService {
       this.realtimeGateway.phatCaChoXacNhan({
         caId: ketQua.id,
         tongChenhLech: ketQua.chenhLech,
+      });
+    }
+
+    if (ketQua.lenhKiemKeGiaoCa && !ketQua.lenhKiemKeGiaoCa.daTonTai) {
+      this.realtimeGateway?.phatLenhKiemKeGiaoCa?.(chiNhanhId, {
+        phieuKiemKeId: ketQua.lenhKiemKeGiaoCa.id,
+        maPhieu: ketQua.lenhKiemKeGiaoCa.maPhieu,
+        caId: ketQua.id,
+        maCa: ketQua.maCa,
+        mocKetCa: ketQua.mocKetCa,
+        soMatHang: ketQua.lenhKiemKeGiaoCa.soMatHang,
       });
     }
 
@@ -556,6 +882,22 @@ export class CaLamViecService {
           },
         });
 
+        const mocKetCaGiaiTrinh = ca.moc_ket_ca ?? ca.thoi_gian_ket ?? new Date();
+        const cacHoaDonCa = await this.layHoaDonThuocCaTrongTx(
+          tx,
+          chiNhanhId,
+          ca,
+          mocKetCaGiaiTrinh,
+        );
+        const lenhKiemKeGiaoCa = await this.taoLenhKiemKeGiaoCaTrongTx(
+          tx,
+          chiNhanhId,
+          ca,
+          mocKetCaGiaiTrinh,
+          cacHoaDonCa,
+          nguoiThucHienId,
+        );
+
         return {
           id: caCho.id,
           maCa: caCho.ma_ca,
@@ -567,6 +909,7 @@ export class CaLamViecService {
           trangThaiXuLyChenhLech: caCho.trang_thai_xu_ly_chenh_lech,
           dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
           bienBanKetCa: null,
+          lenhKiemKeGiaoCa,
         };
       }
 
@@ -588,6 +931,21 @@ export class CaLamViecService {
         nguoiThucHienId,
         'Chênh lệch nằm trong ngưỡng cho phép, hệ thống tự động xác nhận sau giải trình',
       );
+      const mocKetCaTrongNguong = ca.moc_ket_ca ?? new Date();
+      const cacHoaDonCa = await this.layHoaDonThuocCaTrongTx(
+        tx,
+        chiNhanhId,
+        ca,
+        mocKetCaTrongNguong,
+      );
+      const lenhKiemKeGiaoCa = await this.taoLenhKiemKeGiaoCaTrongTx(
+        tx,
+        chiNhanhId,
+        ca,
+        mocKetCaTrongNguong,
+        cacHoaDonCa,
+        nguoiThucHienId,
+      );
 
       return {
         id: ca.id,
@@ -603,6 +961,7 @@ export class CaLamViecService {
             : TrangThaiXuLyChenhLech.DA_XAC_NHAN_CHENH_LECH,
         dongDoiSoat: dongCapNhat.map((d) => this.chuanHoaDongDoiSoat(d)),
         bienBanKetCa: this.chuanHoaBienBan(bienBan),
+        lenhKiemKeGiaoCa,
       };
     });
 
@@ -873,6 +1232,8 @@ export class CaLamViecService {
         maTk: ca.nhan_vien.ma_tk,
       },
       thoiGianMo: ca.thoi_gian_mo.toISOString(),
+      mocKetCa: ca.moc_ket_ca?.toISOString() ?? null,
+      thoiGianBamKetCa: ca.thoi_gian_bam_ket_ca?.toISOString() ?? null,
       thoiGianKet: ca.thoi_gian_ket?.toISOString() ?? null,
       quyDauCa: Number(ca.quy_dau_ca),
       tienMatDemDuoc: ca.tien_mat_dem_duoc !== null ? Number(ca.tien_mat_dem_duoc) : null,

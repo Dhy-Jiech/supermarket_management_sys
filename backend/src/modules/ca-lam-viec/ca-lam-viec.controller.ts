@@ -42,6 +42,7 @@ export class CaLamViecController {
   constructor(private readonly caLamViecService: CaLamViecService) {}
 
   @Post('mo')
+  @Quyen('ban_hang.ban')
   @ApiOperation({ summary: 'FR-CA-01: Mở ca làm việc mới' })
   moCa(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -51,6 +52,7 @@ export class CaLamViecController {
   }
 
   @Get('hien-tai')
+  @Quyen('ban_hang.ban')
   @ApiOperation({
     summary: 'FR-CA-01 & FR-CA-02: Lấy ca làm việc hiện tại (Blind Close - ẩn số hệ thống khi đang mở)',
   })
@@ -62,6 +64,7 @@ export class CaLamViecController {
   }
 
   @Post(':id/ket-ca')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'FR-CA-02: Kết ca (Blind Close) - Lưu số tiền thực đếm trước rồi mới tính số hệ thống',
@@ -81,6 +84,7 @@ export class CaLamViecController {
   }
 
   @Post(':id/giai-trinh')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'FR-CA-03 & FR-CA-04 (CQ-01): Giải trình chênh lệch và xét ngưỡng theo phương thức',

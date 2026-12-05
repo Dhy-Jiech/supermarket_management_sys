@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   ConflictException,
   NotFoundException,
   BadRequestException,
@@ -7,6 +8,12 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { KhoService } from '../kho/kho.service';
+import { AiDeXuatNhapService } from './ai-de-xuat-nhap.service';
+import { tinhDeXuatNhapChoSanPham } from './de-xuat-nhap.engine';
+import type {
+  DeXuatDatHangItem,
+  KetQuaPhanTichDeXuatAi,
+} from '@sieuthi/shared';
 import {
   khoiPhucBanGhi,
   xoaMemBanGhi,
@@ -29,6 +36,8 @@ import {
 } from './dto/mua-hang.dto';
 import {
   TrangThaiDonHang,
+  TrangThaiDonHangOnline,
+  TrangThaiHoaDon,
   TrangThaiPhieuNhan,
   KetQuaNhanHang,
   LoaiBienDongTon,
@@ -43,10 +52,15 @@ import {
 
 @Injectable()
 export class MuaHangService {
+  private readonly aiDeXuatNhap: AiDeXuatNhapService;
+
   constructor(
     private prisma: PrismaService,
     private khoService: KhoService,
-  ) {}
+    @Optional() aiDeXuatNhap?: AiDeXuatNhapService,
+  ) {
+    this.aiDeXuatNhap = aiDeXuatNhap ?? new AiDeXuatNhapService();
+  }
 
   // ============================================================================
   // 1. NHÀ CUNG CẤP & DANH SÁCH HÀNG CUNG CẤP (FR-MH-01 — CHỈ LIÊN KẾT 2 CHIỀU)
@@ -68,6 +82,10 @@ export class MuaHangService {
                 ma_hang: true,
                 ten_hang: true,
                 don_vi_co_so: true,
+                hinh_anh: true,
+                nhom_hang: {
+                  select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                },
               },
             },
           },
@@ -97,6 +115,10 @@ export class MuaHangService {
           maHang: x.hang_hoa?.ma_hang || '',
           tenHang: x.hang_hoa?.ten_hang || '',
           donViCoSo: x.hang_hoa?.don_vi_co_so || '',
+          hinhAnh: x.hang_hoa?.hinh_anh ?? null,
+          hinhAnhMacDinhNhom: x.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+          maNhom: x.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+          tenNhom: x.hang_hoa?.nhom_hang?.ten_nhom ?? null,
         })),
       };
     });
@@ -297,112 +319,320 @@ export class MuaHangService {
   }
 
   // ============================================================================
-  // 2. ĐỀ XUẤT MUA HÀNG (FR-MH-02, D10) & LỊCH SỬ MUA HÀNG (FR-MH-09)
+  // 2. ĐỀ XUẤT MUA HÀNG (FR-MH-02, D10 + UOM + AI AGENT) & LỊCH SỬ MUA HÀNG (FR-MH-09)
   // ============================================================================
   /**
-   * Đề xuất số lượng đặt mua theo D10 đã chốt:
-   * slDeXuat = max(0, (2 * tonToiThieu - tonHienTai) + (tieuThuTrungBinhNgay * thoiGianGiaoNgay))
+   * Deterministic Engine tính đề xuất đặt hàng theo:
+   * - Tồn khả dụng (trừ lô hết hạn), tồn tối thiểu, số lượng cận hạn FEFO
+   * - Hàng đang chờ về từ PO chưa nhận đủ (dangDatChuaNhan -> chống đặt trùng)
+   * - Tốc độ bán 14 ngày & 7 ngày (POS + Đơn Online hoàn thành, quy đổi theo he_so_quy_doi)
+   * - Quy tròn lên theo đơn vị nhập hàng mặc định của NCC (ưu tiên Thùng/Lốc)
    */
-  async layDeXuatDatHang(chiNhanhId: string) {
-    const hangHoas = await this.prisma.hangHoa.findMany({
-      where: { chi_nhanh_id: chiNhanhId },
-      include: {
-        lo_hangs: {
-          where: { trang_thai: { not: TrangThaiLo.HET_HAN } },
-          select: { so_luong_ton: true },
-        },
-        don_vi_quy_dois: {
-          where: { la_co_so: true },
-          select: { gia_nhap: true },
-        },
-      },
-    });
+  async layDeXuatDatHang(
+    chiNhanhId: string,
+    soNgayDuTru = 7,
+  ): Promise<DeXuatDatHangItem[]> {
+    const now = Date.now();
+    const moc14Ngay = new Date(now - 14 * 24 * 60 * 60 * 1000);
+    const moc7Ngay = new Date(now - 7 * 24 * 60 * 60 * 1000);
 
-    const moc30NgayTruoc = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const deXuatList: any[] = [];
+    const [hangHoas, chiTietHoaDons, chiTietOnlines, donPoDangCho, lichSuNhans] =
+      await Promise.all([
+        this.prisma.hangHoa.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            trang_thai: 'DANG_BAN',
+            da_xoa_luc: null,
+            da_xoa_vinh_vien_luc: null,
+          },
+          include: {
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+            lo_hangs: {
+              where: {
+                so_luong_ton: { gt: 0 },
+                trang_thai: { not: TrangThaiLo.HET_HAN },
+              },
+              select: {
+                so_luong_ton: true,
+                trang_thai: true,
+                han_su_dung: true,
+                ngay_nhap: true,
+              },
+            },
+            don_vi_quy_dois: {
+              where: { da_xoa_vinh_vien_luc: null },
+              select: {
+                id: true,
+                ten_dv: true,
+                he_so_quy_doi: true,
+                la_co_so: true,
+                gia_nhap: true,
+              },
+              orderBy: { he_so_quy_doi: 'desc' },
+            },
+          },
+        }),
+        this.prisma.chiTietHoaDon.findMany({
+          where: {
+            hoa_don: {
+              chi_nhanh_id: chiNhanhId,
+              trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
+              thoi_gian: { gte: moc14Ngay },
+            },
+          },
+          select: {
+            hang_hoa_id: true,
+            so_luong: true,
+            don_vi: { select: { he_so_quy_doi: true } },
+            hoa_don: { select: { thoi_gian: true } },
+          },
+        }),
+        this.prisma.chiTietDonHangOnline.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            don_hang_online: {
+              trang_thai: TrangThaiDonHangOnline.HOAN_THANH,
+              hoa_don: { is: null },
+              tao_luc: { gte: moc14Ngay },
+            },
+          },
+          select: {
+            hang_hoa_id: true,
+            so_luong_quy_doi: true,
+            don_hang_online: { select: { tao_luc: true } },
+          },
+        }),
+        this.prisma.donDatHang.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            trang_thai: {
+              in: [
+                TrangThaiDonHang.NHAP,
+                TrangThaiDonHang.DA_GUI,
+                TrangThaiDonHang.THIEU,
+                TrangThaiDonHang.HONG,
+                TrangThaiDonHang.LOI,
+              ],
+            },
+          },
+          select: {
+            chi_tiet_don_dats: {
+              select: { hang_hoa_id: true, sl_dat: true },
+            },
+            phieu_nhan_hangs: {
+              select: {
+                chi_tiet_phieu_nhans: {
+                  select: { hang_hoa_id: true, sl_thuc_nhan: true },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.chiTietPhieuNhan.findMany({
+          where: {
+            phieu: { chi_nhanh_id: chiNhanhId },
+          },
+          select: {
+            hang_hoa_id: true,
+            gia_nhap: true,
+            phieu: {
+              select: {
+                ngay_nhan: true,
+                don_dat_hang: { select: { gui_luc: true } },
+              },
+            },
+          },
+          orderBy: { tao_luc: 'desc' },
+          take: 500,
+        }),
+      ]);
 
+    // 1. Tổng hợp tốc độ bán 14 ngày & 7 ngày (quy đổi ĐVT cơ sở)
+    const ban14Map = new Map<string, number>();
+    const ban7Map = new Map<string, number>();
+    for (const ct of chiTietHoaDons) {
+      const slCoSo =
+        Number(ct.so_luong) * Number(ct.don_vi?.he_so_quy_doi ?? 1);
+      ban14Map.set(
+        ct.hang_hoa_id,
+        (ban14Map.get(ct.hang_hoa_id) ?? 0) + slCoSo,
+      );
+      if (ct.hoa_don.thoi_gian >= moc7Ngay) {
+        ban7Map.set(
+          ct.hang_hoa_id,
+          (ban7Map.get(ct.hang_hoa_id) ?? 0) + slCoSo,
+        );
+      }
+    }
+    for (const ct of chiTietOnlines) {
+      const slCoSo = Number(ct.so_luong_quy_doi || 0);
+      ban14Map.set(
+        ct.hang_hoa_id,
+        (ban14Map.get(ct.hang_hoa_id) ?? 0) + slCoSo,
+      );
+      if (ct.don_hang_online.tao_luc >= moc7Ngay) {
+        ban7Map.set(
+          ct.hang_hoa_id,
+          (ban7Map.get(ct.hang_hoa_id) ?? 0) + slCoSo,
+        );
+      }
+    }
+
+    // 2. Tổng hợp số lượng đang đặt chưa nhận từ các PO chưa hoàn tất (tránh đặt trùng)
+    const dangDatMap = new Map<string, number>();
+    for (const po of donPoDangCho) {
+      const daNhanTheoHang = new Map<string, number>();
+      for (const pn of po.phieu_nhan_hangs) {
+        for (const ctn of pn.chi_tiet_phieu_nhans) {
+          daNhanTheoHang.set(
+            ctn.hang_hoa_id,
+            (daNhanTheoHang.get(ctn.hang_hoa_id) ?? 0) +
+            Number(ctn.sl_thuc_nhan),
+          );
+        }
+      }
+      for (const ctd of po.chi_tiet_don_dats) {
+        const slConLai = Math.max(
+          0,
+          Number(ctd.sl_dat) - (daNhanTheoHang.get(ctd.hang_hoa_id) ?? 0),
+        );
+        if (slConLai > 0) {
+          dangDatMap.set(
+            ctd.hang_hoa_id,
+            (dangDatMap.get(ctd.hang_hoa_id) ?? 0) + slConLai,
+          );
+        }
+      }
+    }
+
+    // 3. Tổng hợp giá nhập gần nhất & thời gian giao hàng TB theo sản phẩm
+    const giaNhapGanNhatMap = new Map<string, number>();
+    const leadTimeMap = new Map<string, { tongNgay: number; soLan: number }>();
+    for (const ct of lichSuNhans) {
+      const gia = Number(ct.gia_nhap ?? 0);
+      if (gia > 0 && !giaNhapGanNhatMap.has(ct.hang_hoa_id)) {
+        giaNhapGanNhatMap.set(ct.hang_hoa_id, gia);
+      }
+      const guiLuc = ct.phieu.don_dat_hang?.gui_luc;
+      const ngayNhan = ct.phieu.ngay_nhan;
+      if (guiLuc && ngayNhan) {
+        const cur = leadTimeMap.get(ct.hang_hoa_id) ?? {
+          tongNgay: 0,
+          soLan: 0,
+        };
+        if (cur.soLan < 5) {
+          const soNgay = Math.max(
+            0,
+            (ngayNhan.getTime() - guiLuc.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          cur.tongNgay += soNgay;
+          cur.soLan += 1;
+          leadTimeMap.set(ct.hang_hoa_id, cur);
+        }
+      }
+    }
+
+    // 4. Tính đề xuất chuẩn theo Deterministic Engine
+    const deXuatList: DeXuatDatHangItem[] = [];
     for (const h of hangHoas) {
       const tonHienTai = h.lo_hangs.reduce(
         (acc, l) => acc + Number(l.so_luong_ton),
         0,
       );
-      const tonToiThieu = Number(h.ton_toi_thieu);
+      const soLuongCanDate = h.lo_hangs
+        .filter(
+          (l) =>
+            l.trang_thai === TrangThaiLo.CAN_DATE_1 ||
+            l.trang_thai === TrangThaiLo.CAN_DATE_2,
+        )
+        .reduce((acc, l) => acc + Number(l.so_luong_ton), 0);
 
-      if (tonHienTai <= tonToiThieu && tonToiThieu > 0) {
-        // Tính tiêu thụ trung bình/ngày trong 30 ngày qua
-        const bienDongBans = await this.prisma.bienDongTon.findMany({
-          where: {
-            chi_nhanh_id: chiNhanhId,
-            hang_hoa_id: h.id,
-            loai: LoaiBienDongTon.BAN,
-            thoi_gian: { gte: moc30NgayTruoc },
-          },
-          select: { so_luong: true },
-        });
-        const tongBan30Ngay = bienDongBans.reduce(
-          (acc, b) => acc + Math.abs(Number(b.so_luong)),
-          0,
-        );
-        const tieuThuTrungBinhNgay = tongBan30Ngay / 30;
+      const lt = leadTimeMap.get(h.id);
+      const thoiGianGiaoNgay =
+        lt && lt.soLan > 0 ? lt.tongNgay / lt.soLan : 0;
 
-        // Tính thời gian giao hàng trung bình (ngày) từ lịch sử nhận hàng
-        const lichSuNhans = await this.prisma.chiTietPhieuNhan.findMany({
-          where: { hang_hoa_id: h.id },
-          include: {
-            phieu: {
-              include: { don_dat_hang: true },
-            },
-          },
-          orderBy: { tao_luc: 'desc' },
-          take: 5,
-        });
+      const uomCoSo = h.don_vi_quy_dois.find((u) => u.la_co_so);
+      const donGiaUocTinh =
+        giaNhapGanNhatMap.get(h.id) ?? Number(uomCoSo?.gia_nhap ?? 0);
 
-        let tongSoNgayGiao = 0;
-        let soLanCoDon = 0;
-        for (const ct of lichSuNhans) {
-          const guiLuc = ct.phieu.don_dat_hang?.gui_luc;
-          const ngayNhan = ct.phieu.ngay_nhan;
-          if (guiLuc && ngayNhan) {
-            const soNgay = Math.max(
-              0,
-              (ngayNhan.getTime() - guiLuc.getTime()) / (1000 * 60 * 60 * 24),
-            );
-            tongSoNgayGiao += soNgay;
-            soLanCoDon++;
-          }
-        }
-        const thoiGianGiaoNgay =
-          soLanCoDon > 0 ? tongSoNgayGiao / soLanCoDon : 0;
+      const danhSachUom = h.don_vi_quy_dois.map((u) => ({
+        id: u.id,
+        tenDv: u.ten_dv,
+        heSoQuyDoi: Number(u.he_so_quy_doi),
+        laCoSo: u.la_co_so,
+        giaNhap: Number(u.gia_nhap ?? 0),
+      }));
 
-        const slDeXuat = Math.ceil(
-          Math.max(
-            0,
-            2 * tonToiThieu -
-              tonHienTai +
-              tieuThuTrungBinhNgay * thoiGianGiaoNgay,
-          ),
-        );
+      const loHangList = h.lo_hangs.map((l) => ({
+        soLuongTon: Number(l.so_luong_ton),
+        hanSuDung: l.han_su_dung,
+        ngayNhap: l.ngay_nhap,
+        trangThai: l.trang_thai,
+      }));
 
-        deXuatList.push({
-          hangHoaId: h.id,
-          maHang: h.ma_hang,
-          tenHang: h.ten_hang,
-          donViCoSo: h.don_vi_co_so,
-          tonHienTai,
-          tonToiThieu,
-          tieuThuTrungBinhNgay: Number(tieuThuTrungBinhNgay.toFixed(3)),
-          thoiGianGiaoNgay: Number(thoiGianGiaoNgay.toFixed(2)),
-          slDeXuat,
-          donGiaUocTinh: Number(
-            lichSuNhans.find((ct) => Number(ct.gia_nhap) > 0)?.gia_nhap ??
-              h.don_vi_quy_dois[0]?.gia_nhap ??
-              0,
-          ),
-        });
+      const item = tinhDeXuatNhapChoSanPham({
+        hangHoaId: h.id,
+        maHang: h.ma_hang,
+        tenHang: h.ten_hang,
+        hinhAnh: h.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: h.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: h.nhom_hang?.ma_nhom ?? null,
+        tenNhom: h.nhom_hang?.ten_nhom ?? null,
+        donViCoSo: h.don_vi_co_so,
+        tonHienTai,
+        tonToiThieu: Number(h.ton_toi_thieu),
+        dangDatChuaNhan: dangDatMap.get(h.id) ?? 0,
+        soLuongCanDate,
+        tongBan14Ngay: ban14Map.get(h.id) ?? 0,
+        tongBan7Ngay: ban7Map.get(h.id) ?? 0,
+        thoiGianGiaoNgay,
+        donGiaUocTinh,
+        soNgayDuTru,
+        danhSachUom,
+        loHangList,
+      });
+
+      if (item) {
+        deXuatList.push(item);
       }
     }
 
+    // Sắp xếp ưu tiên: KHAN_CAP -> NEN_NHAP -> THEO_DOI, sau đó theo số ngày tồn còn lại tăng dần
+    const thuTuUuTien: Record<string, number> = {
+      KHAN_CAP: 1,
+      NEN_NHAP: 2,
+      THEO_DOI: 3,
+    };
+    deXuatList.sort((a, b) => {
+      const pDiff =
+        (thuTuUuTien[a.mucDoUuTien] ?? 9) - (thuTuUuTien[b.mucDoUuTien] ?? 9);
+      if (pDiff !== 0) return pDiff;
+      const dA = a.soNgayTonConLai ?? 9999;
+      const dB = b.soNgayTonConLai ?? 9999;
+      if (dA !== dB) return dA - dB;
+      return b.tocDoBanNgay - a.tocDoBanNgay;
+    });
+
     return deXuatList;
+  }
+
+  /**
+   * AI Purchasing Decision Agent (Groq/OpenAI) phân tích sâu danh sách đề xuất
+   * với fallback an toàn sang Deterministic Engine.
+   */
+  async phanTichDeXuatDatHangBangAi(
+    chiNhanhId: string,
+    soNgayDuTru = 7,
+    tuyChon?: {
+      ghiChuQuanLy?: string;
+      khuVuc?: string;
+      batTraCuuBenNgoai?: boolean;
+    },
+  ): Promise<KetQuaPhanTichDeXuatAi> {
+    const danhSachNen = await this.layDeXuatDatHang(chiNhanhId, soNgayDuTru);
+    return this.aiDeXuatNhap.phanTichDeXuat(danhSachNen, soNgayDuTru, tuyChon);
   }
 
   /**
@@ -417,7 +647,18 @@ export class MuaHangService {
     const chiTietNhans = await this.prisma.chiTietPhieuNhan.findMany({
       where: whereCt,
       include: {
-        hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true, don_vi_co_so: true } },
+        hang_hoa: {
+          select: {
+            id: true,
+            ma_hang: true,
+            ten_hang: true,
+            don_vi_co_so: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+          },
+        },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
         phieu: {
           include: {
@@ -453,8 +694,8 @@ export class MuaHangService {
       const thoiGianGiaoGio =
         guiLuc && ngayNhan
           ? Number(
-              ((ngayNhan.getTime() - guiLuc.getTime()) / (1000 * 60 * 60)).toFixed(2),
-            )
+            ((ngayNhan.getTime() - guiLuc.getTime()) / (1000 * 60 * 60)).toFixed(2),
+          )
           : null;
 
       return {
@@ -462,7 +703,15 @@ export class MuaHangService {
         maPhieuNhan: ct.phieu.ma_phieu,
         ngayNhan: ct.phieu.ngay_nhan,
         ncc: ct.phieu.ncc,
-        hangHoa: ct.hang_hoa,
+        hangHoa: ct.hang_hoa
+          ? {
+              ...ct.hang_hoa,
+              hinhAnh: ct.hang_hoa.hinh_anh ?? null,
+              hinhAnhMacDinhNhom: ct.hang_hoa.nhom_hang?.hinh_anh_mac_dinh ?? null,
+              maNhom: ct.hang_hoa.nhom_hang?.ma_nhom ?? null,
+              tenNhom: ct.hang_hoa.nhom_hang?.ten_nhom ?? null,
+            }
+          : null,
         loHang: ct.lo_hang,
         slDat: Number(ct.sl_dat),
         slThucNhan: Number(ct.sl_thuc_nhan),
@@ -510,8 +759,15 @@ export class MuaHangService {
                 ma_hang: true,
                 ten_hang: true,
                 don_vi_co_so: true,
+                hinh_anh: true,
                 nhom_hang: {
-                  select: { bat_buoc_lo: true, bat_buoc_han_dung: true },
+                  select: {
+                    ma_nhom: true,
+                    ten_nhom: true,
+                    hinh_anh_mac_dinh: true,
+                    bat_buoc_lo: true,
+                    bat_buoc_han_dung: true,
+                  },
                 },
               },
             },
@@ -542,8 +798,15 @@ export class MuaHangService {
                 ma_hang: true,
                 ten_hang: true,
                 don_vi_co_so: true,
+                hinh_anh: true,
                 nhom_hang: {
-                  select: { bat_buoc_lo: true, bat_buoc_han_dung: true },
+                  select: {
+                    ma_nhom: true,
+                    ten_nhom: true,
+                    hinh_anh_mac_dinh: true,
+                    bat_buoc_lo: true,
+                    bat_buoc_han_dung: true,
+                  },
                 },
               },
             },
@@ -606,11 +869,11 @@ export class MuaHangService {
       nccId: don.ncc_id,
       ncc: don.ncc
         ? {
-            id: don.ncc.id,
-            maNcc: don.ncc.ma_ncc,
-            tenNcc: don.ncc.ten_ncc,
-            soDienThoai: don.ncc.so_dien_thoai,
-          }
+          id: don.ncc.id,
+          maNcc: don.ncc.ma_ncc,
+          tenNcc: don.ncc.ten_ncc,
+          soDienThoai: don.ncc.so_dien_thoai,
+        }
         : null,
       nguoiLap: don.nguoi_lap?.ho_ten || don.tao_boi || '—',
       soPhieuNhan: dsPhieuNhan.length,
@@ -623,6 +886,10 @@ export class MuaHangService {
           hangHoaId: c.hang_hoa_id,
           maHang: c.hang_hoa?.ma_hang || '',
           tenHang: c.hang_hoa?.ten_hang || '',
+          hinhAnh: c.hang_hoa?.hinh_anh ?? null,
+          hinhAnhMacDinhNhom: c.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+          maNhom: c.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+          tenNhom: c.hang_hoa?.nhom_hang?.ten_nhom ?? null,
           donViCoSo: c.hang_hoa?.don_vi_co_so || '',
           batBuocLo: Boolean(c.hang_hoa?.nhom_hang?.bat_buoc_lo),
           batBuocHanDung: Boolean(c.hang_hoa?.nhom_hang?.bat_buoc_han_dung),
@@ -668,8 +935,8 @@ export class MuaHangService {
     const donViList =
       donViIds.length > 0
         ? await this.prisma.donViQuyDoi.findMany({
-            where: { id: { in: donViIds } },
-          })
+          where: { id: { in: donViIds } },
+        })
         : [];
     const donViMap = new Map(donViList.map((d) => [d.id, d]));
 
@@ -857,11 +1124,10 @@ export class MuaHangService {
         )} x ${Number(ct.don_gia_du_kien).toLocaleString('vi-VN')} đ`,
     );
 
-    const textTemplateZalo = `Kính gửi NCC ${don.ncc.ten_ncc},\nSiêu thị Mini gửi đơn đặt hàng mã: ${
-      don.ma_don
-    } ngày ${guiLuc.toLocaleDateString('vi-VN')}:\n${lines.join(
-      '\n',
-    )}\nTổng giá trị dự kiến: ${Number(don.tong_tien).toLocaleString('vi-VN')} đ.\nXin cảm ơn!`;
+    const textTemplateZalo = `Kính gửi NCC ${don.ncc.ten_ncc},\nSiêu thị Mini gửi đơn đặt hàng mã: ${don.ma_don
+      } ngày ${guiLuc.toLocaleDateString('vi-VN')}:\n${lines.join(
+        '\n',
+      )}\nTổng giá trị dự kiến: ${Number(don.tong_tien).toLocaleString('vi-VN')} đ.\nXin cảm ơn!`;
 
     return {
       maDon: don.ma_don,
@@ -989,6 +1255,10 @@ export class MuaHangService {
                 ma_hang: true,
                 ten_hang: true,
                 don_vi_co_so: true,
+                hinh_anh: true,
+                nhom_hang: {
+                  select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                },
                 don_vi_quy_dois: {
                   where: { da_xoa_vinh_vien_luc: null },
                   select: {
@@ -1059,6 +1329,10 @@ export class MuaHangService {
             hangHoaId: c.hang_hoa_id,
             maHang: c.hang_hoa?.ma_hang || '',
             tenHang: c.hang_hoa?.ten_hang || '',
+            hinhAnh: c.hang_hoa?.hinh_anh ?? null,
+            hinhAnhMacDinhNhom: c.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+            maNhom: c.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+            tenNhom: c.hang_hoa?.nhom_hang?.ten_nhom ?? null,
             donViCoSo: c.hang_hoa?.don_vi_co_so || '',
             donViQuyDoi: (c.hang_hoa?.don_vi_quy_dois || []).map((dv) => ({
               id: dv.id,
@@ -1103,7 +1377,17 @@ export class MuaHangService {
         },
         chi_tiet_phieu_tras: {
           include: {
-            hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+            hang_hoa: {
+              select: {
+                id: true,
+                ma_hang: true,
+                ten_hang: true,
+                hinh_anh: true,
+                nhom_hang: {
+                  select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                },
+              },
+            },
             lo_hang: { select: { id: true, ma_lo: true, gia_von: true } },
           },
         },
@@ -1131,6 +1415,10 @@ export class MuaHangService {
         hangHoaId: c.hang_hoa_id,
         maHang: c.hang_hoa?.ma_hang || '',
         tenHang: c.hang_hoa?.ten_hang || '',
+        hinhAnh: c.hang_hoa?.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: c.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: c.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+        tenNhom: c.hang_hoa?.nhom_hang?.ten_nhom ?? null,
         loHangId: c.lo_hang_id,
         maLo: c.lo_hang?.ma_lo || null,
         soLuong: Number(c.so_luong),
@@ -1251,6 +1539,7 @@ export class MuaHangService {
     }
 
     // Kiểm tra trước các dòng hàng: mặt hàng tồn tại, bắt buộc lô/hạn (422 THIEU_LO_HAN)
+    const maLoTheoHangMap = new Map<string, Set<string>>();
     for (const ct of danhSachDong) {
       const hangHoa = await this.prisma.hangHoa.findUnique({
         where: { id: ct.hangHoaId },
@@ -1295,6 +1584,20 @@ export class MuaHangService {
           });
         }
 
+        // Kiểm tra chống trùng mã lô trên cùng 1 sản phẩm khi tách nhiều lô trong cùng 1 phiếu nhận
+        if (maLoInput) {
+          const keyLo = maLoInput.toUpperCase();
+          const setLo = maLoTheoHangMap.get(ct.hangHoaId) ?? new Set<string>();
+          if (setLo.has(keyLo)) {
+            throw new BadRequestException({
+              maLoi: 'TRUNG_MA_LO_TRONG_PHIEU',
+              thongDiep: `Mặt hàng '${hangHoa.ten_hang}' bị trùng mã lô '${maLoInput}' khi tách lô trong cùng phiếu nhận. Vui lòng đặt mã lô khác nhau cho từng lô.`,
+            });
+          }
+          setLo.add(keyLo);
+          maLoTheoHangMap.set(ct.hangHoaId, setLo);
+        }
+
         // D11: Kiểm tra mức cảnh báo gắn tại lô nếu người dùng truyền vào
         const muc1 = ct.mucCanhBao1 ?? 7;
         const muc2 = ct.mucCanhBao2 ?? 30;
@@ -1334,8 +1637,36 @@ export class MuaHangService {
         },
       });
 
+      // Chuẩn bị tổng nhập theo hàng hóa trong phiếu hiện tại để tính thiếu chính xác khi 1 SP được tách nhiều lô
+      const tongNhapTrongPhieuMap = new Map<string, number>();
+      const chiSoDongCuoiTheoHang = new Map<string, number>();
+      const slDatGocTheoHangMap = new Map<string, number>();
+      danhSachDong.forEach((ct, idx) => {
+        const laSaiHang = donDatHang !== null && !slDatMap.has(ct.hangHoaId);
+        if (laSaiHang) return;
+        const slLoiPre = ct.slLoi ?? 0;
+        const slNhapPre =
+          ct.slThieu === undefined && slLoiPre > 0
+            ? Math.max(0, Number((ct.slThucNhan - slLoiPre).toFixed(3)))
+            : ct.slThucNhan;
+        tongNhapTrongPhieuMap.set(
+          ct.hangHoaId,
+          Number(((tongNhapTrongPhieuMap.get(ct.hangHoaId) ?? 0) + slNhapPre).toFixed(3)),
+        );
+        chiSoDongCuoiTheoHang.set(ct.hangHoaId, idx);
+        if (!slDatGocTheoHangMap.has(ct.hangHoaId)) {
+          const slDatGoc =
+            ct.slDat !== undefined ? ct.slDat : slDatMap.get(ct.hangHoaId) ?? 0;
+          slDatGocTheoHangMap.set(ct.hangHoaId, slDatGoc);
+        }
+      });
+
+      // Lưu tồn còn cần nhận trước khi cộng phiếu này (để đối chiếu tổng khi tách lô)
+      const slDaNhanTruocPhieuMap = new Map<string, number>(slDaNhanTruocMap);
+
       // 2. Xử lý từng dòng hàng: chỉ kiểm đếm số lượng đạt / thiếu / lỗi và nhập lô tạm (gia_von = 0)
-      for (const ct of danhSachDong) {
+      for (let idx = 0; idx < danhSachDong.length; idx++) {
+        const ct = danhSachDong[idx];
         const laSaiHang =
           donDatHang !== null && !slDatMap.has(ct.hangHoaId);
 
@@ -1362,11 +1693,8 @@ export class MuaHangService {
         }
 
         const slLoi = ct.slLoi ?? 0;
-        const slDatGoc =
-          ct.slDat !== undefined
-            ? ct.slDat
-            : slDatMap.get(ct.hangHoaId) ?? 0;
-        const slDaNhanTruoc = slDaNhanTruocMap.get(ct.hangHoaId) ?? 0;
+        const slDatGoc = slDatGocTheoHangMap.get(ct.hangHoaId) ?? 0;
+        const slDaNhanTruoc = slDaNhanTruocPhieuMap.get(ct.hangHoaId) ?? 0;
         const slCanNhanConLai = Math.max(0, slDatGoc - slDaNhanTruoc);
 
         let slNhapKho = ct.slThucNhan;
@@ -1374,12 +1702,15 @@ export class MuaHangService {
           slNhapKho = Math.max(0, Number((ct.slThucNhan - slLoi).toFixed(3)));
         }
 
+        const laDongCuoiCuaHang = chiSoDongCuoiTheoHang.get(ct.hangHoaId) === idx;
+        const tongNhapCuaHang = tongNhapTrongPhieuMap.get(ct.hangHoaId) ?? slNhapKho;
+
         const slThieu =
           ct.slThieu !== undefined
             ? ct.slThieu
-            : slCanNhanConLai > 0
-            ? Math.max(0, Number((slCanNhanConLai - slNhapKho).toFixed(3)))
-            : 0;
+            : laDongCuoiCuaHang && slCanNhanConLai > 0
+              ? Math.max(0, Number((slCanNhanConLai - tongNhapCuaHang).toFixed(3)))
+              : 0;
 
         if (slThieu > 0) coThieuPhieu = true;
         if (slLoi > 0) {
@@ -1824,10 +2155,10 @@ export class MuaHangService {
           trangThaiDonHang = conThieu
             ? TrangThaiDonHang.THIEU
             : donCoHong
-            ? TrangThaiDonHang.HONG
-            : donCoLoi
-            ? TrangThaiDonHang.LOI
-            : TrangThaiDonHang.DU;
+              ? TrangThaiDonHang.HONG
+              : donCoLoi
+                ? TrangThaiDonHang.LOI
+                : TrangThaiDonHang.DU;
           await tx.donDatHang.update({
             where: { id: don.id },
             data: { trang_thai: trangThaiDonHang },
@@ -2139,7 +2470,16 @@ export class MuaHangService {
         chi_tiet_phieu_tras: {
           include: {
             hang_hoa: {
-              select: { id: true, ma_hang: true, ten_hang: true, don_vi_co_so: true },
+              select: {
+                id: true,
+                ma_hang: true,
+                ten_hang: true,
+                don_vi_co_so: true,
+                hinh_anh: true,
+                nhom_hang: {
+                  select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                },
+              },
             },
             lo_hang: { select: { id: true, ma_lo: true, gia_von: true } },
           },
@@ -2172,6 +2512,10 @@ export class MuaHangService {
         hangHoaId: c.hang_hoa_id,
         maHang: c.hang_hoa?.ma_hang || '',
         tenHang: c.hang_hoa?.ten_hang || '',
+        hinhAnh: c.hang_hoa?.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: c.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: c.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+        tenNhom: c.hang_hoa?.nhom_hang?.ten_nhom ?? null,
         donViCoSo: c.hang_hoa?.don_vi_co_so || '',
         loHangId: c.lo_hang_id,
         maLo: c.lo_hang?.ma_lo || null,
@@ -2492,10 +2836,10 @@ export class MuaHangService {
           cn.loai === LoaiCongNoNCC.GHI_NO
             ? 'TIEN_HANG'
             : cn.phieu_tra_id
-            ? 'TRA_HANG'
-            : cn.phieu_nhan_id
-            ? 'DIEU_CHINH_DOI_SOAT'
-            : 'THANH_TOAN',
+              ? 'TRA_HANG'
+              : cn.phieu_nhan_id
+                ? 'DIEU_CHINH_DOI_SOAT'
+                : 'THANH_TOAN',
       })),
     };
   }

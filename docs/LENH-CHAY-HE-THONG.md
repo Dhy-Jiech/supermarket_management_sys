@@ -61,7 +61,7 @@ pnpm --filter pos dev
 pnpm --filter quan-tri dev
 
 # Terminal 4 — Frontend Cổng website (http://localhost:5175)
-pnpm --filter  web dev
+pnpm --filter web dev
 ```
 
 ### Terminal 4 (Tùy chọn) — Lắng nghe chuyển khoản QR SePay về Localhost

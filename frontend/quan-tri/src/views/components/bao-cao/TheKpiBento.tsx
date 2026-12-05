@@ -66,7 +66,15 @@ export const TheKpiBento: React.FC<TheKpiBentoProps> = ({
         <Skeleton active paragraph={{ rows: 1 }} title={{ width: '65%' }} />
       ) : (
         <>
-          <div className="qt-bento-kpi-value so-tien" style={{ color: mauGiaTri }}>
+          <div
+            className="qt-bento-kpi-value so-tien"
+            style={{
+              color: mauGiaTri,
+              whiteSpace: 'nowrap',
+              fontSize: 'clamp(18px, 1.4vw, 22px)',
+              lineHeight: 1.25,
+            }}
+          >
             {giaTri}
           </div>
           {moTaPhu && <div className="qt-bento-kpi-sub">{moTaPhu}</div>}

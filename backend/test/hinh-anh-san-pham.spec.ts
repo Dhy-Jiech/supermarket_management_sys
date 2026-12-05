@@ -71,7 +71,7 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
       where: { ma: 'QUAN_LY' },
     });
     const vtNhanVien = await prisma.vaiTro.findUniqueOrThrow({
-      where: { ma: 'NHAN_VIEN' },
+      where: { ma: 'THU_NGAN' },
     });
     const tkMau = await prisma.taiKhoan.findFirstOrThrow({
       where: { chi_nhanh_id: cnMau.id },

@@ -70,7 +70,7 @@ describe('Giai đoạn 3: Bán Hàng POS, Thanh Toán SePay QR, Ca Làm Việc &
     adminId = ad!.id;
 
     const vaiTroNv = await prisma.vaiTro.findUnique({
-      where: { ma: 'NHAN_VIEN' },
+      where: { ma: 'THU_NGAN' },
     });
     const nv = await prisma.taiKhoan.create({
       data: {

@@ -127,11 +127,27 @@ export class RealtimeGateway
   ) {
     this.server?.to(`chi-nhanh:${chiNhanhId}`).emit(tenSuKien, payload);
     this.server?.to('vai-tro:QUAN_LY').emit(tenSuKien, payload);
-    this.server?.to('vai-tro:NHAN_VIEN').emit(tenSuKien, payload);
+    this.server?.to('vai-tro:KIEM_KHO').emit(tenSuKien, payload);
     if (maDon) {
       this.server
         ?.to(`don-online:${maDon.trim().toUpperCase()}`)
         .emit(tenSuKien, payload);
     }
+  }
+
+  phatLenhKiemKeGiaoCa(
+    chiNhanhId: string,
+    payload: {
+      phieuKiemKeId: string;
+      maPhieu: string;
+      caId: string;
+      maCa: string;
+      mocKetCa: string;
+      soMatHang: number;
+    },
+  ) {
+    this.server?.to(`chi-nhanh:${chiNhanhId}`).emit('kiem-ke.giao-ca.moi', payload);
+    this.server?.to('vai-tro:QUAN_LY').emit('kiem-ke.giao-ca.moi', payload);
+    this.server?.to('vai-tro:KIEM_KHO').emit('kiem-ke.giao-ca.moi', payload);
   }
 }

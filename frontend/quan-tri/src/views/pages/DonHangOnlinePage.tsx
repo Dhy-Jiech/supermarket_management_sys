@@ -40,6 +40,7 @@ import {
 import { quanTriApi } from '../../models/services/quanTriApi';
 import type { DonHangOnlineTomTatQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { ProductImage } from '../components/ProductImage';
 
 function buocStepperDonOnline(trangThai: string): number {
@@ -59,6 +60,8 @@ function buocStepperDonOnline(trangThai: string): number {
 
 export const DonHangOnlinePage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { coQuyen } = useAuthQuanTri();
+  const coQuyenHoanThanh = coQuyen('don_online.hoan_thanh');
 
   const [locTrangThai, setLocTrangThai] = useState<string>('TAT_CA');
   const [locThanhToan, setLocThanhToan] = useState<string>('TAT_CA');
@@ -487,8 +490,9 @@ export const DonHangOnlinePage: React.FC = () => {
                     </Button>
                   )}
 
-                  {(r.trangThai === 'DANG_GIAO' ||
-                    (r.trangThai === 'DANG_CHUAN_BI' && r.hinhThucNhan === 'NHAN_TAI_QUAY')) && (
+                  {coQuyenHoanThanh &&
+                    (r.trangThai === 'DANG_GIAO' ||
+                      (r.trangThai === 'DANG_CHUAN_BI' && r.hinhThucNhan === 'NHAN_TAI_QUAY')) && (
                     <Button
                       size="small"
                       block
@@ -587,8 +591,9 @@ export const DonHangOnlinePage: React.FC = () => {
                     </Button>
                   )}
 
-                  {(donChiTiet.trangThai === 'DANG_CHUAN_BI' ||
-                    donChiTiet.trangThai === 'DANG_GIAO') && (
+                  {coQuyenHoanThanh &&
+                    (donChiTiet.trangThai === 'DANG_CHUAN_BI' ||
+                      donChiTiet.trangThai === 'DANG_GIAO') && (
                     <Button
                       type="primary"
                       style={{ background: '#649C1C', borderColor: '#649C1C' }}
@@ -605,7 +610,8 @@ export const DonHangOnlinePage: React.FC = () => {
                     </Button>
                   )}
 
-                  {donChiTiet.phuongThucThanhToan === 'SEPAY_QR' &&
+                  {coQuyenHoanThanh &&
+                    donChiTiet.phuongThucThanhToan === 'SEPAY_QR' &&
                     donChiTiet.trangThaiThanhToan !== 'DA_THANH_TOAN' && (
                       <Button
                         icon={<DollarOutlined />}
@@ -621,13 +627,15 @@ export const DonHangOnlinePage: React.FC = () => {
                       </Button>
                     )}
 
-                  <Button
-                    danger
-                    icon={<CloseCircleOutlined />}
-                    onClick={() => setDonCanHuy({ id: donChiTiet.id, maDon: donChiTiet.maDon })}
-                  >
-                    Hủy đơn
-                  </Button>
+                  {coQuyenHoanThanh && (
+                    <Button
+                      danger
+                      icon={<CloseCircleOutlined />}
+                      onClick={() => setDonCanHuy({ id: donChiTiet.id, maDon: donChiTiet.maDon })}
+                    >
+                      Hủy đơn
+                    </Button>
+                  )}
                 </Space>
               </Card>
             )}

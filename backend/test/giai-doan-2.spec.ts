@@ -125,8 +125,9 @@ describe('Giai đoạn 2: Mua Hàng, Công Nợ NCC & Kho Theo Lô/Hạn (FEFO, 
       expect(item).toBeDefined();
       expect(item.tonHienTai).toBe(0);
       expect(item.tonToiThieu).toBe(5);
-      // Công thức D10: max(0, 2 * 5 - 0) = 10
-      expect(item.slDeXuat).toBe(10);
+      // Công thức tốc độ bán & quy đổi UOM mới: max(tonToiThieu=5, 0) - 0 - 0 = 5 (đơn vị cơ sở)
+      expect(item.slDeXuat).toBe(5);
+      expect(item.soLuongUomDeXuat).toBe(5);
     });
   });
 

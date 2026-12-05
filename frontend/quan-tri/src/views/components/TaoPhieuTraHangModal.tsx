@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import type { PhieuNhanHangQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { ProductImage } from './ProductImage';
 
 interface TaoPhieuTraHangModalProps {
   open: boolean;
@@ -41,6 +42,10 @@ interface DongChonTra {
   loHangId: string | null;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   maLo: string | null;
   slDaNhan: number;
@@ -98,6 +103,10 @@ export const TaoPhieuTraHangModal: React.FC<TaoPhieuTraHangModalProps> = ({
             loHangId: c.loHangId,
             maHang: c.maHang,
             tenHang: c.tenHang,
+            hinhAnh: c.hinhAnh ?? null,
+            hinhAnhMacDinhNhom: c.hinhAnhMacDinhNhom ?? null,
+            maNhom: c.maNhom ?? null,
+            tenNhom: c.tenNhom ?? null,
             donViCoSo: c.donViCoSo,
             maLo: c.maLo,
             slDaNhan: c.slThucNhan,
@@ -243,12 +252,23 @@ export const TaoPhieuTraHangModal: React.FC<TaoPhieuTraHangModalProps> = ({
                   {
                     title: 'Sản phẩm',
                     render: (_, r) => (
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{r.tenHang}</div>
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                          {r.maHang} · ĐVT: {r.donViCoSo}
-                          {r.maLo ? ` · Lô: ${r.maLo}` : ''}
-                        </Typography.Text>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ProductImage
+                          tenSanPham={r.tenHang}
+                          hinhAnh={r.hinhAnh}
+                          hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                          maNhom={r.maNhom}
+                          tenNhom={r.tenNhom}
+                          kichThuoc={34}
+                          boGoc={8}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{r.tenHang}</div>
+                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                            {r.maHang} · ĐVT: {r.donViCoSo}
+                            {r.maLo ? ` · Lô: ${r.maLo}` : ''}
+                          </Typography.Text>
+                        </div>
                       </div>
                     ),
                   },

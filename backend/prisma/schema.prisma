@@ -74,6 +74,8 @@ enum KetQuaNhanHang {
 
 enum TrangThaiPhieu {
   NHAP
+  CHO_KIEM_DEM
+  DANG_KIEM_DEM
   CHO_DUYET
   DA_DUYET
   KHONG_DUYET
@@ -103,6 +105,7 @@ enum LoaiBienDongDiem {
   HOAN_DIEM
   THU_HOI_DIEM
   DIEU_CHINH
+  HET_HAN_RESET
 }
 
 enum TrangThaiLo {
@@ -269,7 +272,7 @@ model ChiNhanh {
 
 model VaiTro {
   id          String   @id @default(uuid()) @db.Uuid
-  ma          String   @unique @db.VarChar(50) // QUAN_LY, NHAN_VIEN
+  ma          String   @unique @db.VarChar(50) // QUAN_LY, THU_NGAN, KIEM_KHO
   ten         String   @db.VarChar(100)
   tao_luc     DateTime @default(now()) @db.Timestamptz
   cap_nhat_luc DateTime @updatedAt @db.Timestamptz
@@ -432,6 +435,8 @@ model CaLamViec {
   nhan_vien_id                 String                @db.Uuid
   may_id                       String                @db.VarChar(50)
   thoi_gian_mo                 DateTime              @default(now()) @db.Timestamptz
+  moc_ket_ca                   DateTime?             @db.Timestamptz
+  thoi_gian_bam_ket_ca         DateTime?             @db.Timestamptz
   thoi_gian_ket                DateTime?             @db.Timestamptz
   quy_dau_ca                   BigInt                @default(0)
   tien_mat_dem_duoc            BigInt?
@@ -453,6 +458,7 @@ model CaLamViec {
   dong_doi_soats  DongDoiSoat[]
   bien_ban_ket_ca BienBanKetCa?
   hoa_dons        HoaDon[]
+  phieu_kiem_kes  PhieuKiemKe[]
 
   @@map("ca_lam_viec")
 }
@@ -1132,7 +1138,10 @@ model PhieuKiemKe {
   id                 String         @id @default(uuid()) @db.Uuid
   chi_nhanh_id       String         @db.Uuid
   ma_phieu           String         @unique @db.VarChar(50)
-  ke_hoach_id        String         @db.Uuid
+  loai_phieu         String         @default("DOT_XUAT") @db.VarChar(30) // GIAO_CA | DOT_XUAT
+  ke_hoach_id        String?        @db.Uuid
+  ca_lam_viec_id     String?        @db.Uuid
+  moc_ket_ca         DateTime?      @db.Timestamptz
   thoi_gian_bat_dau  DateTime       @default(now()) @db.Timestamptz
   chot_luc           DateTime       @default(now()) @db.Timestamptz
   nguoi_kiem_id      String         @db.Uuid
@@ -1142,31 +1151,34 @@ model PhieuKiemKe {
   tao_boi            String?        @db.VarChar(100)
   phien_ban          Int            @default(1)
 
-  chi_nhanh  ChiNhanh      @relation(fields: [chi_nhanh_id], references: [id])
-  ke_hoach   KeHoachKiemKe @relation(fields: [ke_hoach_id], references: [id])
-  nguoi_kiem TaiKhoan      @relation(fields: [nguoi_kiem_id], references: [id])
+  chi_nhanh   ChiNhanh       @relation(fields: [chi_nhanh_id], references: [id])
+  ke_hoach    KeHoachKiemKe? @relation(fields: [ke_hoach_id], references: [id])
+  ca_lam_viec CaLamViec?     @relation(fields: [ca_lam_viec_id], references: [id])
+  nguoi_kiem  TaiKhoan       @relation(fields: [nguoi_kiem_id], references: [id])
 
   chi_tiet_kiem_kes ChiTietKiemKe[]
   phieu_dieu_chinhs PhieuDieuChinh[]
 
+  @@index([ca_lam_viec_id])
   @@map("phieu_kiem_ke")
 }
 
 model ChiTietKiemKe {
-  id            String    @id @default(uuid()) @db.Uuid
-  phieu_id      String    @db.Uuid
-  hang_hoa_id   String    @db.Uuid
-  lo_hang_id    String?   @db.Uuid
-  ton_chot      Decimal   @default(0) @db.Decimal(12, 3)
-  thoi_gian_dem DateTime  @default(now()) @db.Timestamptz
-  sl_so_sach    Decimal   @default(0) @db.Decimal(12, 3)
-  sl_thuc_te    Decimal   @default(0) @db.Decimal(12, 3)
-  chenh_lech    Decimal   @default(0) @db.Decimal(12, 3)
-  ghi_chu       String?   @db.VarChar(255)
-  tao_luc       DateTime  @default(now()) @db.Timestamptz
-  cap_nhat_luc  DateTime  @updatedAt @db.Timestamptz
-  tao_boi       String?   @db.VarChar(100)
-  phien_ban     Int       @default(1)
+  id                    String    @id @default(uuid()) @db.Uuid
+  phieu_id              String    @db.Uuid
+  hang_hoa_id           String    @db.Uuid
+  lo_hang_id            String?   @db.Uuid
+  so_luong_ban_trong_ca Decimal   @default(0) @db.Decimal(12, 3)
+  ton_chot              Decimal   @default(0) @db.Decimal(12, 3)
+  thoi_gian_dem         DateTime? @db.Timestamptz
+  sl_so_sach            Decimal   @default(0) @db.Decimal(12, 3)
+  sl_thuc_te            Decimal   @default(0) @db.Decimal(12, 3)
+  chenh_lech            Decimal   @default(0) @db.Decimal(12, 3)
+  ghi_chu               String?   @db.VarChar(255)
+  tao_luc               DateTime  @default(now()) @db.Timestamptz
+  cap_nhat_luc          DateTime  @updatedAt @db.Timestamptz
+  tao_boi               String?   @db.VarChar(100)
+  phien_ban             Int       @default(1)
 
   phieu    PhieuKiemKe @relation(fields: [phieu_id], references: [id], onDelete: Cascade)
   hang_hoa HangHoa     @relation(fields: [hang_hoa_id], references: [id])
@@ -1488,8 +1500,10 @@ model KhachHang {
   ho_ten               String?   @db.VarChar(100)
   ngay_sinh            DateTime? @db.Date
   ngay_dang_ky         DateTime  @default(now()) @db.Timestamptz
-  diem_hien_co         Int       @default(0)
-  tong_tien_da_mua     BigInt    @default(0)
+  diem_hien_co           Int       @default(0)
+  ngay_su_dung_diem_cuoi DateTime? @db.Timestamptz
+  han_su_dung_diem       DateTime? @db.Timestamptz
+  tong_tien_da_mua       BigInt    @default(0)
   dong_y_luc           DateTime  @default(now()) @db.Timestamptz
   da_xoa_luc           DateTime? @db.Timestamptz
   da_xoa_vinh_vien_luc DateTime? @db.Timestamptz
