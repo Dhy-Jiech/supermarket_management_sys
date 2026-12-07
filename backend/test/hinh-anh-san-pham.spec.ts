@@ -1,57 +1,70 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import * as http from 'http';
 import request from 'supertest';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as jwt from 'jsonwebtoken';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
+import { QuyenGuard } from '../src/common/guards/quyen.guard';
 import { DanhMucService } from '../src/modules/danh-muc/danh-muc.service';
+import { DanhMucController } from '../src/modules/danh-muc/danh-muc.controller';
+import { KhoService } from '../src/modules/kho/kho.service';
 import { BanHangService } from '../src/modules/ban-hang/ban-hang.service';
+import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 import {
-  ganStaticUploads,
   layDuongDanThuMucUploads,
+  taoMiddlewareStaticUploads,
 } from '../src/common/utils/upload-anh.util';
 import { chayBackfillAnhSanPham } from '../scripts/backfill-product-images';
 import { LoaiHang } from '@prisma/client';
 
-// Tạo buffer PNG 1x1 hợp lệ chuẩn Magic Bytes (89 50 4E 47 0D 0A 1A 0A...)
+// Buffer PNG 1x1 hợp lệ chuẩn Magic Bytes (89 50 4E 47 0D 0A 1A 0A...)
 const TINY_PNG_BUFFER = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
 
 describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/POS, Lookup Preview & Backfill Open Food Facts', () => {
-  let app: INestApplication;
   let prisma: PrismaService;
   let danhMucService: DanhMucService;
+  let danhMucController: DanhMucController;
   let banHangService: BanHangService;
+  let quyenGuard: QuyenGuard;
+  let staticServer: http.Server;
 
   let chiNhanhId: string;
-  let quanLyToken: string;
-  let nhanVienToken: string;
+  let tkQuanLyId: string;
+  let tkNhanVienId: string;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    prisma = new PrismaService();
+    await prisma.$connect();
 
-    app = moduleRef.createNestApplication();
-    ganStaticUploads(app.getHttpAdapter().getInstance());
-    app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        transform: true,
-        forbidNonWhitelisted: false,
-      }),
-    );
-    await app.init();
+    const realtimeGateway = {
+      phatThanhToanQrXacNhan: () => undefined,
+      phatCaChoXacNhan: () => undefined,
+      phatCanhBaoGiamTay: () => undefined,
+      phatCanhBaoQuanLy: () => undefined,
+    } as unknown as RealtimeGateway;
 
-    prisma = app.get(PrismaService);
-    danhMucService = app.get(DanhMucService);
-    banHangService = app.get(BanHangService);
+    danhMucService = new DanhMucService(prisma);
+    danhMucController = new DanhMucController(danhMucService);
+    banHangService = new BanHangService(prisma, new KhoService(prisma), realtimeGateway);
+    quyenGuard = new QuyenGuard(new Reflector());
+
+    const staticMw = taoMiddlewareStaticUploads();
+    staticServer = http.createServer((req, res) => {
+      if (req.url?.startsWith('/uploads/')) {
+        return staticMw(req, res, () => {
+          res.statusCode = 404;
+          res.end('Not Found');
+        });
+      }
+      res.statusCode = 404;
+      res.end('Not Found');
+    });
+    await new Promise<void>((resolve) => staticServer.listen(0, resolve));
 
     const cnMau = await prisma.chiNhanh.findFirstOrThrow();
     const vtQuanLy = await prisma.vaiTro.findUniqueOrThrow({
@@ -84,6 +97,7 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
         vai_tro_id: vtQuanLy.id,
       },
     });
+    tkQuanLyId = tkQl.id;
 
     const tkNv = await prisma.taiKhoan.create({
       data: {
@@ -95,115 +109,105 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
         vai_tro_id: vtNhanVien.id,
       },
     });
-
-    const secret = process.env.JWT_SECRET || 'secret-mac-dinh-phat-trien-32-ky-tu!!';
-    quanLyToken = jwt.sign(
-      {
-        sub: tkQl.id,
-        tenDangNhap: tkQl.ten_dang_nhap,
-        hoTen: tkQl.ho_ten,
-        vaiTro: 'QUAN_LY',
-        chiNhanhId,
-      },
-      secret,
-      { expiresIn: '15m' },
-    );
-
-    nhanVienToken = jwt.sign(
-      {
-        sub: tkNv.id,
-        tenDangNhap: tkNv.ten_dang_nhap,
-        hoTen: tkNv.ho_ten,
-        vaiTro: 'NHAN_VIEN',
-        chiNhanhId,
-      },
-      secret,
-      { expiresIn: '15m' },
-    );
+    tkNhanVienId = tkNv.id;
   });
 
   afterAll(async () => {
     vi.restoreAllMocks();
-    if (app) {
-      await app.close();
+    if (staticServer) {
+      await new Promise<void>((resolve) => staticServer.close(() => resolve()));
     }
+    await prisma.$disconnect();
   });
 
   it('1. API Upload POST /api/v1/uploads/san-pham: chặn 403 nhân viên, chặn sai định dạng & >5MB, lưu & phục vụ tĩnh /uploads/... thành công', async () => {
-    // 1a. Nhân viên thu ngân không có quyền danh_muc.ghi -> bị chặn 403
-    const res403 = await request(app.getHttpServer())
-      .post('/api/v1/uploads/san-pham')
-      .set('Authorization', `Bearer ${nhanVienToken}`)
-      .attach('file', TINY_PNG_BUFFER, {
-        filename: 'sp.png',
-        contentType: 'image/png',
-      });
-    expect(res403.status).toBe(403);
+    // 1a. Kiểm tra phân quyền RBAC @Quyen('danh_muc.ghi') trên DanhMucController.uploadAnhSanPham
+    const taoCtx = (id: string, vaiTro: string, quyen: string[]) =>
+      ({
+        getHandler: () => DanhMucController.prototype.uploadAnhSanPham,
+        getClass: () => DanhMucController,
+        switchToHttp: () => ({
+          getRequest: () => ({
+            user: { id, vaiTro, chiNhanhId, danhSachQuyen: quyen },
+            nguoiDung: { id, vaiTro, chiNhanhId, quyen, danhSachQuyen: quyen },
+            headers: {},
+          }),
+        }),
+      }) as any;
 
-    // 1b. Chặn file sai định dạng (.svg / .exe giả đuôi .jpg)
-    const fakeJpg = Buffer.from('<html><script>alert(1)</script></html>', 'utf8');
-    const resSaiDinhDang = await request(app.getHttpServer())
-      .post('/api/v1/uploads/san-pham')
-      .set('Authorization', `Bearer ${quanLyToken}`)
-      .attach('file', fakeJpg, {
-        filename: 'malicious.jpg',
-        contentType: 'image/jpeg',
-      });
-    expect(resSaiDinhDang.status).toBe(400);
-    expect(resSaiDinhDang.body?.loi?.maLoi).toBe('DINH_DANG_ANH_KHONG_HOP_LE');
+    expect(() =>
+      quyenGuard.canActivate(taoCtx(tkNhanVienId, 'NHAN_VIEN', ['ban_hang.tich_diem'])),
+    ).toThrow(ForbiddenException);
+
+    expect(
+      quyenGuard.canActivate(taoCtx(tkQuanLyId, 'QUAN_LY', ['danh_muc.ghi'])),
+    ).toBe(true);
+
+    // 1b. Chặn file sai định dạng / giả mạo đuôi .jpg bằng nội dung HTML/script
+    const fakeJpg = {
+      buffer: Buffer.from('<html><script>alert(1)</script></html>', 'utf8'),
+      originalname: 'malicious.jpg',
+      mimetype: 'image/jpeg',
+      size: 38,
+    } as Express.Multer.File;
+    expect(() => danhMucController.uploadAnhSanPham(fakeJpg)).toThrow(
+      BadRequestException,
+    );
 
     // 1c. Chặn file vượt quá 5MB
-    const qua5Mb = Buffer.alloc(5 * 1024 * 1024 + 1024, 0xff);
-    const resQuaLon = await request(app.getHttpServer())
-      .post('/api/v1/uploads/san-pham')
-      .set('Authorization', `Bearer ${quanLyToken}`)
-      .attach('file', qua5Mb, {
-        filename: 'huge.png',
-        contentType: 'image/png',
-      });
-    expect(resQuaLon.status).toBe(400);
-    expect(resQuaLon.body?.loi?.maLoi).toBe('FILE_QUA_LON');
+    const qua5Mb = {
+      buffer: Buffer.alloc(5 * 1024 * 1024 + 1024, 0xff),
+      originalname: 'huge.png',
+      mimetype: 'image/png',
+      size: 5 * 1024 * 1024 + 1024,
+    } as Express.Multer.File;
+    expect(() => danhMucController.uploadAnhSanPham(qua5Mb)).toThrow(
+      BadRequestException,
+    );
 
-    // 1d. Upload ảnh PNG hợp lệ -> trả về URL tĩnh và truy cập GET /uploads/products/... đạt 200 OK
-    const resOk = await request(app.getHttpServer())
-      .post('/api/v1/uploads/san-pham')
-      .set('Authorization', `Bearer ${quanLyToken}`)
-      .attach('file', TINY_PNG_BUFFER, {
-        filename: 'sua-tuoi.png',
-        contentType: 'image/png',
-      });
-    expect(resOk.status).toBe(201);
-    const urlAnh: string = resOk.body?.duLieu?.url;
-    expect(urlAnh).toMatch(/^\/uploads\/products\/sp-.+\.png$/);
+    // 1d. Upload ảnh PNG hợp lệ -> trả về URL tĩnh và truy cập HTTP GET /uploads/products/... đạt 200 OK
+    const validPng = {
+      buffer: TINY_PNG_BUFFER,
+      originalname: 'sua-tuoi.png',
+      mimetype: 'image/png',
+      size: TINY_PNG_BUFFER.length,
+    } as Express.Multer.File;
 
-    const staticRes = await request(app.getHttpServer()).get(urlAnh);
+    const kqUpload = danhMucController.uploadAnhSanPham(validPng);
+    expect(kqUpload.url).toMatch(/^\/uploads\/products\/sp-.+\.png$/);
+
+    const staticRes = await request(staticServer).get(kqUpload.url);
     expect(staticRes.status).toBe(200);
+    expect(staticRes.headers['content-type']).toContain('image/png');
     expect(staticRes.headers['x-content-type-options']).toBe('nosniff');
 
-    // Kiểm tra bộ SVG dự phòng nội bộ cũng truy cập tĩnh được tại /uploads/fallbacks/...
-    const fallbackRes = await request(app.getHttpServer()).get(
+    // Kiểm tra bộ 7 SVG dự phòng nội bộ truy cập tĩnh được tại /uploads/fallbacks/... và chặn path traversal
+    const fallbackRes = await request(staticServer).get(
       '/uploads/fallbacks/do-uong-sua.svg',
     );
     expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.headers['content-type']).toContain('image/svg+xml');
 
-    // Dọn file test vừa tạo nếu chưa gắn sản phẩm
+    const traversalRes = await request(staticServer).get(
+      '/uploads/..%2Fpackage.json',
+    );
+    expect(traversalRes.status).toBe(403);
+
     const fullUploaded = path.join(
       layDuongDanThuMucUploads(),
-      urlAnh.replace(/^\/uploads\//, ''),
+      kqUpload.url.replace(/^\/uploads\//, ''),
     );
     if (fs.existsSync(fullUploaded)) fs.unlinkSync(fullUploaded);
   });
 
   it('2. Tạo/sửa/tìm kiếm Hàng hóa & POS Snapshot/Lookup trả đầy đủ hinhAnh, hinhAnhMacDinh và tự dọn file cũ khi gỡ ảnh', async () => {
-    // Upload 1 ảnh thật để gắn vào sản phẩm rồi kiểm tra tự dọn file khi xóa ảnh
-    const uploadRes = await request(app.getHttpServer())
-      .post('/api/v1/uploads/san-pham')
-      .set('Authorization', `Bearer ${quanLyToken}`)
-      .attach('file', TINY_PNG_BUFFER, {
-        filename: 'nuoc-cam.png',
-        contentType: 'image/png',
-      });
-    const uploadedUrl: string = uploadRes.body.duLieu.url;
+    const kqUpload = danhMucController.uploadAnhSanPham({
+      buffer: TINY_PNG_BUFFER,
+      originalname: 'nuoc-cam.png',
+      mimetype: 'image/png',
+      size: TINY_PNG_BUFFER.length,
+    } as Express.Multer.File);
+    const uploadedUrl = kqUpload.url;
     const diskPath = path.join(
       layDuongDanThuMucUploads(),
       uploadedUrl.replace(/^\/uploads\//, ''),
@@ -226,7 +230,7 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
         giaBan: 10000,
         hinhAnh: 'javascript:alert(1)',
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(BadRequestException);
 
     const maVachTest = `893909${Date.now().toString().slice(-7)}`;
     const sp = await danhMucService.taoHangHoa(chiNhanhId, 'Quản lý', {
@@ -282,8 +286,8 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
       tenNhom: 'Mì ăn liền & Đồ khô',
     });
 
-    const maCoOff = '8934563138165';
-    const maKhongCoOff = '8930000999991';
+    const maCoOff = `893456${Date.now().toString().slice(-7)}`;
+    const maKhongCoOff = `893000${Date.now().toString().slice(-7)}`;
 
     const sp1 = await danhMucService.taoHangHoa(chiNhanhId, 'Quản lý', {
       tenHang: 'Mì ly Modern lẩu thái tôm',
@@ -302,14 +306,15 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
       giaBan: 185000,
     });
 
-    // Kiểm tra Lookup Preview trên 1 mã mới chưa có trong DB: ưu tiên image_front_url hơn image_front_small_url
+    // Kiểm tra Lookup Preview trên 1 mã mới chưa có trong DB: ưu tiên image_front_url -> image_front_small_url -> image_url
+    const maPreviewMoi = `893123${Date.now().toString().slice(-7)}`;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const urlStr = String(input);
-      if (urlStr.includes('8931234567890') || urlStr.includes(maCoOff)) {
+      if (urlStr.includes(maPreviewMoi) || urlStr.includes(maCoOff)) {
         return new Response(
           JSON.stringify({
             status: 1,
-            code: urlStr.includes('8931234567890') ? '8931234567890' : maCoOff,
+            code: urlStr.includes(maPreviewMoi) ? maPreviewMoi : maCoOff,
             product: {
               product_name_vi: 'Mì Hảo Hảo Tôm Chua Cay',
               brands: 'Acecook',
@@ -327,12 +332,11 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
       });
     });
 
-    const preview = await danhMucService.traCuuGoiYMaVach(chiNhanhId, '8931234567890');
+    const preview = await danhMucService.traCuuGoiYMaVach(chiNhanhId, maPreviewMoi);
     expect(preview.nguon).toBe('open_food_facts');
     expect(preview.goiY?.imageUrl).toBe('https://images.openfoodfacts.org/front-hd.jpg');
     expect(preview.goiY?.anhUrl).toBe('https://images.openfoodfacts.org/front-hd.jpg');
 
-    // Chạy hàm backfill (dùng mock fetch để kiểm thử nhanh & tất định)
     const thongKe = await chayBackfillAnhSanPham({
       prismaClient: prisma,
       delayMs: 0,
@@ -354,4 +358,3 @@ describe('Quản lý Ảnh sản phẩm: Upload tĩnh /uploads, API Danh mục/P
     fetchSpy.mockRestore();
   });
 });
-

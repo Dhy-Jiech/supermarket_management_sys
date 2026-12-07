@@ -57,6 +57,12 @@ export const posApi = {
     });
   },
 
+  dangXuat(): Promise<{ thongDiep: string }> {
+    return goiApi<{ thongDiep: string }>('/auth/dang-xuat', {
+      method: 'POST',
+    });
+  },
+
   duyetPin(maPin: string): Promise<{ tokenDuyet: string; hetHanSauGiay: number }> {
     return goiApi('/auth/duyet-pin', {
       method: 'POST',
@@ -309,6 +315,40 @@ export const posApi = {
 
   hoanTatPhieuKiemKe(phieuId: string): Promise<Record<string, unknown>> {
     return goiApi(`/phieu-kiem-ke/${phieuId}/hoan-tat`, {
+      method: 'POST',
+    });
+  },
+
+  layDanhSachLoHangConTon(tuKhoa?: string): Promise<Array<Record<string, unknown>>> {
+    const sp = new URLSearchParams({ chiConTon: 'true' });
+    if (tuKhoa?.trim()) sp.set('tuKhoa', tuKhoa.trim());
+    return goiApi(`/lo-hang?${sp.toString()}`);
+  },
+
+  layDanhSachPhieuHuyHang(): Promise<Array<Record<string, unknown>>> {
+    return goiApi('/phieu-huy-hang');
+  },
+
+  taoPhieuHuyHang(
+    body: {
+      lyDo?: string;
+      dong: Array<{
+        loHangId: string;
+        soLuong: number;
+        lyDoChiTiet: 'HET_HAN' | 'LOI';
+      }>;
+    },
+    idempotencyKey: string,
+  ): Promise<{ id: string; ma_phieu?: string; maPhieu?: string; trang_thai?: string; trangThai?: string }> {
+    return goiApi('/phieu-huy-hang', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body,
+    });
+  },
+
+  xacNhanPhieuHuyHang(id: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-huy-hang/${id}/xac-nhan`, {
       method: 'POST',
     });
   },

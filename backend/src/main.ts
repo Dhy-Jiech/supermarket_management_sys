@@ -1,12 +1,17 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { ganStaticUploads } from './common/utils/upload-anh.util';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
+
+  // Cho phép payload JSON lớn (tối đa 50MB) để gửi nhiều ảnh mẫu huấn luyện Camera AI (tối đa 12 ảnh)
+  app.use(json({ limit: '50mb' }));
+  app.use(urlencoded({ extended: true, limit: '50mb' }));
 
   // 0. Phục vụ thư mục tĩnh /uploads/... (ảnh sản phẩm & bộ ảnh dự phòng danh mục KeyMart)
   ganStaticUploads(app.getHttpAdapter().getInstance());
@@ -23,9 +28,36 @@ async function bootstrap() {
     }),
   );
 
-  // 3. Cấu hình CORS
+  // 3. Cấu hình CORS (hỗ trợ trình duyệt web, mạng LAN nội bộ và Electron Desktop app keymart:// / file://)
+  const danhSachOriginCauHinh = process.env.CORS_ORIGINS
+    ?.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const laMoiTruongProd = process.env.NODE_ENV === 'production';
+  const regexOriginCucBoHoacLan =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/i;
+
   app.enableCors({
-    origin: process.env.CORS_ORIGINS?.split(',') || true,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (origin.startsWith('keymart://') || origin.startsWith('app://') || origin === 'null') {
+        return callback(null, true);
+      }
+      if (
+        !danhSachOriginCauHinh ||
+        danhSachOriginCauHinh.length === 0 ||
+        danhSachOriginCauHinh.includes('*')
+      ) {
+        return callback(null, true);
+      }
+      if (danhSachOriginCauHinh.includes(origin)) {
+        return callback(null, true);
+      }
+      if (!laMoiTruongProd && regexOriginCucBoHoacLan.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   });
 

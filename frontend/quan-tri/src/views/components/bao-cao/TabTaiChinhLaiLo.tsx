@@ -6,7 +6,6 @@ import {
   type LoaiKhoanThatThoatTaiChinh,
 } from '@sieuthi/shared';
 import {
-  Alert,
   Button,
   Card,
   Col,
@@ -110,16 +109,6 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      {th?.chuThichCongThuc && (
-        <Alert
-          type="info"
-          showIcon
-          message="Công thức tính Lợi nhuận thực tế & Thất thoát (P&L)"
-          description={th.chuThichCongThuc}
-          style={{ borderRadius: 16 }}
-        />
-      )}
-
       {/* 5 KPI Bento trọng yếu */}
       <div className="qt-bento-kpi-grid" style={{ marginBottom: 0 }}>
         <TheKpiBento

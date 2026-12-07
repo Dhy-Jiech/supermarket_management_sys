@@ -696,11 +696,40 @@ export function useKhoCanDateQueries() {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const taoPhieuHuy = useMutation({
+    mutationFn: async (p: {
+      lyDo?: string;
+      dong: Array<{ loHangId: string; soLuong: number; lyDoChiTiet: 'HET_HAN' | 'LOI' }>;
+      xacNhanNgay?: boolean;
+    }) => {
+      const phieu = await quanTriApi.taoPhieuHuyHang({
+        lyDo: p.lyDo,
+        dong: p.dong,
+      });
+      if (p.xacNhanNgay && phieu.id) {
+        await quanTriApi.xacNhanPhieuHuyHang(phieu.id);
+        return { ...phieu, daXacNhanNgay: true };
+      }
+      return { ...phieu, daXacNhanNgay: false };
+    },
+    onSuccess: (res) => {
+      message.success(
+        res.daXacNhanNgay
+          ? `Đã lập & xác nhận hủy phiếu ${res.maPhieu} (đã trừ tồn lô và ghi nhận chi phí hao hụt)`
+          : `Đã lập phiếu hủy hàng ${res.maPhieu} ở trạng thái Chờ duyệt`,
+      );
+      void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const xacNhanHuy = useMutation({
     mutationFn: (id: string) => quanTriApi.xacNhanPhieuHuyHang(id),
     onSuccess: () => {
-      message.success('Đã xác nhận phiếu hủy hàng');
+      message.success('Đã xác nhận phiếu hủy hàng, trừ tồn lô và ghi nhận hao hụt');
       void qc.invalidateQueries({ queryKey: ['kho'] });
+      void qc.invalidateQueries({ queryKey: ['bao-cao'] });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -723,6 +752,7 @@ export function useKhoCanDateQueries() {
     danhDauDaXem,
     xoaCanhBao,
     xoaHangLoatCanhBao,
+    taoPhieuHuy,
     xacNhanHuy,
     huyPhieuHuy,
   };

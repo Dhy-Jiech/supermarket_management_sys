@@ -279,14 +279,15 @@ export const TaoPhieuTraHangModal: React.FC<TaoPhieuTraHangModalProps> = ({
                   },
                   {
                     title: 'Số lượng trả',
-                    width: 120,
+                    width: 140,
                     render: (_, r, idx) => (
                       <InputNumber
                         size="small"
                         min={0.001}
                         max={r.slConCoTheTra > 0 ? r.slConCoTheTra : 1}
                         step={1}
-                        style={{ width: '100%' }}
+                        className="tabular-nums"
+                        style={{ width: '100%', minWidth: 105 }}
                         disabled={!r.daChon || r.slConCoTheTra <= 0}
                         value={r.soLuongTra}
                         onChange={(v) =>

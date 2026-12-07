@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { layNhanTrangThaiDonHang } from '@sieuthi/shared';
+import { layNhanTrangThaiDonHang, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
   Alert,
   Button,
@@ -310,7 +310,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
 
   return (
     <Modal
-      title="Nhận hàng & Kiểm đếm số lượng (FR-MH-04)"
+      title="Nhận hàng & Kiểm đếm số lượng"
       open={open}
       onCancel={onCancel}
       onOk={() => void xuLySubmit()}
@@ -320,12 +320,6 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
       destroyOnClose
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Bước kiểm đếm nhận hàng chỉ ghi nhận số lượng thực nhận, hàng thiếu, hàng lỗi và lô/HSD. Công nợ chưa phát sinh cho đến khi xác nhận xong hàng thiếu/lỗi và Quản lý nhập giá NCC báo."
-        />
-
         <Space wrap style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>Đơn đặt hàng: </Typography.Text>
@@ -381,7 +375,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
           <Alert
             type="warning"
             showIcon
-            message="Có mặt hàng ngoài đơn đặt hàng (SAI_HANG): hệ thống sẽ KHÔNG cộng tồn kho và KHÔNG tính vào công nợ."
+            message="Có mặt hàng ngoài đơn đặt hàng: hệ thống sẽ không cộng tồn kho và không tính vào công nợ."
           />
         )}
         {dongList.some((d) => d.slLoi > 0) && (
@@ -464,7 +458,7 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
             },
             {
               title: 'Tổng SL giao tới',
-              width: 115,
+              width: 135,
               render: (_, r) => {
                 const heSo = r.heSoQuyDoi ?? 1;
                 return (
@@ -472,7 +466,14 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
                     <InputNumber
                       min={0}
                       step={1}
-                      style={{ width: '100%' }}
+                      className="tabular-nums"
+                      style={{
+                        width: '100%',
+                        minWidth: tinhDoRongOInputSoLuong(r.slThucNhan, {
+                          toiThieuCh: 7,
+                          demThemCh: 3.5,
+                        }),
+                      }}
                       value={r.slThucNhan}
                       onChange={(v) => capNhatDong(r.key, { slThucNhan: Number(v ?? 0) })}
                     />
@@ -487,18 +488,25 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
             },
             {
               title: 'SL lỗi (trả ngay)',
-              width: 155,
+              width: 185,
               render: (_, r) => (
                 <Space.Compact style={{ width: '100%' }}>
                   <InputNumber
                     min={0}
                     max={r.slThucNhan}
-                    style={{ width: 65 }}
+                    className="tabular-nums"
+                    style={{
+                      width: tinhDoRongOInputSoLuong(r.slLoi, {
+                        toiThieuCh: 7,
+                        demThemCh: 3.5,
+                      }),
+                      minWidth: 78,
+                    }}
                     value={r.slLoi}
                     onChange={(v) => capNhatDong(r.key, { slLoi: Number(v ?? 0) })}
                   />
                   <Select
-                    style={{ width: 85 }}
+                    style={{ width: 85, flexShrink: 0 }}
                     value={r.loaiLoi}
                     disabled={r.slLoi <= 0}
                     onChange={(v) => capNhatDong(r.key, { loaiLoi: v })}

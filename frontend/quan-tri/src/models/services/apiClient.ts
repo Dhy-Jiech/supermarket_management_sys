@@ -14,9 +14,30 @@ export class LoiApiQuanTri extends Error {
   }
 }
 
+export function layDiaChiMayChuDesktop(): string | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as { keymartDesktop?: { layDiaChiMayChu?: () => string } })
+    .keymartDesktop;
+  const url = bridge?.layDiaChiMayChu?.();
+  return url && url.trim() ? url.trim().replace(/\/+$/, '') : null;
+}
+
 export function layBaseUrlApi(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return `${desktopUrl}/api/v1`;
   const envUrl = import.meta.env?.VITE_API_URL as string | undefined;
   return (envUrl || '/api/v1').replace(/\/$/, '');
+}
+
+export function layBaseUrlWs(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return desktopUrl;
+  const envUrl = import.meta.env?.VITE_WS_URL as string | undefined;
+  if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+    return window.location.origin;
+  }
+  return '';
 }
 
 export function docTokenQuanTri(): { accessToken: string | null; refreshToken: string | null } {

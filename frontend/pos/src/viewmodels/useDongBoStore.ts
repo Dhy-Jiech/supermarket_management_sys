@@ -38,7 +38,8 @@ export const useDongBoStore = create<DongBoState>((set, get) => ({
       set({ tongSanPhamCache: kq.tongSanPham });
     });
     void get().napHangDoiTuDexie();
-    void get().dongBoDanhMuc();
+    // Tải lại toàn bộ bản chụp danh mục khi khởi động POS để xóa sạch bản ghi/ĐVT cũ đã đổi hoặc xóa trên server
+    void get().dongBoDanhMuc(true);
     void get().kiemTraKetNoiMotLan();
 
     // Heartbeat GET /suc-khoe mỗi 5 giây (SRS 4.5 điểm 1: 3 lần lỗi liên tiếp -> Offline)

@@ -8,7 +8,7 @@ import {
   dinhDangSoLuong,
   dinhDangTienVnd,
 } from '../src/models/utils/dinhDang';
-import { layMucMenuMacDinh } from '../src/views/KhungQuanTriView';
+import { CAC_MUC_MENU, layMucMenuMacDinh } from '../src/views/KhungQuanTriView';
 
 describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => {
   beforeEach(() => {
@@ -425,6 +425,78 @@ describe('Frontend Quản trị — Helpers, Phân quyền & API Client', () => 
         params: { loai: 'san-pham' },
       }),
     );
+  });
+
+  it('12. Quản trị Đơn hàng Online & Cờ Hiển thị trên Website: định tuyến menu RBAC và gọi đúng API /don-hang-online', async () => {
+    const kiemTraDonOnline = (q: string) => q === 'don_online.xu_ly';
+    expect(layMucMenuMacDinh(kiemTraDonOnline)).toBe('don-hang-online');
+    expect(layNhanTrangThai('CHO_XAC_NHAN').nhan).toBe('Chờ xác nhận');
+    expect(layNhanTrangThai('DANG_CHUAN_BI').nhan).toBe('Đang chuẩn bị');
+
+    vi.spyOn(httpClient, 'get').mockResolvedValueOnce({
+      data: {
+        danhSach: [
+          {
+            id: 'hh-web-1',
+            ma_hang: 'HH-WEB-01',
+            ten_hang: 'Gạo ST25 KeyMart 5kg',
+            hien_thi_online: false,
+            don_vi_quy_dois: [],
+          },
+        ],
+      },
+    });
+    const ds = await quanTriApi.layHangHoa();
+    expect(ds[0].hienThiOnline).toBe(false);
+
+    const patchSpy = vi.spyOn(httpClient, 'patch').mockResolvedValueOnce({
+      data: { id: 'dho-1', maDon: 'DHO-001', trangThai: 'HOAN_THANH' },
+    });
+    await quanTriApi.chuyenTrangThaiDonOnline('dho-1', { trangThaiMoi: 'HOAN_THANH' });
+    expect(patchSpy).toHaveBeenCalledWith('/don-hang-online/dho-1/trang-thai', {
+      trangThai: 'HOAN_THANH',
+    });
+
+    const postSpy = vi.spyOn(httpClient, 'post').mockResolvedValueOnce({
+      data: { id: 'dho-1', maDon: 'DHO-001', trangThaiThanhToan: 'DA_THANH_TOAN' },
+    });
+    await quanTriApi.xacNhanThanhToanTayDonOnline('dho-1', {
+      lyDo: 'Đã đối chiếu sao kê ngân hàng',
+      maThamChieuNganHang: 'FT999',
+    });
+    expect(postSpy).toHaveBeenCalledWith('/don-hang-online/dho-1/xac-nhan-thanh-toan', {
+      lyDo: 'Đã đối chiếu sao kê ngân hàng',
+      maThamChieuNganHang: 'FT999',
+    });
+  });
+
+  it('13. Trang Hướng dẫn & Thông tin hệ thống: mở cho mọi vai trò đăng nhập & gọi đúng API /suc-khoe, /ai/trang-thai', async () => {
+    const mucHuongDan = CAC_MUC_MENU.find((m) => m.key === 'huong-dan-he-thong');
+    expect(mucHuongDan).toBeDefined();
+    expect(mucHuongDan?.quyen).toEqual([]);
+
+    const getSpy = vi
+      .spyOn(httpClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          trangThai: 'OK',
+          csdl: { trangThai: 'OK' },
+          phienBanApi: '1.0.0',
+          soSuKienOutboxCho: 0,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { trangThai: 'SAN_SANG', sanSang: true },
+      });
+
+    const sk = await quanTriApi.kiemTraSucKhoeHeThong();
+    expect(getSpy).toHaveBeenCalledWith('/suc-khoe');
+    expect(sk.trangThai).toBe('OK');
+    expect(sk.csdl).toBe('OK');
+
+    const ai = await quanTriApi.layTrangThaiAiHeThong();
+    expect(getSpy).toHaveBeenCalledWith('/ai/trang-thai');
+    expect(ai.sanSang).toBe(true);
   });
 });
 

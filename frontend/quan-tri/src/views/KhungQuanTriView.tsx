@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { layNhanTrangThai } from '@sieuthi/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
 import {
   Badge,
   Button,
@@ -33,6 +34,7 @@ import {
   Clock,
   Database,
   Gift,
+  Globe,
   HelpCircle,
   Info,
   KeyRound,
@@ -49,6 +51,7 @@ import {
 } from 'lucide-react';
 import logoIcon from '@sieuthi/shared/logo/logo1.png';
 import logoChu from '@sieuthi/shared/logo/logo2.png';
+import { layBaseUrlWs } from '../models/services/apiClient';
 import { quanTriApi } from '../models/services/quanTriApi';
 import type { MucDoNghiemTrongQt, NhomThongBaoQt } from '../models/types';
 import { dinhDangNgayGioVn } from '../models/utils/dinhDang';
@@ -60,7 +63,9 @@ import {
 import { BieuTuong, NutChuyenChuDe, STROKE_WIDTH_CHUAN } from './components/BieuTuong';
 import { ChatbotWidget } from './components/ChatbotWidget';
 import { DanhMucPage } from './pages/DanhMucPage';
+import { DonHangOnlinePage } from './pages/DonHangOnlinePage';
 import { HeThongVanHanhPage } from './pages/HeThongVanHanhPage';
+import { HuongDanVaThongTinHeThongPage } from './pages/HuongDanVaThongTinHeThongPage';
 import { KhoCanDatePage } from './pages/KhoCanDatePage';
 import { MuaHangPage } from './pages/MuaHangPage';
 import {
@@ -80,7 +85,9 @@ export type MucMenu =
   | 'kiem-ke'
   | 'ca-hoa-don'
   | 'khach-hang'
-  | 'he-thong';
+  | 'don-hang-online'
+  | 'he-thong'
+  | 'huong-dan-he-thong';
 
 export interface ThietLapMucMenu {
   key: MucMenu;
@@ -97,6 +104,13 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     label: 'Tổng quan',
     moTa: 'Báo cáo trực quan hiệu suất bán hàng, nhập hàng, tồn kho và tài chính',
     quyen: ['bao_cao.ban_hang_kho', 'bao_cao.tai_chinh'],
+  },
+  {
+    key: 'don-hang-online',
+    icon: <Globe size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Đơn hàng Online',
+    moTa: 'Tiếp nhận, chuẩn bị, giao hàng và phát hành hóa đơn cho đơn đặt từ Website KeyMart',
+    quyen: ['don_online.xu_ly'],
   },
   {
     key: 'danh-muc',
@@ -154,12 +168,20 @@ export const CAC_MUC_MENU: ThietLapMucMenu[] = [
     moTa: 'Tài khoản nhân sự, lịch làm việc, cấu hình vận hành và nhật ký',
     quyen: ['tai_khoan.quan_ly', 'cau_hinh.diem_voucher'],
   },
+  {
+    key: 'huong-dan-he-thong',
+    icon: <HelpCircle size={16} strokeWidth={STROKE_WIDTH_CHUAN} />,
+    label: 'Hướng dẫn & Thông tin hệ thống',
+    moTa: 'Quy trình vận hành chuẩn, trạng thái kết nối dịch vụ và công thức báo cáo',
+    quyen: [],
+  },
 ];
 
 export function layMucMenuMacDinh(coQuyen: (ma: string) => boolean): MucMenu {
-  const allowed = CAC_MUC_MENU.find((m) =>
-    Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
-  );
+  const allowed = CAC_MUC_MENU.find((m) => {
+    if (m.key === 'huong-dan-he-thong') return false;
+    return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
+  });
   return allowed ? allowed.key : 'tong-quan';
 }
 
@@ -171,7 +193,41 @@ function layChuCaiDau(hoTen?: string | null): string {
 }
 
 export const KhungQuanTriView: React.FC = () => {
+  const queryClient = useQueryClient();
   const { nguoiDung, dangXuat, coQuyen } = useAuthQuanTri();
+  const coQuyenDonOnline = coQuyen('don_online.xu_ly');
+
+  const thongKeDonOnlineQuery = useQuery({
+    queryKey: ['don-hang-online', 'thong-ke-nhanh'],
+    queryFn: () => quanTriApi.layThongKeNhanhDonOnline(),
+    enabled: coQuyenDonOnline,
+    refetchInterval: 20_000,
+  });
+
+  useEffect(() => {
+    if (!nguoiDung?.chiNhanhId || !coQuyenDonOnline) return;
+    const baseWs = layBaseUrlWs();
+    const socket = io(baseWs ? `${baseWs}/ws` : '/ws', { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      socket.emit('tham-gia-chi-nhanh', { chiNhanhId: nguoiDung.chiNhanhId });
+    });
+    socket.on('don-online.moi', (payload?: { maDon?: string; hoTenNguoiNhan?: string }) => {
+      message.info(
+        payload?.maDon
+          ? `Có đơn hàng Online mới #${payload.maDon} từ ${payload.hoTenNguoiNhan || 'khách hàng'}!`
+          : 'Có đơn hàng Online mới từ Website KeyMart!',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['don-hang-online'] });
+      void queryClient.invalidateQueries({ queryKey: ['thong-bao-header'] });
+    });
+    socket.on('don-online.cap-nhat', () => {
+      void queryClient.invalidateQueries({ queryKey: ['don-hang-online'] });
+      void queryClient.invalidateQueries({ queryKey: ['thong-bao-header'] });
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [nguoiDung?.chiNhanhId, coQuyenDonOnline, queryClient]);
   const [mucDangChon, setMucDangChon] = useState<MucMenu>(() => layMucMenuMacDinh(coQuyen));
   const [sidebarThuGon, setSidebarThuGon] = useState<boolean>(() => {
     try {
@@ -196,6 +252,7 @@ export const KhungQuanTriView: React.FC = () => {
   useEffect(() => {
     const hopLe = CAC_MUC_MENU.some((m) => {
       if (m.key !== mucDangChon) return false;
+      if (Array.isArray(m.quyen) && m.quyen.length === 0) return true;
       return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
     });
     if (!hopLe) {
@@ -212,7 +269,6 @@ export const KhungQuanTriView: React.FC = () => {
   const [mucDoDangChon, setMucDoDangChon] = useState<'TAT_CA' | MucDoNghiemTrongQt>('TAT_CA');
   const [chiChuaDoc, setChiChuaDoc] = useState(false);
   const [moTaiKhoanCaNhan, setMoTaiKhoanCaNhan] = useState(false);
-  const [moTroGiup, setMoTroGiup] = useState(false);
   const [dangXuatFile, setDangXuatFile] = useState(false);
   const [formDoiMk] = Form.useForm();
 
@@ -271,9 +327,10 @@ export const KhungQuanTriView: React.FC = () => {
   );
 
   const danhSachMenuDuocPhep = useMemo(() => {
-    const loc = CAC_MUC_MENU.filter((m) =>
-      Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen),
-    );
+    const loc = CAC_MUC_MENU.filter((m) => {
+      if (Array.isArray(m.quyen) && m.quyen.length === 0) return true;
+      return Array.isArray(m.quyen) ? m.quyen.some((q) => coQuyen(q)) : coQuyen(m.quyen);
+    });
     return loc.length > 0 ? loc : CAC_MUC_MENU;
   }, [coQuyen]);
 
@@ -311,31 +368,31 @@ export const KhungQuanTriView: React.FC = () => {
   const menuChiaSeXuat: MenuProps['items'] = [
     ...(coQuyen('bao_cao.ban_hang_kho')
       ? [
-          {
-            key: 'xuat-dt-xlsx',
-            label: 'Xuất Doanh thu (Excel .xlsx)',
-            onClick: () => void xuLyXuatNhanh('doanh-thu', 'xlsx'),
-          },
-          {
-            key: 'xuat-dt-pdf',
-            label: 'Xuất Doanh thu (PDF)',
-            onClick: () => void xuLyXuatNhanh('doanh-thu', 'pdf'),
-          },
-          {
-            key: 'xuat-kho-xlsx',
-            label: 'Xuất Tồn kho (Excel .xlsx)',
-            onClick: () => void xuLyXuatNhanh('kho', 'xlsx'),
-          },
-        ]
+        {
+          key: 'xuat-dt-xlsx',
+          label: 'Xuất Doanh thu (Excel .xlsx)',
+          onClick: () => void xuLyXuatNhanh('doanh-thu', 'xlsx'),
+        },
+        {
+          key: 'xuat-dt-pdf',
+          label: 'Xuất Doanh thu (PDF)',
+          onClick: () => void xuLyXuatNhanh('doanh-thu', 'pdf'),
+        },
+        {
+          key: 'xuat-kho-xlsx',
+          label: 'Xuất Tồn kho (Excel .xlsx)',
+          onClick: () => void xuLyXuatNhanh('kho', 'xlsx'),
+        },
+      ]
       : []),
     ...(coQuyen('bao_cao.tai_chinh')
       ? [
-          {
-            key: 'xuat-tc-pdf',
-            label: 'Xuất Tài chính Lãi/Lỗ (PDF)',
-            onClick: () => void xuLyXuatNhanh('tai-chinh', 'pdf'),
-          },
-        ]
+        {
+          key: 'xuat-tc-pdf',
+          label: 'Xuất Tài chính Lãi/Lỗ (PDF)',
+          onClick: () => void xuLyXuatNhanh('tai-chinh', 'pdf'),
+        },
+      ]
       : []),
     { type: 'divider' as const },
     {
@@ -354,7 +411,10 @@ export const KhungQuanTriView: React.FC = () => {
 
   // Tách danh sách menu được phép thành 2 nhóm gọn gàng cho Sidebar dọc: MENU CHÍNH & HỆ THỐNG
   const menuChinh = useMemo(
-    () => danhSachMenuDuocPhep.filter((m) => m.key !== 'he-thong'),
+    () =>
+      danhSachMenuDuocPhep.filter(
+        (m) => m.key !== 'he-thong' && m.key !== 'huong-dan-he-thong',
+      ),
     [danhSachMenuDuocPhep],
   );
   const menuHeThong = useMemo(
@@ -366,6 +426,8 @@ export const KhungQuanTriView: React.FC = () => {
     switch (mucDangChon) {
       case 'tong-quan':
         return <TongQuanPage onChuyenMuc={setMucDangChon} />;
+      case 'don-hang-online':
+        return <DonHangOnlinePage />;
       case 'danh-muc':
         return <DanhMucPage />;
       case 'mua-hang':
@@ -387,6 +449,8 @@ export const KhungQuanTriView: React.FC = () => {
         return <KhachHangPage />;
       case 'he-thong':
         return <HeThongVanHanhPage />;
+      case 'huong-dan-he-thong':
+        return <HuongDanVaThongTinHeThongPage />;
     }
   };
 
@@ -406,13 +470,17 @@ export const KhungQuanTriView: React.FC = () => {
     }
   };
 
-  const moTrangThongBao = (thongBao?: { id: string; daXem: boolean }) => {
+  const moTrangThongBao = (thongBao?: { id: string; daXem: boolean; loai?: string }) => {
     setMoThongBao(false);
-    setTabKhoMacDinh('canh-bao');
-    setThongBaoNoiBatId(thongBao?.id ?? null);
     if (thongBao && !thongBao.daXem) {
       danhDauDaXem.mutate(thongBao.id);
     }
+    if (thongBao?.loai === 'DON_ONLINE_MOI' && mucCoQuyenSet.has('don-hang-online')) {
+      setMucDangChon('don-hang-online');
+      return;
+    }
+    setTabKhoMacDinh('canh-bao');
+    setThongBaoNoiBatId(thongBao?.id ?? null);
     if (mucCoQuyenSet.has('kho-can-date')) {
       setMucDangChon('kho-can-date');
     } else {
@@ -576,13 +644,12 @@ export const KhungQuanTriView: React.FC = () => {
                     marginBottom: 4,
                     borderLeft: item.daXem
                       ? '3px solid transparent'
-                      : `3px solid ${
-                          item.mucDoNghiemTrong === 'KHAN_CAP'
-                            ? 'var(--ds-danger)'
-                            : item.mucDoNghiemTrong === 'CANH_BAO'
-                              ? 'var(--ds-warning)'
-                              : 'var(--ds-accent)'
-                        }`,
+                      : `3px solid ${item.mucDoNghiemTrong === 'KHAN_CAP'
+                        ? 'var(--ds-danger)'
+                        : item.mucDoNghiemTrong === 'CANH_BAO'
+                          ? 'var(--ds-warning)'
+                          : 'var(--ds-accent)'
+                      }`,
                   }}
                   actions={[
                     item.daXem ? (
@@ -814,15 +881,21 @@ export const KhungQuanTriView: React.FC = () => {
           <div className="qt-sidebar-section">
             {!sidebarThuGon && <div className="qt-sidebar-section-title">MENU CHÍNH</div>}
             <div className="qt-sidebar-group">
-              {menuChinh.map((item) =>
-                renderMucSidebar(
+              {menuChinh.map((item) => {
+                const soDonCanXuLy =
+                  item.key === 'don-hang-online'
+                    ? (thongKeDonOnlineQuery.data?.canXuLy ?? 0)
+                    : 0;
+                const nhanHienThi =
+                  soDonCanXuLy > 0 ? `${item.label} (${soDonCanXuLy})` : item.label;
+                return renderMucSidebar(
                   item.key,
                   item.icon,
-                  item.label,
+                  nhanHienThi,
                   item.key === mucDangChon,
                   () => setMucDangChon(item.key),
-                ),
-              )}
+                );
+              })}
             </div>
           </div>
 
@@ -839,11 +912,11 @@ export const KhungQuanTriView: React.FC = () => {
                 ),
               )}
               {renderMucSidebar(
-                'tro-giup',
+                'huong-dan-he-thong',
                 <HelpCircle size={17} strokeWidth={STROKE_WIDTH_CHUAN} />,
-                'Trợ giúp',
-                false,
-                () => setMoTroGiup(true),
+                'Hướng dẫn & Hệ thống',
+                mucDangChon === 'huong-dan-he-thong',
+                () => setMucDangChon('huong-dan-he-thong'),
               )}
             </div>
           </div>
@@ -1034,33 +1107,6 @@ export const KhungQuanTriView: React.FC = () => {
             </Space>
           </Form.Item>
         </Form>
-      </Modal>
-
-      {/* Modal Trợ giúp nhanh */}
-      <Modal
-        open={moTroGiup}
-        title="Trợ giúp & Hướng dẫn nhanh Cổng Quản trị"
-        footer={
-          <Button type="primary" onClick={() => setMoTroGiup(false)}>
-            Đã hiểu
-          </Button>
-        }
-        onCancel={() => setMoTroGiup(false)}
-      >
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Thanh điều hướng phía trên:</strong> Chuyển nhanh giữa các phân hệ theo đúng quyền được cấp.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Thanh công cụ dọc bên trái:</strong> Truy cập 1 chạm tới Nhiệm vụ/Ca, Nhập hàng, Kiểm kê, Lịch làm việc, Báo cáo và Cài đặt.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Xuất báo cáo &amp; Chế độ Sáng/Tối:</strong> Dùng nút <em>Chia sẻ / Xuất báo cáo</em> và nút biểu tượng Mặt trời / Mặt trăng ở góc trên bên phải.
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <strong>Trợ lý AI:</strong> Bấm nút chatbot ở góc dưới bên phải để hỏi nhanh doanh thu, tồn kho FEFO, công nợ NCC hoặc khuyến mãi.
-          </Typography.Paragraph>
-        </Space>
       </Modal>
 
       <ChatbotWidget />

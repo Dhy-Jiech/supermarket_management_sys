@@ -81,3 +81,21 @@ Tài liệu này tổng hợp toàn bộ các quyết định kỹ thuật và n
   - Xây dựng theo mẫu Hexagonal Port `DichVuThongBao`.
   - Cung cấp sẵn `AdapterMockThongBao` (ghi log console / lưu bảng tạm) cho môi trường dev và test. Khi có nhà cung cấp thật (như Twilio, SendGrid, ZNS, Viettel), chỉ cần thêm adapter mới mà không ảnh hưởng logic lõi.
 => chốt theo đề xuất ✅
+
+### 12. D-Online-01..07: Quy tắc nghiệp vụ Kênh Bán Hàng Online (`frontend/web` & `DonHangOnline`)
+- **Chốt trực tiếp với Chủ dự án (27/11/2026):**
+  1. **Giữ tồn mềm & Trừ kho FEFO khi Hoàn thành (`D-Online-01`)**: Khi khách đặt đơn online (`CHO_XAC_NHAN`, `DANG_CHUAN_BI`, `DANG_GIAO`), hệ thống khóa giữ chỗ mềm (`tonDangGiuOnline`) trên cả Storefront lẫn quầy POS; chỉ trừ lô vật lý `LoHang` theo FEFO (`SELECT ... FOR UPDATE`) và ghi `BienDongTon` + tạo `HoaDon` khi đơn chuyển sang `HOAN_THANH`. Hủy đơn (`DA_HUY`) nhả ngay lượng giữ chỗ mà không làm bẩn sổ cái `bien_dong_ton`.
+  2. **Tách biệt két tiền mặt Ca POS (`D-Online-02`)**: `HoaDon.ca_id` cho phép `NULL` đối với `kenh_ban = 'ONLINE'` (`may_id = 'WEB-ONLINE'`), giúp đơn online hoàn thành 24/7 không phụ thuộc ca thu ngân POS và không làm lệch đối soát mù két tiền mặt tại quầy, nhưng vẫn tổng hợp 100% vào Báo cáo Doanh thu, AOV, Giá vốn & Lãi lỗ P&L.
+  3. **Phí vận chuyển theo Cấu hình (`D-Online-03`)**: Đọc từ `CauHinh` (`online.phi_giao_hang = 15000`, miễn phí `0 đ` khi đơn đạt `online.mien_phi_giao_tu = 200000` hoặc chọn `NHAN_TAI_QUAY`), hạch toán minh bạch trên cả `DonHangOnline.phi_giao_hang` và `HoaDon.phi_giao_hang`.
+  4. **Đặt hàng không mật khẩu & Tích điểm tự động theo SĐT (`D-Online-04`)**: Khách đặt nhanh bằng Họ tên + SĐT; khi `HOAN_THANH` tự khớp/tạo `KhachHang` theo SĐT chuẩn hóa để cộng điểm `KeyClub` (`LichSuDiem`). Tra cứu đơn bắt buộc khớp đồng thời `maDon + soDienThoai`.
+  5. **SePay VietQR Webhook & Xác nhận tay dự phòng (`D-Online-05`)**: Webhook SePay khớp nội dung CK tự động chuyển `DA_THANH_TOAN` và đẩy đơn `CHO_XAC_NHAN → DANG_CHUAN_BI`; Quản trị có nút xác nhận thanh toán thủ công kèm bắt buộc `lyDo`.
+  6. **Phân quyền & Quy tắc hủy đơn (`D-Online-06`)**: Mã quyền `@Quyen('don_online.xu_ly')` cấp cho cả `QUAN_LY` và `NHAN_VIEN`. Khách chỉ được tự hủy trên Web khi đơn còn ở `CHO_XAC_NHAN` và chưa thanh toán.
+  7. **Đồng bộ thiết kế Google Stitch & Dữ liệu thật (`D-Online-07`)**: Loại bỏ toàn bộ dữ liệu giả lập khỏi mẫu Stitch (ví ảo, bản đồ GPS giả, đánh giá ảo), chạy độc lập `frontend/web` tại cổng `5175`.
+=> chốt theo đề xuất ✅
+
+### 13. D-Desktop-01: Đóng gói Ứng dụng Desktop Windows bằng Electron (`apps/desktop`)
+- **Chốt trực tiếp với Chủ dự án (03/12/2026):**
+  - Chuyển phương án đóng gói Desktop từ Tauri (SRS v0.1) sang **Electron + `electron-builder`** (`apps/desktop`, tên ứng dụng **`KeyMart POS & Quản Trị`**) để đóng gói chung **2 ứng dụng nội bộ `frontend/pos` và `frontend/quan-tri`** thành file **Portable `.exe`** (`KeyMart-POS-QuanTri-Portable-0.1.0.exe`), **tuyệt đối không đóng gói lẫn `frontend/web`**.
+  - Khởi động mở sẵn **2 cửa sổ song song** (POS & Cổng Quản Trị), dùng custom protocol `keymart://pos/` và `keymart://quan-tri/` (secure context, proxy `/uploads/...` sang Backend, SPA reload fallback).
+  - Cấu hình `API Base URL` linh hoạt qua `config.json` (và cửa sổ *Cấu hình máy chủ Backend* trong Menu Electron) không cần build lại `.exe`; in hóa đơn qua hộp thoại in Windows (`Ctrl+P` / `window.print`).
+=> chốt theo đề xuất ✅

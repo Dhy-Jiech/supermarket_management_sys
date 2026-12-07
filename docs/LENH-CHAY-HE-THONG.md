@@ -24,6 +24,12 @@ pnpm --filter backend prisma:seed
 
 # Nạp dữ liệu vận hành mẫu đầy đủ cho toàn bộ báo cáo 4 tab & chức năng (15 SP, 6 nhóm, lô FEFO + cận/hết hạn, 4 NCC đa liên kết, 6 PO, 5 phiếu nhận, 2 phiếu trả, 4 ca, 19 hóa đơn phủ 14 ngày/7 thứ, đổi trả, 2 đợt kiểm kê & điều chỉnh, 2 phiếu hủy, 8 thông báo, nhật ký — chạy lặp không trùng)
 pnpm --filter backend prisma:seed:demo
+
+# Tự động điền ảnh hàng loạt từ Open Food Facts cho các sản phẩm đang hoạt động chưa có ảnh (kèm thống kê; SP không có trên OFF giữ null để tự hiện ảnh dự phòng theo Danh mục)
+pnpm --filter backend run backfill:product-images
+
+# (Tùy chọn) Vừa quét Open Food Facts vừa tải file ảnh về lưu nội bộ trong backend/uploads/products/
+pnpm --filter backend run backfill:product-images -- --download
 ```
 
 ### Reset / Xóa sạch toàn bộ dữ liệu CSDL (Cẩn trọng: xóa vĩnh viễn dữ liệu hiện tại)
@@ -53,6 +59,9 @@ pnpm --filter pos dev
 
 # Terminal 3 — Frontend Cổng Quản trị (http://localhost:5174)
 pnpm --filter quan-tri dev
+
+# Terminal 4 — Frontend Cổng website (http://localhost:5175)
+pnpm --filter  web dev
 ```
 
 ### Terminal 4 (Tùy chọn) — Lắng nghe chuyển khoản QR SePay về Localhost

@@ -81,16 +81,26 @@ export class SepayAdapter implements DichVuThanhToan {
       });
     }
 
-    const maGiaoDich = String(
-      body?.id || body?.referenceCode || body?.maGiaoDich || '',
+    const maGdGoc = String(
+      body?.id ?? body?.referenceCode ?? body?.maGiaoDich ?? '',
     ).trim();
+    const maGiaoDich =
+      maGdGoc ||
+      `SEPAY-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     const soTien = Number(body?.transferAmount ?? body?.soTien ?? 0);
-    const noiDung = String(body?.content ?? body?.noiDung ?? '').trim();
+    const maThanhToan = String(body?.code ?? '').trim() || null;
+    const noiDungGoc = String(body?.content ?? body?.noiDung ?? '').trim();
+    const moTa = String(body?.description ?? '').trim() || null;
+    const noiDung = noiDungGoc || maThanhToan || moTa || '';
     const transferType = String(
       body?.transferType ?? body?.loaiGiaoDich ?? 'in',
     ).toLowerCase();
     const loaiGiaoDich: 'VAO' | 'RA' =
       transferType === 'in' || transferType === 'vao' ? 'VAO' : 'RA';
+
+    this.logger.log(
+      `[SePay Webhook] Xác thực OK | maGD=${maGiaoDich} | loai=${loaiGiaoDich} | soTien=${Math.round(soTien)} | code="${maThanhToan ?? ''}" | content="${noiDung}"`,
+    );
 
     return {
       maGiaoDich,
@@ -99,6 +109,8 @@ export class SepayAdapter implements DichVuThanhToan {
         : new Date(),
       taiKhoan: String(body?.accountNumber || this.taiKhoan),
       noiDung,
+      maThanhToan,
+      moTa,
       soTien: Math.round(soTien),
       loaiGiaoDich,
     };

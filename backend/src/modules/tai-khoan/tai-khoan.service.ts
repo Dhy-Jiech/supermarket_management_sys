@@ -20,7 +20,7 @@ import {
   DatLaiMatKhauDto,
   TaoLichLamViecDto,
 } from './dto/tai-khoan.dto';
-import { TrangThaiTaiKhoan } from '@prisma/client';
+import { TrangThaiCa, TrangThaiTaiKhoan } from '@prisma/client';
 
 @Injectable()
 export class TaiKhoanService {
@@ -273,8 +273,37 @@ export class TaiKhoanService {
 
   /**
    * Đăng xuất (FR-TK-02)
+   * Nếu gọi từ máy POS (có header X-May-Id) và nhân viên đang có ca mở (DANG_MO),
+   * bắt buộc kết ca trước khi đăng xuất (409 DANG_MO_CA).
    */
-  async dangXuat(taiKhoanId: string) {
+  async dangXuat(taiKhoanId: string, mayId?: string) {
+    const maMayChuan = mayId?.trim();
+    if (maMayChuan) {
+      const caDangMo = await this.prisma.caLamViec.findFirst({
+        where: {
+          nhan_vien_id: taiKhoanId,
+          trang_thai: TrangThaiCa.DANG_MO,
+          da_xoa_luc: null,
+        },
+        select: {
+          id: true,
+          ma_ca: true,
+          may_id: true,
+        },
+        orderBy: { thoi_gian_mo: 'desc' },
+      });
+
+      if (caDangMo) {
+        throw new ConflictException({
+          maLoi: 'DANG_MO_CA',
+          caId: caDangMo.id,
+          maCa: caDangMo.ma_ca,
+          mayId: caDangMo.may_id,
+          thongDiep: `Bạn đang trong ca làm việc (${caDangMo.ma_ca}). Vui lòng thực hiện kết ca trước khi đăng xuất.`,
+        });
+      }
+    }
+
     await this.prisma.phienLamMoi.updateMany({
       where: { tai_khoan_id: taiKhoanId, thu_hoi: false },
       data: { thu_hoi: true },

@@ -384,6 +384,7 @@ describe('Hoàn thiện Vận hành: Sức khỏe hệ thống GET /suc-khoe, Đ
         false,
         undefined,
         'critical',
+        200,
       );
       expect(locCritical.some((c) => c.id === cbKho.id)).toBe(true);
       expect(locCritical.every((c) => c.severity === 'critical')).toBe(true);

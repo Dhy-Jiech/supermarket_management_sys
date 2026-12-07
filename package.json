@@ -6,7 +6,10 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
-    "lint": "pnpm -r run lint"
+    "lint": "pnpm -r run lint",
+    "desktop:dev": "pnpm --filter @sieuthi/desktop run dev",
+    "desktop:build": "pnpm --filter @sieuthi/shared run build && pnpm --filter pos run build && pnpm --filter quan-tri run build && pnpm --filter @sieuthi/desktop run build",
+    "desktop:pack:win": "pnpm --filter @sieuthi/shared run build && pnpm --filter pos run build && pnpm --filter quan-tri run build && pnpm --filter @sieuthi/desktop run pack:win"
   },
   "devDependencies": {
     "prettier": "^3.4.2",

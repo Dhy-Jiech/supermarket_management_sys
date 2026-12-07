@@ -140,6 +140,37 @@ enum LoaiCanhBao {
   GIAO_DICH_KHONG_KHOP
   BO_SUNG_SAU_KET_CA
   LECH_DIEM
+  DON_ONLINE_MOI
+}
+
+enum KenhBanHang {
+  POS
+  ONLINE
+}
+
+enum HinhThucNhanHangOnline {
+  GIAO_TAN_NOI
+  NHAN_TAI_QUAY
+}
+
+enum PhuongThucThanhToanOnline {
+  COD
+  SEPAY_QR
+}
+
+enum TrangThaiDonHangOnline {
+  CHO_XAC_NHAN
+  DANG_CHUAN_BI
+  DANG_GIAO
+  HOAN_THANH
+  DA_HUY
+}
+
+enum TrangThaiThanhToanOnline {
+  CHUA_THANH_TOAN
+  CHO_THANH_TOAN
+  DA_THANH_TOAN
+  HOAN_TIEN
 }
 
 enum NhomThongBao {
@@ -230,6 +261,8 @@ model ChiNhanh {
   anh_hang_lois    AnhHangLoi[]
   su_kien_outboxs  SuKienOutbox[]
   phien_tro_chuyens PhienTroChuyen[]
+  don_hang_onlines DonHangOnline[]
+  chi_tiet_don_hang_onlines ChiTietDonHangOnline[]
 
   @@map("chi_nhanh")
 }
@@ -315,6 +348,8 @@ model TaiKhoan {
   phieu_doi_tra_duyets PhieuDoiTra[]    @relation("NguoiDuyetDoiTra")
   lich_su_diems       LichSuDiem[]
   phien_tro_chuyens   PhienTroChuyen[]
+  don_hang_online_xu_lys DonHangOnline[] @relation("NguoiXuLyDonOnline")
+  don_hang_online_huys   DonHangOnline[] @relation("NguoiHuyDonOnline")
 
   @@map("tai_khoan")
 }
@@ -547,6 +582,7 @@ model HangHoa {
   ten_khong_dau        String    @db.VarChar(255)
   ma_vach              String?   @db.VarChar(50) // Mã vạch đơn vị cơ sở
   hinh_anh             String?   @db.Text
+  hien_thi_online      Boolean   @default(true)
   loai_hang            LoaiHang  @default(THUONG)
   don_vi_co_so         String    @db.VarChar(50)
   ton_toi_thieu        Decimal   @default(0) @db.Decimal(12, 3)
@@ -577,6 +613,7 @@ model HangHoa {
   chi_tiet_dieu_chinhs ChiTietDieuChinh[]
   dong_soat_hans      DongSoatHan[]
   chi_tiet_hoa_dons   ChiTietHoaDon[]
+  chi_tiet_don_hang_onlines ChiTietDonHangOnline[]
 
   @@index([ma_hang])
   @@index([ten_khong_dau])
@@ -604,6 +641,7 @@ model DonViQuyDoi {
 
   lich_su_doi_gias     LichSuDoiGia[]
   chi_tiet_hoa_dons    ChiTietHoaDon[]
+  chi_tiet_don_hang_onlines ChiTietDonHangOnline[]
 
   @@index([ma_vach])
   @@map("don_vi_quy_doi")
@@ -704,6 +742,8 @@ model KhuyenMai {
   lo_hang   LoHang?   @relation(fields: [lo_hang_id], references: [id])
 
   chi_tiet_hoa_dons ChiTietHoaDon[]
+  don_hang_onlines  DonHangOnline[]
+  chi_tiet_don_hang_onlines ChiTietDonHangOnline[]
 
   @@index([ma_km])
   @@map("khuyen_mai")
@@ -1239,8 +1279,11 @@ model HoaDon {
   ma_hd              String          @unique @db.VarChar(50)
   thoi_gian          DateTime        @default(now()) @db.Timestamptz
   nguoi_ban_id       String          @db.Uuid
-  ca_id              String          @db.Uuid
+  ca_id              String?         @db.Uuid
   may_id             String          @db.VarChar(50)
+  kenh_ban           KenhBanHang     @default(POS)
+  phi_giao_hang      BigInt          @default(0)
+  don_hang_online_id String?         @unique @db.Uuid
   khach_hang_id      String?         @db.Uuid
   tong_tien          BigInt          @default(0)
   tien_giam          BigInt          @default(0)
@@ -1258,12 +1301,13 @@ model HoaDon {
   tao_boi            String?         @db.VarChar(100)
   phien_ban          Int             @default(1)
 
-  chi_nhanh   ChiNhanh    @relation(fields: [chi_nhanh_id], references: [id])
-  nguoi_ban   TaiKhoan    @relation("NguoiBan", fields: [nguoi_ban_id], references: [id])
-  nguoi_huy   TaiKhoan?   @relation("NguoiHuy", fields: [huy_boi_id], references: [id])
-  ca          CaLamViec   @relation(fields: [ca_id], references: [id])
-  khach_hang  KhachHang?  @relation(fields: [khach_hang_id], references: [id])
-  muc_voucher MucVoucher? @relation(fields: [muc_voucher_id], references: [id])
+  chi_nhanh       ChiNhanh       @relation(fields: [chi_nhanh_id], references: [id])
+  nguoi_ban       TaiKhoan       @relation("NguoiBan", fields: [nguoi_ban_id], references: [id])
+  nguoi_huy       TaiKhoan?      @relation("NguoiHuy", fields: [huy_boi_id], references: [id])
+  ca              CaLamViec?     @relation(fields: [ca_id], references: [id])
+  don_hang_online DonHangOnline? @relation(fields: [don_hang_online_id], references: [id])
+  khach_hang      KhachHang?     @relation(fields: [khach_hang_id], references: [id])
+  muc_voucher     MucVoucher?    @relation(fields: [muc_voucher_id], references: [id])
 
   chi_tiet_hoa_dons ChiTietHoaDon[]
   thanh_toans       ThanhToan[]
@@ -1360,15 +1404,17 @@ model ChuyenKhoanQR {
   may_id             String      @db.VarChar(50)
   thanh_toan_id      String?     @db.Uuid
   hoa_don_id         String?     @db.Uuid
+  don_hang_online_id String?     @db.Uuid
   du_lieu_hoa_don    Json?
   tao_luc            DateTime    @default(now()) @db.Timestamptz
   cap_nhat_luc       DateTime    @updatedAt @db.Timestamptz
   tao_boi            String?     @db.VarChar(100)
   phien_ban          Int         @default(1)
 
-  chi_nhanh       ChiNhanh   @relation(fields: [chi_nhanh_id], references: [id])
-  nguoi_xac_nhan  TaiKhoan?  @relation(fields: [nguoi_xac_nhan_id], references: [id])
-  thanh_toan      ThanhToan? @relation(fields: [thanh_toan_id], references: [id])
+  chi_nhanh       ChiNhanh       @relation(fields: [chi_nhanh_id], references: [id])
+  nguoi_xac_nhan  TaiKhoan?      @relation(fields: [nguoi_xac_nhan_id], references: [id])
+  thanh_toan      ThanhToan?     @relation(fields: [thanh_toan_id], references: [id])
+  don_hang_online DonHangOnline? @relation(fields: [don_hang_online_id], references: [id])
 
   @@map("chuyen_khoan_qr")
 }
@@ -1457,6 +1503,7 @@ model KhachHang {
   hoa_dons      HoaDon[]
   lich_su_diems LichSuDiem[]
   giu_diems     GiuDiem[]
+  don_hang_onlines DonHangOnline[]
 
   @@index([ma_kh])
   @@index([chi_nhanh_id, so_dien_thoai])
@@ -1616,4 +1663,89 @@ model TinNhanTroChuyen {
 
   @@index([phien_id, tao_luc])
   @@map("tin_nhan_tro_chuyen")
+}
+
+// ==============================================================================
+// 9. KÊNH BÁN HÀNG ONLINE (DON_HANG_ONLINE, CHI_TIET_DON_HANG_ONLINE)
+// ==============================================================================
+
+model DonHangOnline {
+  id                     String                    @id @default(uuid()) @db.Uuid
+  chi_nhanh_id           String                    @db.Uuid
+  ma_don                 String                    @unique @db.VarChar(50)
+  khach_hang_id          String?                   @db.Uuid
+  ho_ten_nguoi_nhan      String                    @db.VarChar(120)
+  so_dien_thoai          String                    @db.VarChar(20)
+  hinh_thuc_nhan         HinhThucNhanHangOnline    @default(GIAO_TAN_NOI)
+  dia_chi_giao           String?                   @db.VarChar(500)
+  ngay_muon_nhan         String?                   @db.VarChar(10)
+  khung_gio_nhan         String?                   @db.VarChar(100)
+  ghi_chu                String?                   @db.Text
+  phuong_thuc_thanh_toan PhuongThucThanhToanOnline @default(COD)
+  trang_thai             TrangThaiDonHangOnline    @default(CHO_XAC_NHAN)
+  trang_thai_thanh_toan  TrangThaiThanhToanOnline  @default(CHUA_THANH_TOAN)
+  tam_tinh_goc           BigInt                    @default(0)
+  giam_gia_dong          BigInt                    @default(0)
+  giam_gia_hoa_don       BigInt                    @default(0)
+  tong_giam_gia          BigInt                    @default(0)
+  phi_giao_hang          BigInt                    @default(0)
+  tong_thanh_toan        BigInt                    @default(0)
+  khuyen_mai_hoa_don_id  String?                   @db.Uuid
+  ma_khuyen_mai          String?                   @db.VarChar(50)
+  xac_nhan_luc           DateTime?                 @db.Timestamptz
+  giao_hang_luc          DateTime?                 @db.Timestamptz
+  hoan_thanh_luc         DateTime?                 @db.Timestamptz
+  huy_luc                DateTime?                 @db.Timestamptz
+  ly_do_huy              String?                   @db.Text
+  nguoi_xu_ly_id         String?                   @db.Uuid
+  nguoi_huy_id           String?                   @db.Uuid
+  tao_luc                DateTime                  @default(now()) @db.Timestamptz
+  cap_nhat_luc           DateTime                  @updatedAt @db.Timestamptz
+  tao_boi                String?                   @db.VarChar(100)
+  phien_ban              Int                       @default(1)
+
+  chi_nhanh          ChiNhanh    @relation(fields: [chi_nhanh_id], references: [id])
+  khach_hang         KhachHang?  @relation(fields: [khach_hang_id], references: [id])
+  khuyen_mai_hoa_don KhuyenMai?  @relation(fields: [khuyen_mai_hoa_don_id], references: [id])
+  nguoi_xu_ly        TaiKhoan?   @relation("NguoiXuLyDonOnline", fields: [nguoi_xu_ly_id], references: [id])
+  nguoi_huy          TaiKhoan?   @relation("NguoiHuyDonOnline", fields: [nguoi_huy_id], references: [id])
+
+  chi_tiets         ChiTietDonHangOnline[]
+  chuyen_khoan_qrs  ChuyenKhoanQR[]
+  hoa_don           HoaDon?
+
+  @@index([chi_nhanh_id, trang_thai, tao_luc])
+  @@index([so_dien_thoai])
+  @@map("don_hang_online")
+}
+
+model ChiTietDonHangOnline {
+  id                  String   @id @default(uuid()) @db.Uuid
+  chi_nhanh_id        String   @db.Uuid
+  don_hang_online_id  String   @db.Uuid
+  hang_hoa_id         String   @db.Uuid
+  don_vi_id           String   @db.Uuid
+  ten_hang_snapshot   String   @db.VarChar(255)
+  ten_don_vi_snapshot String   @db.VarChar(50)
+  so_luong            Decimal  @db.Decimal(12, 3)
+  he_so_quy_doi       Decimal  @default(1) @db.Decimal(12, 3)
+  so_luong_quy_doi    Decimal  @db.Decimal(12, 3)
+  don_gia_goc         BigInt   @default(0)
+  tien_giam_dong      BigInt   @default(0)
+  thanh_tien          BigInt   @default(0)
+  khuyen_mai_id       String?  @db.Uuid
+  tao_luc             DateTime @default(now()) @db.Timestamptz
+  cap_nhat_luc        DateTime @updatedAt @db.Timestamptz
+  tao_boi             String?  @db.VarChar(100)
+  phien_ban           Int      @default(1)
+
+  chi_nhanh       ChiNhanh      @relation(fields: [chi_nhanh_id], references: [id])
+  don_hang_online DonHangOnline @relation(fields: [don_hang_online_id], references: [id], onDelete: Cascade)
+  hang_hoa        HangHoa       @relation(fields: [hang_hoa_id], references: [id])
+  don_vi          DonViQuyDoi   @relation(fields: [don_vi_id], references: [id])
+  khuyen_mai      KhuyenMai?    @relation(fields: [khuyen_mai_id], references: [id])
+
+  @@index([don_hang_online_id])
+  @@index([hang_hoa_id])
+  @@map("chi_tiet_don_hang_online")
 }

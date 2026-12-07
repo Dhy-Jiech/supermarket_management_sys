@@ -8,7 +8,7 @@ import { PosBanHangView } from './views/PosBanHangView';
 export const App: React.FC = () => {
   const laTrangQuetDienThoai =
     typeof window !== 'undefined' &&
-    window.location.pathname.startsWith('/mobile-scanner');
+    window.location.pathname.includes('/mobile-scanner');
 
   const { nguoiDung, khoiPhucPhien } = useAuthCaStore();
   const khoiTaoChuDe = useChuDePosStore((s) => s.khoiTaoChuDe);

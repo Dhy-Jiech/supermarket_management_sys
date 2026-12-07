@@ -277,8 +277,8 @@ export class BaoCaoService {
       }
       if (nhom === 'ca') {
         return {
-          khoa: hd.ca_id,
-          ten: hd.ca?.ma_ca || hd.ca_id,
+          khoa: hd.ca_id || 'KENH_ONLINE',
+          ten: hd.ca?.ma_ca || 'Kênh Online (Website)',
         };
       }
       if (nhom === 'nhanVien') {
@@ -301,7 +301,8 @@ export class BaoCaoService {
           ? tongThanhToan
           : Math.max(
               0,
-              Number(hd.tong_tien) -
+              Number(hd.tong_tien) +
+                Number((hd as any).phi_giao_hang ?? 0n) -
                 Number(hd.tien_giam) -
                 Number(hd.tien_giam_voucher),
             );
@@ -372,7 +373,7 @@ export class BaoCaoService {
       if (nhom === 'gio') {
         khoa = `${pdt.thoi_gian.getHours().toString().padStart(2, '0')}:00`;
       } else if (nhom === 'ca' && pdt.hoa_don_goc) {
-        khoa = pdt.hoa_don_goc.ca_id;
+        khoa = pdt.hoa_don_goc.ca_id || 'KENH_ONLINE';
       } else if (nhom === 'nhanVien' && pdt.hoa_don_goc) {
         khoa = pdt.hoa_don_goc.nguoi_ban_id;
       }

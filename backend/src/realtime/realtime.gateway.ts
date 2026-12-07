@@ -10,7 +10,8 @@ import * as jwt from 'jsonwebtoken';
 @WebSocketGateway({
   namespace: '/ws',
   cors: {
-    origin: '*',
+    origin: true,
+    credentials: true,
   },
 })
 export class RealtimeGateway
@@ -30,6 +31,11 @@ export class RealtimeGateway
 
       if (maMay) {
         client.join(`may:${maMay}`);
+      }
+
+      const maDonOnline = client.handshake.query?.maDonOnline as string | undefined;
+      if (maDonOnline && typeof maDonOnline === 'string') {
+        client.join(`don-online:${maDonOnline.trim().toUpperCase()}`);
       }
 
       if (token) {
@@ -111,5 +117,21 @@ export class RealtimeGateway
     payload: { khachHangId: string; diemHienCo: number },
   ) {
     this.server?.to(`may:${maMay}`).emit('diem.cap-nhat', payload);
+  }
+
+  phatSuKienDonOnline(
+    chiNhanhId: string,
+    tenSuKien: string,
+    payload: any,
+    maDon?: string,
+  ) {
+    this.server?.to(`chi-nhanh:${chiNhanhId}`).emit(tenSuKien, payload);
+    this.server?.to('vai-tro:QUAN_LY').emit(tenSuKien, payload);
+    this.server?.to('vai-tro:NHAN_VIEN').emit(tenSuKien, payload);
+    if (maDon) {
+      this.server
+        ?.to(`don-online:${maDon.trim().toUpperCase()}`)
+        .emit(tenSuKien, payload);
+    }
   }
 }

@@ -70,7 +70,9 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   CHO_NHAP_GIA_NCC: { nhan: 'Chờ nhập giá NCC', mau: 'cyan' },
   HOAN_TAT: { nhan: 'Hoàn tất', mau: 'green' },
 
-  // Loại kiểm kê
+  // Loại kiểm kê (đã gộp thống nhất 1 luồng theo lô FEFO; giữ tương thích nhãn cũ)
+  CHI_TIET: { nhan: 'Kiểm kê theo lô FEFO', mau: 'green' },
+  NHANH: { nhan: 'Kiểm kê kho (cũ)', mau: 'default' },
   THEO_NHOM: { nhan: 'Theo nhóm hàng', mau: 'blue' },
   TOAN_BO: { nhan: 'Toàn bộ kho', mau: 'purple' },
   DOT_XUAT: { nhan: 'Kiểm đột xuất', mau: 'orange' },
@@ -104,6 +106,19 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   THU_NGAN: { nhan: 'Thu ngân', mau: 'blue' },
   THU_KHO: { nhan: 'Thủ kho', mau: 'cyan' },
   KE_TOAN: { nhan: 'Kế toán', mau: 'green' },
+
+  // Kênh bán hàng & Đơn hàng Online
+  POS: { nhan: 'Tại quầy (POS)', mau: 'blue' },
+  ONLINE: { nhan: 'Bán online (Web)', mau: 'green' },
+  DANG_CHUAN_BI: { nhan: 'Đang chuẩn bị', mau: 'blue' },
+  DANG_GIAO: { nhan: 'Đang giao hàng', mau: 'cyan' },
+  HOAN_THANH: { nhan: 'Hoàn thành', mau: 'green' },
+  CHUA_THANH_TOAN: { nhan: 'Chưa thanh toán', mau: 'default' },
+  COD: { nhan: 'Tiền mặt khi nhận (COD)', mau: 'green' },
+  SEPAY_QR: { nhan: 'Chuyển khoản VietQR', mau: 'blue' },
+  GIAO_TAN_NOI: { nhan: 'Giao tận nơi', mau: 'green' },
+  NHAN_TAI_QUAY: { nhan: 'Nhận tại siêu thị', mau: 'cyan' },
+  DON_ONLINE_MOI: { nhan: 'Đơn online mới', mau: 'green' },
 };
 
 export function layNhanTrangThai(ma?: string | null): ThongTinNhanTrangThai {

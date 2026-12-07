@@ -253,7 +253,10 @@ export const useKiemKePosStore = create<KiemKePosState>((set, get) => ({
   batDauPhienKiemKe: async (opts) => {
     set({ dangTai: true, loi: null, thongBao: null, ketQuaCanBangGanNhat: null });
     try {
-      const raw = await posApi.taoPhieuKiemKe(opts);
+      const raw = await posApi.taoPhieuKiemKe({
+        ...opts,
+        loaiKiemKe: 'CHI_TIET',
+      });
       const phieu = chuanHoaPhieuKiemKePos(raw);
       set({
         phieuHienTai: phieu,

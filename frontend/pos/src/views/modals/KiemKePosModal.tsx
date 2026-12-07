@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { layNhanTrangThai } from '@sieuthi/shared';
+import { layNhanTrangThai, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -111,10 +111,9 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
     xoaThongBao,
   } = useKiemKePosStore();
 
-  // State tạo phiên mới
+  // State tạo phiên mới (luồng kiểm kê thống nhất theo lô FEFO)
   const [keHoachChon, setKeHoachChon] = useState('');
   const [nhomChonTao, setNhomChonTao] = useState('');
-  const [loaiKiemKe, setLoaiKiemKe] = useState<'CHI_TIET' | 'NHANH'>('CHI_TIET');
   const [khuVuc, setKhuVuc] = useState('');
 
   // State bộ lọc trên bảng kiểm đếm
@@ -322,9 +321,7 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                       {layNhanTrangThai(phieuHienTai.trangThai).nhan}
                     </span>
                     <span className="pos-kk-badge is-muted">
-                      {phieuHienTai.loaiKiemKe === 'CHI_TIET'
-                        ? 'Chi tiết từng lô FEFO'
-                        : 'Kiểm kê nhanh'}
+                      Kiểm kê theo lô FEFO
                     </span>
                   </>
                 ) : (
@@ -445,8 +442,7 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                       <option value="">-- Mở phiên kiểm kê trực tiếp tại quầy --</option>
                       {dsKeHoach.map((kh) => (
                         <option key={kh.id} value={kh.id}>
-                          {kh.ma_kh} {kh.khu_vuc ? `· ${kh.khu_vuc}` : ''} (
-                          {kh.loai_kiem_ke === 'CHI_TIET' ? 'Chi tiết lô' : 'Nhanh'})
+                          {kh.ma_kh} {kh.khu_vuc ? `· ${kh.khu_vuc}` : ''}
                         </option>
                       ))}
                     </select>
@@ -480,35 +476,6 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                               {n.ten_nhom}
                             </option>
                           ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="kk-select-chedo"
-                          style={{
-                            display: 'block',
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            marginBottom: 6,
-                            color: 'var(--ds-text-secondary)',
-                          }}
-                        >
-                          Chế độ kiểm đếm
-                        </label>
-                        <select
-                          id="kk-select-chedo"
-                          className="pos-kk-select"
-                          style={{ width: '100%' }}
-                          value={loaiKiemKe}
-                          onChange={(e) =>
-                            setLoaiKiemKe(e.target.value as 'CHI_TIET' | 'NHANH')
-                          }
-                        >
-                          <option value="CHI_TIET">
-                            Chi tiết từng Lô &amp; Hạn sử dụng (FEFO)
-                          </option>
-                          <option value="NHANH">Kiểm kê nhanh tổng mặt hàng</option>
                         </select>
                       </div>
 
@@ -550,7 +517,6 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                           ? { keHoachId: keHoachChon }
                           : {
                               nhomHangId: nhomChonTao || undefined,
-                              loaiKiemKe,
                               khuVuc: khuVuc.trim() || undefined,
                             },
                       )
@@ -847,7 +813,7 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                         <th style={{ minWidth: 230 }}>1. Sản phẩm</th>
                         <th style={{ minWidth: 190 }}>2. Lô hàng &amp; HSD (FEFO)</th>
                         <th style={{ textAlign: 'right', width: 125 }}>3. Tồn hệ thống</th>
-                        <th style={{ textAlign: 'center', width: 195 }}>4. Tồn thực tế</th>
+                        <th style={{ textAlign: 'center', minWidth: 215 }}>4. Tồn thực tế</th>
                         <th style={{ textAlign: 'right', width: 155 }}>5. Chênh lệch</th>
                         <th style={{ minWidth: 260 }}>6. Lý do / Ghi chú</th>
                       </tr>
@@ -986,6 +952,12 @@ export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) =>
                                     disabled={daHoanTat}
                                     aria-label={`Số lượng thực tế ${d.tenHang} ${d.maLo || ''}`}
                                     className={`pos-kk-qty-input ${daDem ? 'is-counted' : ''}`}
+                                    style={{
+                                      width: tinhDoRongOInputSoLuong(
+                                        Number.isFinite(d.slThucTe) ? d.slThucTe : 0,
+                                        { toiThieuCh: 5.5, demThemCh: 2.6 },
+                                      ),
+                                    }}
                                     value={Number.isFinite(d.slThucTe) ? d.slThucTe : 0}
                                     onFocus={(e) => e.currentTarget.select()}
                                     onChange={(e) =>

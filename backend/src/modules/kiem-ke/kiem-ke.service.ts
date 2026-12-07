@@ -132,8 +132,6 @@ export class KiemKeService {
     hoTenNguoiLap: string,
     dto: TaoKeHoachKiemKeDto,
   ) {
-    let loaiKiemKe = dto.loaiKiemKe;
-
     if (dto.nhomHangId) {
       const nhom = await this.prisma.nhomHang.findFirst({
         where: { id: dto.nhomHangId, chi_nhanh_id: chiNhanhId },
@@ -144,14 +142,10 @@ export class KiemKeService {
           thongDiep: `Không tìm thấy nhóm hàng ${dto.nhomHangId}`,
         });
       }
-      if (!loaiKiemKe) {
-        loaiKiemKe = nhom.kieu_kiem_ke;
-      }
     }
 
-    if (!loaiKiemKe) {
-      loaiKiemKe = KieuKiemKe.NHANH;
-    }
+    // Chuẩn hóa 1 luồng kiểm kê duy nhất theo lô FEFO (giữ tương thích ngược với dữ liệu cũ trong DB)
+    const loaiKiemKe = KieuKiemKe.CHI_TIET;
 
     const maKh = `KHKK-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const keHoach = await this.prisma.keHoachKiemKe.create({
@@ -311,21 +305,14 @@ export class KiemKeService {
         }
 
         if (!keHoach) {
-          let loaiKiemKe = dto.loaiKiemKe;
-          if (dto.nhomHangId && !loaiKiemKe) {
-            const nhom = await tx.nhomHang.findFirst({
-              where: { id: dto.nhomHangId, chi_nhanh_id: chiNhanhId, da_xoa_luc: null },
-            });
-            loaiKiemKe = nhom?.kieu_kiem_ke;
-          }
           keHoach = await tx.keHoachKiemKe.create({
             data: {
               chi_nhanh_id: chiNhanhId,
               ma_kh: `KHKK-POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
               ngay_bat_dau: new Date(),
-              loai_kiem_ke: loaiKiemKe || KieuKiemKe.CHI_TIET,
+              loai_kiem_ke: KieuKiemKe.CHI_TIET,
               nhom_hang_id: dto.nhomHangId || null,
-              khu_vuc: dto.khuVuc || 'Kiểm kê nhanh tại quầy POS',
+              khu_vuc: dto.khuVuc || 'Kiểm kê kho tại quầy POS',
               nguoi_lap_id: nguoiKiemId,
               tao_boi: hoTenNguoiKiem,
             },
@@ -380,48 +367,29 @@ export class KiemKeService {
         }> = [];
 
         for (const hh of hangHoas) {
-          if (keHoach.loai_kiem_ke === KieuKiemKe.CHI_TIET) {
-            if (hh.lo_hangs.length > 0) {
-              for (const lo of hh.lo_hangs) {
-                const tonLo = epSo(lo.so_luong_ton, 0);
-                chiTietInput.push({
-                  hang_hoa_id: hh.id,
-                  lo_hang_id: lo.id,
-                  ton_chot: tonLo,
-                  thoi_gian_dem: chotLuc,
-                  sl_so_sach: tonLo,
-                  sl_thuc_te: tonLo,
-                  chenh_lech: 0,
-                  tao_boi: hoTenNguoiKiem,
-                });
-              }
-            } else {
+          // Luồng kiểm kê thống nhất: luôn liệt kê đầy đủ từng lô FEFO & HSD (nếu chưa có lô thì tạo 1 dòng tổng tồn 0)
+          if (hh.lo_hangs.length > 0) {
+            for (const lo of hh.lo_hangs) {
+              const tonLo = epSo(lo.so_luong_ton, 0);
               chiTietInput.push({
                 hang_hoa_id: hh.id,
-                lo_hang_id: null,
-                ton_chot: 0,
+                lo_hang_id: lo.id,
+                ton_chot: tonLo,
                 thoi_gian_dem: chotLuc,
-                sl_so_sach: 0,
-                sl_thuc_te: 0,
+                sl_so_sach: tonLo,
+                sl_thuc_te: tonLo,
                 chenh_lech: 0,
                 tao_boi: hoTenNguoiKiem,
               });
             }
           } else {
-            // NHANH: Đếm tổng theo mặt hàng (nhưng nếu có đúng 1 lô thì lưu lo_hang_id để tiện truy vết, hoặc để null)
-            const tongTon = hh.lo_hangs.reduce(
-              (acc, l) => acc + epSo(l.so_luong_ton, 0),
-              0,
-            );
-            const loDaiDien =
-              hh.lo_hangs.length === 1 ? hh.lo_hangs[0].id : null;
             chiTietInput.push({
               hang_hoa_id: hh.id,
-              lo_hang_id: loDaiDien,
-              ton_chot: Number(tongTon.toFixed(3)),
+              lo_hang_id: null,
+              ton_chot: 0,
               thoi_gian_dem: chotLuc,
-              sl_so_sach: Number(tongTon.toFixed(3)),
-              sl_thuc_te: Number(tongTon.toFixed(3)),
+              sl_so_sach: 0,
+              sl_thuc_te: 0,
               chenh_lech: 0,
               tao_boi: hoTenNguoiKiem,
             });

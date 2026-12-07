@@ -140,9 +140,10 @@ export function useMayQuetDanhMuc(
     };
   }, []);
 
+  const baseUrlGhepNoi = (urlCongKhai || docUrlCongKhaiQuanTri()).replace(/\/+$/, '');
   const linkGhepNoi =
-    sessionId && token
-      ? `${(urlCongKhai || window.location.origin).replace(/\/+$/, '')}/mobile-scanner?session=${encodeURIComponent(
+    sessionId && token && baseUrlGhepNoi
+      ? `${baseUrlGhepNoi}/mobile-scanner?session=${encodeURIComponent(
           sessionId,
         )}&token=${encodeURIComponent(token)}`
       : '';

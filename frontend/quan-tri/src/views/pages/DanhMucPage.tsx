@@ -4,6 +4,7 @@ import {
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
+  GlobalOutlined,
   LinkOutlined,
   MobileOutlined,
   PlusOutlined,
@@ -34,6 +35,7 @@ import {
   Segmented,
   Select,
   Space,
+  Switch,
   Tabs,
   Table,
   Tag,
@@ -185,6 +187,7 @@ export const DanhMucPage: React.FC = () => {
         nhomHangId: timTrongDs.nhomHangId,
         maVach: timTrongDs.maVach,
         hinhAnh: timTrongDs.hinhAnh ?? null,
+        hienThiOnline: timTrongDs.hienThiOnline !== false,
         loaiHang: timTrongDs.loaiHang,
         donViCoSo: timTrongDs.donViCoSo,
         tonToiThieu: timTrongDs.tonToiThieu,
@@ -355,6 +358,7 @@ export const DanhMucPage: React.FC = () => {
           tenHang: vals.tenHang,
           maVach: vals.maVach || undefined,
           hinhAnh: hinhAnhPayload,
+          hienThiOnline: vals.hienThiOnline !== false,
           nhomHangId: vals.nhomHangId,
           loaiHang: vals.loaiHang,
           donViCoSo: vals.donViCoSo,
@@ -367,6 +371,7 @@ export const DanhMucPage: React.FC = () => {
         tenHang: vals.tenHang,
         maVach: vals.maVach || undefined,
         hinhAnh: hinhAnhPayload,
+        hienThiOnline: vals.hienThiOnline !== false,
         nhomHangId: vals.nhomHangId,
         loaiHang: vals.loaiHang || 'THUONG',
         donViCoSo: vals.donViCoSo || 'Cái',
@@ -678,6 +683,13 @@ export const DanhMucPage: React.FC = () => {
                           return (
                             <Space direction="vertical" size={4}>
                               <ChipTrangThai ma={v} />
+                              <Tag
+                                color={r.hienThiOnline !== false ? 'green' : 'default'}
+                                icon={<GlobalOutlined />}
+                                style={{ margin: 0, fontSize: 11, borderRadius: 999 }}
+                              >
+                                {r.hienThiOnline !== false ? 'Hiển thị Web' : 'Ẩn trên Web'}
+                              </Tag>
                               {r.trangThaiNhom === 'NGUNG_BAN' && (
                                 <ChipTrangThai ma="NGUNG_BAN" nhanTuyChinh="Nhóm ngừng bán" bienThe="danger" />
                               )}
@@ -725,16 +737,17 @@ export const DanhMucPage: React.FC = () => {
                                         ? 'URL'
                                         : 'UPLOAD',
                                     );
-                                    formHang.setFieldsValue({
-                                      maHang: r.maHang,
-                                      tenHang: r.tenHang,
-                                      maVach: r.maVach,
-                                      hinhAnh: r.hinhAnh ?? null,
-                                      nhomHangId: r.nhomHangId,
-                                      loaiHang: r.loaiHang,
-                                      donViCoSo: r.donViCoSo,
-                                      tonToiThieu: r.tonToiThieu,
-                                    });
+                                      formHang.setFieldsValue({
+                                        maHang: r.maHang,
+                                        tenHang: r.tenHang,
+                                        maVach: r.maVach,
+                                        hinhAnh: r.hinhAnh ?? null,
+                                        hienThiOnline: r.hienThiOnline !== false,
+                                        nhomHangId: r.nhomHangId,
+                                        loaiHang: r.loaiHang,
+                                        donViCoSo: r.donViCoSo,
+                                        tonToiThieu: r.tonToiThieu,
+                                      });
                                     setDonViQuyDoiForm(
                                       r.donViQuyDoi
                                         .filter((d) => !d.laCoSo)
@@ -872,12 +885,13 @@ export const DanhMucPage: React.FC = () => {
                       },
                       {
                         title: 'Thao tác',
-                        width: 245,
+                        width: 136,
                         render: (_, r) =>
                           xemThungRac ? (
-                            <Space size={4} wrap>
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
                               <Button
                                 size="small"
+                                block
                                 type="primary"
                                 icon={<RollbackOutlined />}
                                 onClick={() => khoiPhucNhomHang.mutate(r.id)}
@@ -892,15 +906,16 @@ export const DanhMucPage: React.FC = () => {
                                 okButtonProps={{ danger: true }}
                                 onConfirm={() => xoaVinhVienNhomHang.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa vĩnh viễn
                                 </Button>
                               </Popconfirm>
                             </Space>
                           ) : (
-                            <Space size={4} wrap>
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
                               <Button
                                 size="small"
+                                block
                                 icon={<EditOutlined />}
                                 onClick={() => {
                                   setNhomDangSua(r);
@@ -933,6 +948,7 @@ export const DanhMucPage: React.FC = () => {
                               >
                                 <Button
                                   size="small"
+                                  block
                                   danger={(r.trangThai || 'DANG_BAN') === 'DANG_BAN'}
                                   icon={<StopOutlined />}
                                 >
@@ -943,7 +959,7 @@ export const DanhMucPage: React.FC = () => {
                                 title="Chuyển nhóm hàng vào Thùng rác?"
                                 onConfirm={() => xoaMemNhomHang.mutate(r.id)}
                               >
-                                <Button size="small" danger icon={<DeleteOutlined />}>
+                                <Button size="small" block danger icon={<DeleteOutlined />}>
                                   Xóa
                                 </Button>
                               </Popconfirm>
@@ -970,6 +986,8 @@ export const DanhMucPage: React.FC = () => {
       <Modal
         title={hangDangSua ? `Cập nhật hàng hóa: ${hangDangSua.tenHang}` : 'Thêm hàng hóa mới'}
         open={moHangModal}
+        width={820}
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
         onCancel={() => {
           setMoHangModal(false);
           setHangDangSua(null);
@@ -1208,6 +1226,15 @@ export const DanhMucPage: React.FC = () => {
           <Form.Item name="tonToiThieu" label="Tồn tối thiểu cảnh báo" initialValue={5}>
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
+          <Form.Item
+            name="hienThiOnline"
+            label="Hiển thị trên Website bán hàng (KeyMart Online)"
+            valuePropName="checked"
+            initialValue={true}
+            extra="Bật để khách hàng nhìn thấy và đặt mua mặt hàng này trên Website KeyMart"
+          >
+            <Switch checkedChildren="Hiển thị trên Web" unCheckedChildren="Ẩn khỏi Web" />
+          </Form.Item>
           {!hangDangSua && (
             <Form.Item name="giaBanCoSo" label="Giá bán cơ sở (đồng)" rules={[{ required: true }]}>
               <InputNumber min={0} step={500} style={{ width: '100%' }} />
@@ -1242,6 +1269,7 @@ export const DanhMucPage: React.FC = () => {
               size="small"
               rowKey="key"
               pagination={false}
+              scroll={{ x: 680 }}
               dataSource={donViQuyDoiForm}
               columns={[
                 {
@@ -1359,14 +1387,10 @@ export const DanhMucPage: React.FC = () => {
         onOk={() => void xuLyLuuQuyDoiRieng()}
         okText="Lưu đơn vị quy đổi"
         confirmLoading={capNhatDonViQuyDoi.isPending}
-        width={780}
+        width={840}
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message={`Đơn vị cơ sở hiện tại: "${hangQuyDoiModal?.donViCoSo || ''}" (hệ số = 1). Thêm các đơn vị lớn hơn (VD: Cọc = 6, Thùng = 24) kèm giá bán & giá nhập dự kiến.`}
-          />
           <Button
             type="dashed"
             icon={<PlusOutlined />}
@@ -1390,6 +1414,7 @@ export const DanhMucPage: React.FC = () => {
             size="small"
             rowKey="key"
             pagination={false}
+            scroll={{ x: 720 }}
             dataSource={dsQuyDoiRieng}
             columns={[
               {

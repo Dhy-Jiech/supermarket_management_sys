@@ -122,6 +122,7 @@ export class BaoCaoPhanTichService {
 
   private tinhDoanhThuHoaDon(hd: {
     tong_tien: bigint;
+    phi_giao_hang?: bigint;
     tien_giam: bigint;
     tien_giam_voucher: bigint;
     thanh_toans?: Array<{ so_tien: bigint }>;
@@ -133,7 +134,8 @@ export class BaoCaoPhanTichService {
     if (tongTt > 0) return tongTt;
     return Math.max(
       0,
-      Number(hd.tong_tien) -
+      Number(hd.tong_tien) +
+        Number(hd.phi_giao_hang ?? 0n) -
         Number(hd.tien_giam) -
         Number(hd.tien_giam_voucher),
     );
@@ -1315,7 +1317,7 @@ export class BaoCaoPhanTichService {
     };
 
     for (const hd of hoaDons) {
-      const dtGop = Number(hd.tong_tien);
+      const dtGop = Number(hd.tong_tien) + Number((hd as any).phi_giao_hang ?? 0n);
       const giamHd = Number(hd.tien_giam) + Number(hd.tien_giam_voucher);
       const dtBan = this.tinhDoanhThuHoaDon(hd);
       let gvHd = 0;

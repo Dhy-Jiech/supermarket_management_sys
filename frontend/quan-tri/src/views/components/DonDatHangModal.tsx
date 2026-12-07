@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
-  Alert,
   Button,
   Checkbox,
   Input,
@@ -203,7 +202,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
       title={
         donDangSua
           ? `Sửa đơn đặt hàng: ${donDangSua.maDon}`
-          : 'Mua hàng — Tạo đơn đặt hàng NCC (FR-MH-03)'
+          : 'Tạo đơn đặt hàng nhà cung cấp'
       }
       open={open}
       onCancel={onCancel}
@@ -225,12 +224,6 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
       }
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Đơn đặt hàng chỉ xác định danh sách mặt hàng & số lượng đặt. Giá nhập thực tế sẽ do Quản lý nhập sau khi kiểm nhận & xác nhận xong hàng thiếu/hàng lỗi."
-        />
-
         <Space wrap style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>Nhà cung cấp: </Typography.Text>
@@ -350,7 +343,7 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
             },
             {
               title: 'SL đặt',
-              width: 135,
+              width: 150,
               render: (_, r) => {
                 const heSo = r.heSoQuyDoi ?? 1;
                 return (
@@ -358,7 +351,8 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
                     <InputNumber
                       min={0.001}
                       step={1}
-                      style={{ width: '100%' }}
+                      className="tabular-nums"
+                      style={{ width: '100%', minWidth: 110 }}
                       value={r.slDat}
                       onChange={(v) => capNhatDong(r.key, { slDat: Number(v ?? 0) })}
                     />

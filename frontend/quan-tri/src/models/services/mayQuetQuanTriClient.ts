@@ -11,26 +11,43 @@ import {
 } from '@sieuthi/shared';
 import { io, type Socket } from 'socket.io-client';
 
+import { layDiaChiMayChuDesktop } from './apiClient';
+
 const STORAGE_KEY_URL_CONG_KHAI = 'qt_may_quet_url_cong_khai';
 
 export function layBaseUrlScannerWsQuanTri(): string {
+  const desktopUrl = layDiaChiMayChuDesktop();
+  if (desktopUrl) return desktopUrl;
   const envUrl = import.meta.env.VITE_WS_URL as string | undefined;
   if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
-  if (typeof window !== 'undefined' && window.location?.origin) {
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
     return window.location.origin;
   }
-  return '';
+  return 'http://127.0.0.1:3000';
 }
 
 export function docUrlCongKhaiQuanTri(): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_URL_CONG_KHAI);
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
+    if (saved && saved.trim() && /^https?:\/\//i.test(saved.trim())) {
+      return saved.trim().replace(/\/+$/, '');
+    }
   } catch {
     // ignore
   }
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
+  if (typeof window !== 'undefined') {
+    const bridge = (
+      window as unknown as {
+        keymartDesktop?: { layDiaChiMayQuetDienThoai?: (loai: 'pos' | 'quan-tri') => string };
+      }
+    ).keymartDesktop;
+    const desktopUrl = bridge?.layDiaChiMayQuetDienThoai?.('quan-tri');
+    if (desktopUrl && /^https?:\/\//i.test(desktopUrl)) {
+      return desktopUrl.replace(/\/+$/, '');
+    }
+    if (window.location?.origin?.startsWith('http')) {
+      return window.location.origin;
+    }
   }
   return '';
 }

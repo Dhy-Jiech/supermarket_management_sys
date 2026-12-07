@@ -479,13 +479,14 @@ export const HeThongVanHanhPage: React.FC = () => {
                     },
                     {
                       title: 'Thao tác',
-                      width: 260,
+                      width: 132,
                       render: (_, r) => {
                         const dangHoatDong = r.trangThai === 'HOAT_DONG';
                         return (
-                          <Space size="small">
+                          <Space direction="vertical" size={4} style={{ width: '100%' }}>
                             <Button
                               size="small"
+                              block
                               icon={<EditOutlined />}
                               onClick={() => moFormSuaTaiKhoan(r)}
                             >
@@ -493,6 +494,7 @@ export const HeThongVanHanhPage: React.FC = () => {
                             </Button>
                             <Button
                               size="small"
+                              block
                               icon={<KeyOutlined />}
                               onClick={() => {
                                 setTkDatLaiMk(r);
@@ -529,6 +531,7 @@ export const HeThongVanHanhPage: React.FC = () => {
                             >
                               <Button
                                 size="small"
+                                block
                                 danger={dangHoatDong}
                                 icon={dangHoatDong ? <LockOutlined /> : <UnlockOutlined />}
                               >
