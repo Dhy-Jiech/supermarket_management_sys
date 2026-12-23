@@ -48,6 +48,35 @@ const THU_TU_MUC_LO: Record<TrangThaiLo, number> = {
 export class KhoService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * Tính tồn lý thuyết chính xác tại thời điểm T trực tiếp từ Thẻ kho (bien_dong_ton).
+   * Tổng hợp toàn bộ biến động có thoi_gian <= thoiDiemT (cộng nhập/tăng, trừ xuất/bán/hủy/giảm)
+   * để đảm bảo các giao dịch ca sau (thoi_gian > T) không làm sai lệch số đối soát.
+   */
+  async tinhTonLyThuyetTaiThoiDiem(
+    chiNhanhId: string,
+    hangHoaId: string,
+    loHangId: string | null | undefined,
+    thoiDiemT: Date,
+    tx?: any,
+  ): Promise<number> {
+    const db = tx ?? this.prisma;
+    const agg = await db.bienDongTon.aggregate({
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: hangHoaId,
+        ...(loHangId ? { lo_hang_id: loHangId } : {}),
+        thoi_gian: { lte: thoiDiemT },
+      },
+      _sum: {
+        so_luong: true,
+      },
+    });
+    const raw = agg?._sum?.so_luong;
+    const val = raw !== null && raw !== undefined ? Number(raw) : 0;
+    return Number((Number.isFinite(val) ? val : 0).toFixed(3));
+  }
+
   // ============================================================================
   // 1. TỒN KHO & QUẢN LÝ LÔ HÀNG (FR-KHO-01, D11)
   // ============================================================================
@@ -61,7 +90,9 @@ export class KhoService {
     const hangHoas = await this.prisma.hangHoa.findMany({
       where,
       include: {
-        nhom_hang: { select: { id: true, ma_nhom: true, ten_nhom: true } },
+        nhom_hang: {
+          select: { id: true, ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+        },
         don_vi_quy_dois: true,
         lo_hangs: {
           orderBy: [{ han_su_dung: 'asc' }, { ngay_nhap: 'asc' }],
@@ -87,6 +118,10 @@ export class KhoService {
         hangHoaId: h.id,
         maHang: h.ma_hang,
         tenHang: h.ten_hang,
+        hinhAnh: h.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: h.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: h.nhom_hang?.ma_nhom ?? null,
+        tenNhom: h.nhom_hang?.ten_nhom ?? null,
         loaiHang: h.loai_hang,
         donViCoSo: h.don_vi_co_so,
         tonToiThieu: Number(h.ton_toi_thieu),
@@ -161,8 +196,16 @@ export class KhoService {
       where.OR = [
         { ma_lo: { contains: q, mode: 'insensitive' } },
         { hang_hoa: { ma_hang: { contains: q, mode: 'insensitive' } } },
+        { hang_hoa: { ma_vach: { contains: q, mode: 'insensitive' } } },
         { hang_hoa: { ten_hang: { contains: q, mode: 'insensitive' } } },
         { hang_hoa: { ten_khong_dau: { contains: q, mode: 'insensitive' } } },
+        {
+          hang_hoa: {
+            don_vi_quy_dois: {
+              some: { ma_vach: { contains: q, mode: 'insensitive' } },
+            },
+          },
+        },
       ];
     }
 
@@ -175,6 +218,10 @@ export class KhoService {
             ma_hang: true,
             ten_hang: true,
             don_vi_co_so: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
           },
         },
       },
@@ -183,6 +230,10 @@ export class KhoService {
 
     return loHangs.map((l) => ({
       ...l,
+      hinhAnh: l.hang_hoa?.hinh_anh ?? null,
+      hinhAnhMacDinhNhom: l.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+      maNhom: l.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+      tenNhom: l.hang_hoa?.nhom_hang?.ten_nhom ?? null,
       so_luong_ton: Number(l.so_luong_ton),
       gia_von: Number(l.gia_von),
       muc_canh_bao_1: l.muc_canh_bao_1,
@@ -745,7 +796,17 @@ export class KhoService {
     const danhSach = await this.prisma.bienDongTon.findMany({
       where,
       include: {
-        hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+        hang_hoa: {
+          select: {
+            id: true,
+            ma_hang: true,
+            ten_hang: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+          },
+        },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
       },
       orderBy: { id: 'desc' },
@@ -787,7 +848,17 @@ export class KhoService {
     const danhSach = await this.prisma.canhBao.findMany({
       where,
       include: {
-        hang_hoa: { select: { id: true, ma_hang: true, ten_hang: true } },
+        hang_hoa: {
+          select: {
+            id: true,
+            ma_hang: true,
+            ten_hang: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+          },
+        },
         lo_hang: {
           select: {
             id: true,
@@ -817,6 +888,10 @@ export class KhoService {
       return {
         ...cb,
         nhom_thong_bao: nhom,
+        hinhAnh: cb.hang_hoa?.hinh_anh ?? null,
+        hinhAnhMacDinhNhom: cb.hang_hoa?.nhom_hang?.hinh_anh_mac_dinh ?? null,
+        maNhom: cb.hang_hoa?.nhom_hang?.ma_nhom ?? null,
+        tenNhom: cb.hang_hoa?.nhom_hang?.ten_nhom ?? null,
         muc_do_nghiem_trong: mucDoNghiemTrongItem,
         tieu_de: tieuDe,
         nhomThongBao: nhom,
@@ -2032,7 +2107,17 @@ export class KhoService {
         },
         chi_tiet_huy_hangs: {
           include: {
-            lo_hang: { include: { hang_hoa: true } },
+            lo_hang: {
+              include: {
+                hang_hoa: {
+                  include: {
+                    nhom_hang: {
+                      select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -2050,7 +2135,17 @@ export class KhoService {
         },
         chi_tiet_huy_hangs: {
           include: {
-            lo_hang: { include: { hang_hoa: true } },
+            lo_hang: {
+              include: {
+                hang_hoa: {
+                  include: {
+                    nhom_hang: {
+                      select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },

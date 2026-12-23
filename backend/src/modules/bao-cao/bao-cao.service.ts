@@ -583,9 +583,13 @@ export class BaoCaoService {
         where: {
           chi_nhanh_id: chiNhanhId,
           trang_thai: 'DANG_BAN',
-          loai_hang: { notIn: [LoaiHang.DICH_VU, LoaiHang.COMBO] },
+          da_xoa_luc: null,
+          da_xoa_vinh_vien_luc: null,
         },
         include: {
+          nhom_hang: {
+            select: { id: true, ten_nhom: true },
+          },
           lo_hangs: {
             orderBy: [{ han_su_dung: 'asc' }, { ngay_nhap: 'asc' }],
           },
@@ -620,13 +624,66 @@ export class BaoCaoService {
     const danhSachCanDate: any[] = [];
     const hangDuoiDinhMuc: any[] = [];
 
+    const phanBoSpMap = new Map<
+      string,
+      { nhomHangId: string; tenDanhMuc: string; soLuongSanPham: number }
+    >();
+    const phanBoTonMap = new Map<
+      string,
+      {
+        nhomHangId: string;
+        tenDanhMuc: string;
+        soLuongTon: number;
+        giaTriTon: number;
+        soLoCanDate: number;
+        soLoHetHan: number;
+      }
+    >();
+
     for (const hh of hangHoas) {
+      const nhomId = hh.nhom_hang?.id ?? hh.nhom_hang_id ?? 'KHAC';
+      const tenDanhMuc = hh.nhom_hang?.ten_nhom ?? 'Khác';
+
+      // Đếm phân bổ sản phẩm đang bán theo danh mục
+      const spCur = phanBoSpMap.get(nhomId) ?? {
+        nhomHangId: nhomId,
+        tenDanhMuc,
+        soLuongSanPham: 0,
+      };
+      spCur.soLuongSanPham += 1;
+      phanBoSpMap.set(nhomId, spCur);
+
+      // Hàng dịch vụ / combo không quản lý lô tồn kho
+      if (hh.loai_hang === LoaiHang.DICH_VU || hh.loai_hang === LoaiHang.COMBO) {
+        continue;
+      }
+
+      const tonCur = phanBoTonMap.get(nhomId) ?? {
+        nhomHangId: nhomId,
+        tenDanhMuc,
+        soLuongTon: 0,
+        giaTriTon: 0,
+        soLoCanDate: 0,
+        soLoHetHan: 0,
+      };
+
       let tonKhaDung = 0;
       for (const lo of hh.lo_hangs) {
         const slTon = Number(lo.so_luong_ton);
         if (slTon > 0) {
           const giaTriLo = Math.round(slTon * Number(lo.gia_von));
           tongGiaTriTon += giaTriLo;
+          tonCur.soLuongTon += slTon;
+          tonCur.giaTriTon += giaTriLo;
+
+          if (lo.trang_thai === TrangThaiLo.HET_HAN) {
+            tonCur.soLoHetHan += 1;
+          } else if (
+            lo.trang_thai === TrangThaiLo.CAN_DATE_1 ||
+            lo.trang_thai === TrangThaiLo.CAN_DATE_2
+          ) {
+            tonCur.soLoCanDate += 1;
+          }
 
           if (lo.trang_thai !== TrangThaiLo.CON_HAN) {
             danhSachCanDate.push({
@@ -654,6 +711,8 @@ export class BaoCaoService {
         }
       }
 
+      phanBoTonMap.set(nhomId, tonCur);
+
       const tonToiThieu = Number(hh.ton_toi_thieu || 0);
       if (tonToiThieu > 0 && tonKhaDung <= tonToiThieu) {
         hangDuoiDinhMuc.push({
@@ -666,6 +725,25 @@ export class BaoCaoService {
         });
       }
     }
+
+    const tongSoSanPham = hangHoas.length;
+    const phanBoSanPhamTheoDanhMuc = Array.from(phanBoSpMap.values())
+      .sort((a, b) => b.soLuongSanPham - a.soLuongSanPham)
+      .map((item) => ({
+        ...item,
+        tyLePhanTram:
+          tongSoSanPham > 0
+            ? Number(((item.soLuongSanPham / tongSoSanPham) * 100).toFixed(1))
+            : 0,
+      }));
+
+    const phanBoTonKho = Array.from(phanBoTonMap.values())
+      .map((item) => ({
+        ...item,
+        soLuongTon: Number(item.soLuongTon.toFixed(3)),
+        giaTriTon: Math.round(item.giaTriTon),
+      }))
+      .sort((a, b) => b.giaTriTon - a.giaTriTon || b.soLuongTon - a.soLuongTon);
 
     const chiPhiHuyHang = phieuHuys.reduce(
       (acc, p) => acc + Number(p.chi_phi_hao_hut),
@@ -688,6 +766,9 @@ export class BaoCaoService {
 
     const ketQua = {
       tongGiaTriTon,
+      tongSoSanPham,
+      phanBoSanPhamTheoDanhMuc,
+      phanBoTonKho,
       soLoCanDateHoacHetHan: danhSachCanDate.length,
       danhSachCanDate,
       soHangDuoiDinhMuc: hangDuoiDinhMuc.length,

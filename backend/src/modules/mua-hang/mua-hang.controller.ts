@@ -158,10 +158,46 @@ export class MuaHangController {
   @Get('mua-hang/de-xuat')
   @Quyen('mua_hang.ghi')
   @ApiOperation({
-    summary: 'FR-MH-02 & D10: Đề xuất số lượng đặt mua cho hàng chạm ngưỡng tồn thấp',
+    summary:
+      'FR-MH-02 & D10: Đề xuất số lượng đặt mua theo tốc độ bán 7/14 ngày, tồn khả dụng, PO đang chờ về và quy đổi UOM nhập',
   })
-  layDeXuatMuaHang(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
-    return this.muaHangService.layDeXuatDatHang(nguoiDung.chiNhanhId);
+  layDeXuatMuaHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('soNgayDuTru') soNgayDuTru?: string,
+  ) {
+    const ngayDuTru = soNgayDuTru ? Number(soNgayDuTru) : 7;
+    return this.muaHangService.layDeXuatDatHang(
+      nguoiDung.chiNhanhId,
+      Number.isFinite(ngayDuTru) && ngayDuTru > 0 ? ngayDuTru : 7,
+    );
+  }
+
+  @Post('mua-hang/de-xuat/phan-tich-ai')
+  @Quyen('mua_hang.ghi')
+  @ApiOperation({
+    summary:
+      'AI Purchasing Agent: Phân tích đề xuất đặt hàng kết hợp FEFO, thời tiết 5 ngày, tin tức thị trường & ghi chú tình huống từ Quản lý',
+  })
+  phanTichDeXuatBangAi(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Body()
+    body?: {
+      soNgayDuTru?: number;
+      ghiChuQuanLy?: string;
+      khuVuc?: string;
+      batTraCuuBenNgoai?: boolean;
+    },
+  ) {
+    const ngayDuTru = body?.soNgayDuTru ? Number(body.soNgayDuTru) : 7;
+    return this.muaHangService.phanTichDeXuatDatHangBangAi(
+      nguoiDung.chiNhanhId,
+      Number.isFinite(ngayDuTru) && ngayDuTru > 0 ? ngayDuTru : 7,
+      {
+        ghiChuQuanLy: body?.ghiChuQuanLy,
+        khuVuc: body?.khuVuc,
+        batTraCuuBenNgoai: body?.batTraCuuBenNgoai,
+      },
+    );
   }
 
   @Get('don-dat-hang/de-xuat')
@@ -169,8 +205,15 @@ export class MuaHangController {
   @ApiOperation({
     summary: 'FR-MH-02 & D10: Đề xuất số lượng đặt mua (route alias)',
   })
-  layDeXuatDatHang(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
-    return this.muaHangService.layDeXuatDatHang(nguoiDung.chiNhanhId);
+  layDeXuatDatHang(
+    @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
+    @Query('soNgayDuTru') soNgayDuTru?: string,
+  ) {
+    const ngayDuTru = soNgayDuTru ? Number(soNgayDuTru) : 7;
+    return this.muaHangService.layDeXuatDatHang(
+      nguoiDung.chiNhanhId,
+      Number.isFinite(ngayDuTru) && ngayDuTru > 0 ? ngayDuTru : 7,
+    );
   }
 
   @Get('mua-hang/lich-su')
@@ -277,22 +320,43 @@ export class MuaHangController {
     return this.muaHangService.yeuCauBoSungDonHang(id, dto);
   }
 
+  private duocXemGiaNhap(nguoiDung: ThongTinNguoiDung): boolean {
+    const quyen = nguoiDung.danhSachQuyen || [];
+    return quyen.includes('nhap_hang.nhap_gia') || quyen.includes('bao_cao.tai_chinh');
+  }
+
   // 4. Nhận hàng, Đối soát & Nhập giá NCC (FR-MH-04, FR-MH-05, D11, D13)
   @Get('phieu-nhan-hang')
   @Quyen('nhan_hang.ghi')
   @ApiOperation({ summary: 'FR-MH-04: Danh sách phiếu nhận hàng (hỗ trợ lọc theo trạng thái quy trình)' })
-  layDanhSachPhieuNhanHang(
+  async layDanhSachPhieuNhanHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
     @Query('donDatHangId') donDatHangId?: string,
     @Query('nccId') nccId?: string,
     @Query('trangThai') trangThai?: TrangThaiPhieuNhan,
   ) {
-    return this.muaHangService.layDanhSachPhieuNhanHang(
+    const ds = await this.muaHangService.layDanhSachPhieuNhanHang(
       nguoiDung.chiNhanhId,
       donDatHangId,
       nccId,
       trangThai,
     );
+    if (this.duocXemGiaNhap(nguoiDung) || !Array.isArray(ds)) {
+      return ds;
+    }
+    return ds.map((p: any) => ({
+      ...p,
+      tongTien: null,
+      tongGiaTri: null,
+      dong: Array.isArray(p.dong)
+        ? p.dong.map((d: any) => ({
+            ...d,
+            giaNhap: null,
+            donGia: null,
+            thanhTien: null,
+          }))
+        : p.dong,
+    }));
   }
 
   @Post('phieu-nhan-hang')
@@ -373,14 +437,14 @@ export class MuaHangController {
 
   // 5. Trả hàng (FR-MH-06)
   @Get('phieu-tra-hang')
-  @Quyen('nhan_hang.ghi')
+  @Quyen('mua_hang.ghi')
   @ApiOperation({ summary: 'FR-MH-06: Danh sách phiếu trả hàng nhà cung cấp' })
   layDanhSachPhieuTraHang(@NguoiDungHienTai() nguoiDung: ThongTinNguoiDung) {
     return this.muaHangService.layDanhSachPhieuTraHang(nguoiDung.chiNhanhId);
   }
 
   @Get('phieu-tra-hang/:id')
-  @Quyen('nhan_hang.ghi')
+  @Quyen('mua_hang.ghi')
   @ApiOperation({ summary: 'FR-MH-06: Xem chi tiết phiếu trả hàng nhà cung cấp' })
   layChiTietPhieuTraHang(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -390,7 +454,7 @@ export class MuaHangController {
   }
 
   @Post('phieu-tra-hang')
-  @Quyen('nhan_hang.ghi')
+  @Quyen('mua_hang.ghi')
   @GhiNhatKy('TAO_PHIEU_TRA_HANG', 'PHIEU_TRA_HANG')
   @ApiOperation({
     summary:
@@ -408,7 +472,7 @@ export class MuaHangController {
   }
 
   @Post('phieu-tra-hang/:id/xac-nhan')
-  @Quyen('nhan_hang.ghi')
+  @Quyen('mua_hang.ghi')
   @GhiNhatKy('XAC_NHAN_PHIEU_TRA_HANG', 'PHIEU_TRA_HANG')
   @ApiOperation({
     summary: 'FR-MH-06: Xác nhận hoàn tất phiếu trả hàng đang chờ duyệt',

@@ -6,6 +6,7 @@
 export * from './constants/enums.js';
 export * from './constants/nhan-trang-thai.js';
 export * from './tinh-tien/tinh-tien.js';
+export * from './tinh-tien/phi-ship.js';
 export * from './types/bao-cao.js';
 export * from './types/mua-hang.js';
 export * from './types/tra-cuu-pos.js';

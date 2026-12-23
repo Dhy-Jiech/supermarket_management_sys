@@ -72,8 +72,8 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({
   onChuyenMuc,
 }) => {
   const { laToi } = useChuDeQuanTri();
-  const mauNhan = laToi ? '#7ED957' : '#59C94A';
-  const mauThan = laToi ? '#1E6F52' : '#0D3B2E';
+  const mauNhan = laToi ? '#7ED957' : '#649C1C';
+  const mauThan = laToi ? '#1E6F52' : '#084824';
   const mauXam = laToi ? '#8A9A91' : '#9CA3AF';
   const mauXamNhat = laToi ? '#2E4037' : '#D1D5DB';
   const mauLuoi = laToi ? '#23322B' : '#E5E7EB';
@@ -158,7 +158,7 @@ export const TabTaiChinhLaiLo: React.FC<TabTaiChinhLaiLoProps> = ({
             {xuHuong.length === 0 ? (
               <Empty description="Chưa có dữ liệu doanh thu - lợi nhuận trong khoảng thời gian đã chọn" />
             ) : (
-              <ResponsiveContainer width="100%" height={360}>
+              <ResponsiveContainer width="100%" height={275}>
                 <ComposedChart data={xuHuong} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={mauLuoi} vertical={false} />
                   <XAxis

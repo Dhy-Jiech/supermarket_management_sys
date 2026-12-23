@@ -1,3 +1,11 @@
+import type {
+  DeXuatDatHangItem,
+  KetQuaPhanTichDeXuatAi,
+  MucDoUuTienDeXuat,
+} from '@sieuthi/shared';
+
+export type { KetQuaPhanTichDeXuatAi, MucDoUuTienDeXuat };
+
 export interface ThongTinNguoiDungQt {
   id: string;
   maTk: string;
@@ -76,6 +84,9 @@ export interface DonHangOnlineTomTatQt {
   soDienThoai: string;
   hinhThucNhan: string;
   diaChiGiao: string | null;
+  khoangCachKm?: number | null;
+  viDoGiao?: number | null;
+  kinhDoGiao?: number | null;
   ngayMuonNhan?: string | null;
   khungGioNhan: string | null;
   phuongThucThanhToan: string;
@@ -104,6 +115,10 @@ export interface HangHoaNccQt {
   maHang: string;
   tenHang: string;
   donViCoSo: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
 }
 
 export interface NhaCungCapQt {
@@ -118,16 +133,7 @@ export interface NhaCungCapQt {
   hangHoaCungCap: HangHoaNccQt[];
 }
 
-export interface DeXuatMuaHangQt {
-  hangHoaId: string;
-  maHang: string;
-  tenHang: string;
-  donViCoSo: string;
-  tonHienTai: number;
-  tonToiThieu: number;
-  slDeXuat: number;
-  donGiaUocTinh: number;
-}
+export type DeXuatMuaHangQt = DeXuatDatHangItem;
 
 export interface CongNoNccQt {
   nccId: string;
@@ -145,6 +151,10 @@ export interface ChiTietDonDatHangQt {
   hangHoaId: string;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   batBuocLo: boolean;
   batBuocHanDung: boolean;
@@ -182,6 +192,10 @@ export interface ChiTietPhieuNhanHangQt {
   hangHoaId: string;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   donViQuyDoi?: {
     id: string;
@@ -243,6 +257,10 @@ export interface PhieuTraHangQt {
     hangHoaId: string;
     maHang: string;
     tenHang: string;
+    hinhAnh?: string | null;
+    hinhAnhMacDinhNhom?: string | null;
+    maNhom?: string | null;
+    tenNhom?: string | null;
     loHangId: string | null;
     maLo: string | null;
     soLuong: number;
@@ -255,6 +273,10 @@ export interface TonKhoQt {
   hangHoaId: string;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   loaiHang: string;
   donViCoSo: string;
   tonToiThieu: number;
@@ -268,6 +290,10 @@ export interface LoHangQt {
   hangHoaId: string;
   tenHang: string;
   maHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   ngayNhap: string;
   hanSuDung: string | null;
@@ -300,6 +326,10 @@ export interface CanhBaoKhoQt {
   daXem: boolean;
   thoiGian: string;
   tenHang?: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   maLo?: string;
   soNgayConLai?: number | null;
 }
@@ -341,8 +371,11 @@ export interface KhuyenMaiQt {
   apDungTheoLo: boolean;
   nhomHangId?: string | null;
   tenNhom?: string | null;
+  maNhom?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
   hangHoaId?: string | null;
   tenHang?: string | null;
+  hinhAnh?: string | null;
   trangThai: string;
   daXoaLuc?: string | null;
 }
@@ -364,6 +397,10 @@ export interface ChiTietDieuChinhQt {
   loHangId: string;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   maLo: string;
   hanSuDung: string | null;
@@ -395,6 +432,9 @@ export interface ChiTietPhieuKiemKeQt {
   loHangId: string | null;
   maHang: string;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
   donViCoSo: string;
   tenNhom: string | null;
   maLo: string | null;
@@ -404,11 +444,24 @@ export interface ChiTietPhieuKiemKeQt {
   tonHeThong: number;
   slThucTe: number;
   chenhLech: number;
+  soLuongBanTrongCa?: number;
+  thoiDiemDem?: string | null;
+  daDem?: boolean;
+  tonLyThuyetTaiThoiDiem?: number | null;
+  ghiChu?: string | null;
+  danhSachMaVach?: string[];
 }
 
 export interface PhieuKiemKeQt {
   id: string;
   maPhieu: string;
+  loaiPhieu?: 'GIAO_CA' | 'DOT_XUAT' | string;
+  caLamViecId?: string | null;
+  maCa?: string | null;
+  mocKetCa?: string | null;
+  tongSoDong?: number;
+  soDongDaDem?: number;
+  soDongChenhLech?: number;
   loaiKiemKe?: string;
   khuVuc?: string | null;
   tenNhom?: string | null;
@@ -484,6 +537,8 @@ export interface KhachHangQt {
   hoTen: string | null;
   soDienThoai: string;
   diemHienCo: number;
+  hanSuDungDiem?: string | null;
+  ngaySuDungDiemCuoi?: string | null;
   trangThai: string;
   taoLuc: string;
   daXoaLuc?: string | null;

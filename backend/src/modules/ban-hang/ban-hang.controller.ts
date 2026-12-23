@@ -53,6 +53,7 @@ export class BanHangController {
   }
 
   @Post('hoa-don/kiem-tra-truoc')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -70,6 +71,7 @@ export class BanHangController {
   }
 
   @Post('hoa-don')
+  @Quyen('ban_hang.ban')
   @ApiOperation({
     summary: 'FR-BH-02: Chốt hóa đơn bán hàng (trừ kho FEFO, kiểm giá vốn, giảm giá tay CQ-02, tích/đổi điểm)',
   })
@@ -91,6 +93,7 @@ export class BanHangController {
   }
 
   @Post('hoa-don/:id/in-lai')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'FR-BH-06: In lại hóa đơn (tăng so_lan_in, trả chữ Bản in lại, không tạo doanh thu mới)',

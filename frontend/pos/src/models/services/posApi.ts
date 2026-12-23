@@ -123,13 +123,14 @@ export const posApi = {
 
   ketCa(
     caId: string,
-    tienDem: { tienMat: number; chuyenKhoan?: number },
+    tienDem: { tienMat: number; chuyenKhoan?: number; mocKetCa?: string },
   ): Promise<Record<string, unknown>> {
     return goiApi(`/ca-lam-viec/${caId}/ket-ca`, {
       method: 'POST',
       body: {
         tienDem: tienDem.tienMat,
         tienChuyenKhoanThucTe: tienDem.chuyenKhoan,
+        ...(tienDem.mocKetCa ? { mocKetCa: tienDem.mocKetCa } : {}),
       },
     });
   },
@@ -307,6 +308,24 @@ export const posApi = {
     });
   },
 
+  ghiNhanDemDongKiemKe(
+    phieuId: string,
+    dongId: string,
+    body: { slThucTe: number; thoiDiemDem?: string; ghiChu?: string },
+  ): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/dong/${dongId}`, {
+      method: 'PATCH',
+      body,
+    });
+  },
+
+  guiDuyetPhieuKiemKe(phieuId: string, lyDo?: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-kiem-ke/${phieuId}/gui-duyet`, {
+      method: 'POST',
+      body: { lyDo },
+    });
+  },
+
   doiSoatPhieuKiemKe(phieuId: string): Promise<Record<string, unknown>> {
     return goiApi(`/phieu-kiem-ke/${phieuId}/doi-soat`, {
       method: 'POST',
@@ -381,14 +400,29 @@ export const posApi = {
     return goiApi(`/hang-hoa/quet-ma-vach/${encodeURIComponent(maVach)}`);
   },
 
+  layLoHangPos(params?: {
+    chiConTon?: boolean;
+    tuKhoa?: string;
+  }): Promise<Array<Record<string, unknown>>> {
+    const sp = new URLSearchParams();
+    if (params?.chiConTon !== undefined) {
+      sp.set('chiConTon', params.chiConTon ? 'true' : 'false');
+    }
+    if (params?.tuKhoa?.trim()) {
+      sp.set('tuKhoa', params.tuKhoa.trim());
+    }
+    const q = sp.toString();
+    return goiApi<Array<Record<string, unknown>>>(`/lo-hang${q ? `?${q}` : ''}`);
+  },
+
   taoPhieuDieuChinh(
     body: {
-      phieuKiemKeId: string;
+      phieuKiemKeId?: string;
       lyDo: string;
       dong: Array<{
         hangHoaId: string;
         loHangId?: string | null;
-        chenhLech: number;
+        chenhLech?: number;
         slThucTe?: number;
         ghiChu?: string;
       }>;
@@ -399,6 +433,13 @@ export const posApi = {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body,
+    });
+  },
+
+  duyetPhieuDieuChinhPos(id: string): Promise<Record<string, unknown>> {
+    return goiApi(`/phieu-dieu-chinh/${encodeURIComponent(id)}/duyet`, {
+      method: 'POST',
+      body: {},
     });
   },
 

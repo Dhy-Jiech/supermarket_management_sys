@@ -971,6 +971,7 @@ export class BanHangService {
         so_dien_thoai: string;
         ho_ten: string | null;
         diem_hien_co: number;
+        han_su_dung_diem?: Date | null;
       } | null = null;
 
       if (dto.khachHang?.soDienThoai) {
@@ -986,7 +987,7 @@ export class BanHangService {
         if (khTimThay) {
           // FR-KH-04: Khóa dòng khách hàng (FOR UPDATE) để chống tranh chấp điểm
           const khKhoa: any[] = await tx.$queryRaw`
-            SELECT id, ma_kh, so_dien_thoai, ho_ten, diem_hien_co
+            SELECT id, ma_kh, so_dien_thoai, ho_ten, diem_hien_co, han_su_dung_diem
             FROM khach_hang
             WHERE id = ${khTimThay.id}::uuid
             FOR UPDATE;
@@ -1067,11 +1068,23 @@ export class BanHangService {
           }
         }
 
-        if (!daTruDiemQuaGiuDiem && khachHang.diem_hien_co < mv.so_diem_can) {
-          throw new UnprocessableEntityException({
-            maLoi: 'KHONG_DU_DIEM',
-            thongDiep: `Khách hàng hiện có ${khachHang.diem_hien_co} điểm, không đủ ${mv.so_diem_can} điểm để đổi mức voucher ${mv.ma_muc}`,
-          });
+        if (!daTruDiemQuaGiuDiem) {
+          if (
+            khachHang.han_su_dung_diem &&
+            new Date(khachHang.han_su_dung_diem).getTime() < hienTai.getTime()
+          ) {
+            throw new UnprocessableEntityException({
+              maLoi: 'DIEM_HET_HAN',
+              thongDiep:
+                'Điểm tích lũy của khách hàng đã quá hạn sử dụng, không thể đổi voucher.',
+            });
+          }
+          if (khachHang.diem_hien_co < mv.so_diem_can) {
+            throw new UnprocessableEntityException({
+              maLoi: 'KHONG_DU_DIEM',
+              thongDiep: `Khách hàng hiện có ${khachHang.diem_hien_co} điểm, không đủ ${mv.so_diem_can} điểm để đổi mức voucher ${mv.ma_muc}`,
+            });
+          }
         }
       }
 
@@ -1439,10 +1452,42 @@ export class BanHangService {
           });
         }
 
+        const chHanThang = await tx.cauHinh.findUnique({
+          where: {
+            chi_nhanh_id_ten_tham_so: {
+              chi_nhanh_id: chiNhanhId,
+              ten_tham_so: 'diem.han_dung_thang',
+            },
+          },
+        });
+        const soThangHanDiem = Math.max(1, Math.round(Number(chHanThang?.gia_tri ?? 6) || 6));
+        const tinhHanMoi = (moc: Date) => {
+          const d = new Date(moc.getTime());
+          d.setMonth(d.getMonth() + soThangHanDiem);
+          return d;
+        };
+
+        // Quy tắc gia hạn (chốt theo nghiệp vụ):
+        // - Chỉ gia hạn mốc mới (now + N tháng) khi khách DÙNG (tiêu) điểm.
+        // - Khi khách chỉ Tích điểm: chỉ khởi tạo mốc mới nếu khách chưa có hạn (trước đó 0 điểm).
+        let hanSuDungMoi: Date | null = khachHang.han_su_dung_diem
+          ? new Date(khachHang.han_su_dung_diem)
+          : null;
+        let ngaySuDungDiemMoi: Date | undefined = undefined;
+
+        if (mucVoucherChon) {
+          ngaySuDungDiemMoi = hienTai;
+          hanSuDungMoi = soDuDiemSau > 0 ? tinhHanMoi(hienTai) : null;
+        } else if (diemTich > 0 && soDuDiemSau > 0 && !hanSuDungMoi) {
+          hanSuDungMoi = tinhHanMoi(hienTai);
+        }
+
         await tx.khachHang.update({
           where: { id: khachHang.id },
           data: {
             diem_hien_co: soDuDiemSau,
+            han_su_dung_diem: hanSuDungMoi,
+            ...(ngaySuDungDiemMoi ? { ngay_su_dung_diem_cuoi: ngaySuDungDiemMoi } : {}),
             tong_tien_da_mua: { increment: BigInt(ketQuaTinhTien.soTienPhaiTra) },
             phien_ban: { increment: 1 },
           },
@@ -1939,7 +1984,16 @@ export class BanHangService {
         chi_tiet_hoa_dons: {
           include: {
             hang_hoa: {
-              select: { id: true, ma_hang: true, ma_vach: true, ten_hang: true },
+              select: {
+                id: true,
+                ma_hang: true,
+                ma_vach: true,
+                ten_hang: true,
+                hinh_anh: true,
+                nhom_hang: {
+                  select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+                },
+              },
             },
             don_vi: { select: { id: true, ten_dv: true } },
             khuyen_mai: { select: { id: true, ma_km: true, ten_km: true } },
@@ -2007,6 +2061,10 @@ export class BanHangService {
           maHang: ct.hang_hoa.ma_hang,
           maVach: ct.hang_hoa.ma_vach,
           tenHang: ct.hang_hoa.ten_hang,
+          hinhAnh: ct.hang_hoa.hinh_anh ?? null,
+          hinhAnhMacDinhNhom: ct.hang_hoa.nhom_hang?.hinh_anh_mac_dinh ?? null,
+          maNhom: ct.hang_hoa.nhom_hang?.ma_nhom ?? null,
+          tenNhom: ct.hang_hoa.nhom_hang?.ten_nhom ?? null,
           donViId: ct.don_vi_id,
           tenDonVi: ct.don_vi.ten_dv,
           soLuong: sl,

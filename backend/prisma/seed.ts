@@ -24,37 +24,47 @@ async function main() {
   });
   console.log(`✓ Đã tạo/kiểm tra Chi nhánh: ${chiNhanh.ten} (${chiNhanh.ma})`);
 
-  // 2. Tạo 2 vai trò cơ bản (QUAN_LY, NHAN_VIEN)
+  // 2. Tạo 3 vai trò chuẩn (QUAN_LY, THU_NGAN, KIEM_KHO)
   const vaiTroQuanLy = await prisma.vaiTro.upsert({
     where: { ma: 'QUAN_LY' },
-    update: {},
+    update: { ten: 'Quản lý / Chủ cửa hàng' },
     create: {
       ma: 'QUAN_LY',
       ten: 'Quản lý / Chủ cửa hàng'
     }
   });
 
-  const vaiTroNhanVien = await prisma.vaiTro.upsert({
-    where: { ma: 'NHAN_VIEN' },
-    update: {},
+  const vaiTroThuNgan = await prisma.vaiTro.upsert({
+    where: { ma: 'THU_NGAN' },
+    update: { ten: 'Thu ngân' },
     create: {
-      ma: 'NHAN_VIEN',
-      ten: 'Nhân viên thu ngân / Kho'
+      ma: 'THU_NGAN',
+      ten: 'Thu ngân'
     }
   });
-  console.log('✓ Đã tạo 2 vai trò: QUAN_LY và NHAN_VIEN');
 
-  // 3. Toàn bộ bảng quyền mặc định theo Mục 2.2 SRS
+  const vaiTroKiemKho = await prisma.vaiTro.upsert({
+    where: { ma: 'KIEM_KHO' },
+    update: { ten: 'Kiểm kho' },
+    create: {
+      ma: 'KIEM_KHO',
+      ten: 'Kiểm kho'
+    }
+  });
+  console.log('✓ Đã tạo 3 vai trò: QUAN_LY, THU_NGAN và KIEM_KHO');
+
+  // 3. Toàn bộ bảng quyền mặc định theo Mục 2.2 SRS + tách quyền Thu ngân / Kiểm kho
   const danhSachQuyen = [
     { ma: 'danh_muc.ghi', mo_ta: 'Tạo, sửa danh mục, nhóm hàng, loại hàng' },
     { ma: 'gia.sua', mo_ta: 'Sửa giá bán, xem lịch sử đổi giá' },
     { ma: 'gia.giam_tay', mo_ta: 'Giảm giá tay cho đơn hàng/dòng hàng' },
-    { ma: 'mua_hang.ghi', mo_ta: 'Lập, sửa, gửi đơn đặt hàng' },
-    { ma: 'nhan_hang.ghi', mo_ta: 'Tạo phiếu nhận hàng, đối soát' },
+    { ma: 'mua_hang.ghi', mo_ta: 'Lập, sửa, gửi đơn đặt hàng và trả hàng NCC' },
+    { ma: 'nhan_hang.ghi', mo_ta: 'Tạo phiếu nhận hàng, đối soát số lượng (ẩn giá nhập)' },
     { ma: 'nhap_hang.nhap_gia', mo_ta: 'Nhập và cập nhật giá nhập nhà cung cấp sau đối soát phiếu nhận' },
     { ma: 'can_date.xu_ly', mo_ta: 'Xử lý hàng cận date (hạ giá, combo)' },
     { ma: 'kiem_ke.ke_hoach', mo_ta: 'Lên kế hoạch kiểm kê' },
-    { ma: 'kiem_ke.thuc_hien', mo_ta: 'Kiểm kê, lập phiếu điều chỉnh, soát hạn' },
+    { ma: 'kiem_ke.thuc_hien', mo_ta: 'Kiểm kê, lập phiếu điều chỉnh, soát hạn, lập phiếu hủy chờ duyệt' },
+    { ma: 'kho.xem', mo_ta: 'Xem tồn kho, danh sách lô hàng FEFO và cảnh báo cận date (ẩn giá nhập/giá vốn)' },
     { ma: 'kho.duyet', mo_ta: 'Duyệt điều chỉnh, xác nhận hủy hàng' },
     { ma: 'hoa_don.huy_doi_tra_duyet', mo_ta: 'Hủy hóa đơn, duyệt đổi trả' },
     { ma: 'ca.xac_nhan_chenh_lech', mo_ta: 'Xác nhận chênh lệch ca' },
@@ -65,8 +75,10 @@ async function main() {
     { ma: 'cau_hinh.diem_voucher', mo_ta: 'Cấu hình tích điểm, voucher' },
     { ma: 'khach_hang.quan_ly', mo_ta: 'Xem hồ sơ, lịch sử mua và điểm' },
     { ma: 'khach_hang.dieu_chinh_diem', mo_ta: 'Điều chỉnh điểm thủ công' },
+    { ma: 'ban_hang.ban', mo_ta: 'Mở/kết ca, tạo hóa đơn bán hàng, thanh toán QR và in lại hóa đơn tại POS' },
     { ma: 'ban_hang.tich_diem', mo_ta: 'Đăng ký khách, tích điểm, đổi điểm tại quầy' },
-    { ma: 'don_online.xu_ly', mo_ta: 'Xem và xử lý đơn hàng đặt từ Website Online' }
+    { ma: 'don_online.xu_ly', mo_ta: 'Xem và chuẩn bị hàng (soạn hàng FEFO) cho đơn hàng đặt từ Website Online' },
+    { ma: 'don_online.hoan_thanh', mo_ta: 'Hoàn thành xuất hóa đơn, xác nhận thanh toán tay và hủy đơn hàng Online' }
   ];
 
   for (const q of danhSachQuyen) {
@@ -78,7 +90,7 @@ async function main() {
   }
   console.log(`✓ Đã nạp ${danhSachQuyen.length} mã quyền hệ thống.`);
 
-  // 4. Gán quyền cho QUAN_LY (toàn bộ 19 quyền)
+  // 4. Gán quyền cho QUAN_LY (toàn bộ quyền)
   for (const q of danhSachQuyen) {
     await prisma.vaiTroQuyen.upsert({
       where: {
@@ -95,31 +107,59 @@ async function main() {
     });
   }
 
-  // Gán quyền cho NHAN_VIEN (quyền vận hành tại quầy theo mục 2.2)
-  const quyenNhanVien = [
-    'nhan_hang.ghi',
-    'kiem_ke.thuc_hien',
+  // Gán quyền cho THU_NGAN (chỉ bán hàng POS, mở/kết ca, tích điểm, giảm giá tay hạn mức)
+  const quyenThuNgan = [
+    'ban_hang.ban',
     'ban_hang.tich_diem',
-    'gia.giam_tay', // Trong hạn mức thấp
-    'don_online.xu_ly'
+    'gia.giam_tay'
   ];
 
-  for (const qMa of quyenNhanVien) {
+  await prisma.vaiTroQuyen.deleteMany({
+    where: { vai_tro_id: vaiTroThuNgan.id, quyen_ma: { notIn: quyenThuNgan } }
+  });
+  for (const qMa of quyenThuNgan) {
     await prisma.vaiTroQuyen.upsert({
       where: {
         vai_tro_id_quyen_ma: {
-          vai_tro_id: vaiTroNhanVien.id,
+          vai_tro_id: vaiTroThuNgan.id,
           quyen_ma: qMa
         }
       },
       update: {},
       create: {
-        vai_tro_id: vaiTroNhanVien.id,
+        vai_tro_id: vaiTroThuNgan.id,
         quyen_ma: qMa
       }
     });
   }
-  console.log('✓ Đã phân quyền chi tiết cho vai trò QUAN_LY và NHAN_VIEN');
+
+  // Gán quyền cho KIEM_KHO (kiểm kê, xem kho FEFO ẩn giá vốn, nhận hàng ẩn giá, soạn đơn Online)
+  const quyenKiemKho = [
+    'kiem_ke.thuc_hien',
+    'kho.xem',
+    'nhan_hang.ghi',
+    'don_online.xu_ly'
+  ];
+
+  await prisma.vaiTroQuyen.deleteMany({
+    where: { vai_tro_id: vaiTroKiemKho.id, quyen_ma: { notIn: quyenKiemKho } }
+  });
+  for (const qMa of quyenKiemKho) {
+    await prisma.vaiTroQuyen.upsert({
+      where: {
+        vai_tro_id_quyen_ma: {
+          vai_tro_id: vaiTroKiemKho.id,
+          quyen_ma: qMa
+        }
+      },
+      update: {},
+      create: {
+        vai_tro_id: vaiTroKiemKho.id,
+        quyen_ma: qMa
+      }
+    });
+  }
+  console.log('✓ Đã phân quyền chi tiết cho 3 vai trò: QUAN_LY, THU_NGAN và KIEM_KHO');
 
   // 5. Tài khoản quản lý đầu tiên (bắt buộc đổi mật khẩu)
   // Mật khẩu ban đầu: Admin@12345, PIN ban đầu: 123456
@@ -143,6 +183,40 @@ async function main() {
   });
   console.log(`✓ Đã tạo tài khoản Quản lý đầu tiên: ${admin.ten_dang_nhap} (bắt buộc đổi MK)`);
 
+  // Tài khoản mẫu cho vai trò Thu ngân và Kiểm kho (mật khẩu: NhanVien@123)
+  const nvPassHash = await argon2.hash('NhanVien@123');
+  await prisma.taiKhoan.upsert({
+    where: { ten_dang_nhap: 'thungan01' },
+    update: { vai_tro_id: vaiTroThuNgan.id },
+    create: {
+      chi_nhanh_id: chiNhanh.id,
+      ma_tk: 'TK-NV01',
+      ho_ten: 'Nguyễn Thị Lan (Thu ngân)',
+      ten_dang_nhap: 'thungan01',
+      mat_khau_bam: nvPassHash,
+      vai_tro_id: vaiTroThuNgan.id,
+      so_dien_thoai: '0909111222',
+      bat_buoc_doi_mk: false,
+      tao_boi: 'SYSTEM'
+    }
+  });
+  await prisma.taiKhoan.upsert({
+    where: { ten_dang_nhap: 'kiemkho01' },
+    update: { vai_tro_id: vaiTroKiemKho.id },
+    create: {
+      chi_nhanh_id: chiNhanh.id,
+      ma_tk: 'TK-KK01',
+      ho_ten: 'Nguyễn Văn Hùng (Kiểm kho)',
+      ten_dang_nhap: 'kiemkho01',
+      mat_khau_bam: nvPassHash,
+      vai_tro_id: vaiTroKiemKho.id,
+      so_dien_thoai: '0909888999',
+      bat_buoc_doi_mk: false,
+      tao_boi: 'SYSTEM'
+    }
+  });
+  console.log('✓ Đã đảm bảo tài khoản mẫu: thungan01 (THU_NGAN) và kiemkho01 (KIEM_KHO)');
+
   // 6. Cấu hình hệ thống mẫu (bảng cau_hinh) theo mục 5.4 & 6.11
   const cauHinhMau = [
     { nhom: 'CA', ten: 'ca.nguong_chenh_lech.tien_mat', giaTri: '50000', kieu: 'NUMBER', moTa: 'Ngưỡng chênh lệch tiền mặt cần duyệt' },
@@ -156,6 +230,7 @@ async function main() {
     { nhom: 'CAN_DATE', ten: 'can_date.chu_ky_soat_muc_2_ngay', giaTri: '3', kieu: 'NUMBER', moTa: 'Chu kỳ soát hạn mức 2 (ngày)' },
     { nhom: 'DIEM', ten: 'diem.so_tien_moi_diem', giaTri: '10000', kieu: 'NUMBER', moTa: 'Số tiền thanh toán đổi 1 điểm (VND)' },
     { nhom: 'DIEM', ten: 'diem.han_dung_ngay', giaTri: '0', kieu: 'NUMBER', moTa: 'Hạn dùng điểm (0 là không hết hạn)' },
+    { nhom: 'DIEM', ten: 'diem.han_dung_thang', giaTri: '6', kieu: 'NUMBER', moTa: 'Thời hạn sử dụng điểm tích lũy (tháng, mặc định 6 tháng)' },
     { nhom: 'QR', ten: 'qr.thoi_gian_hieu_luc_phut', giaTri: '15', kieu: 'NUMBER', moTa: 'Thời gian hiệu lực mã QR (phút)' },
     { nhom: 'QR', ten: 'qr.chu_ky_hoi_sepay_giay', giaTri: '10', kieu: 'NUMBER', moTa: 'Chu kỳ hỏi giao dịch SePay (giây)' },
     { nhom: 'PIN', ten: 'pin.so_lan_sai_toi_da', giaTri: '5', kieu: 'NUMBER', moTa: 'Số lần sai PIN tối đa trước khi khóa tạm' },
@@ -163,11 +238,19 @@ async function main() {
     { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thong_bao', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày tự động giữ thông báo/cảnh báo trước khi dọn (15-30 ngày, mặc định: 30 ngày)' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.ten', giaTri: 'KeyMart — Siêu thị tươi sạch mỗi ngày', kieu: 'STRING', moTa: 'Tên hiển thị chính thức của cửa hàng trên Website & Hóa đơn' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.dia_chi', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ cửa hàng hiển thị trên Website' },
+    { nhom: 'CUA_HANG', ten: 'dia_chi_cua_hang', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ cửa hàng dùng tính phí vận chuyển theo khoảng cách' },
+    { nhom: 'CUA_HANG', ten: 'vi_do_cua_hang', giaTri: '10.7867', kieu: 'NUMBER', moTa: 'Vĩ độ (lat) vị trí cửa hàng' },
+    { nhom: 'CUA_HANG', ten: 'kinh_do_cua_hang', giaTri: '106.6968', kieu: 'NUMBER', moTa: 'Kinh độ (lng) vị trí cửa hàng' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.hotline', giaTri: '1900 8899', kieu: 'STRING', moTa: 'Số điện thoại Hotline CSKH trên Website' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.email', giaTri: 'hotro@keymart.vn', kieu: 'STRING', moTa: 'Email liên hệ CSKH trên Website' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.gio_mo_cua', giaTri: '07:00 - 22:00 (Thứ 2 - Chủ nhật)', kieu: 'STRING', moTa: 'Khung giờ hoạt động cửa hàng trên Website' },
     { nhom: 'ONLINE', ten: 'online.phi_giao_hang', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí giao hàng tận nơi mặc định cho đơn online (VND)' },
-    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Mức tạm tính tối thiểu được miễn phí giao hàng tận nơi (VND)' }
+    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Mức tạm tính tối thiểu được miễn phí giao hàng tận nơi (VND)' },
+    { nhom: 'ONLINE', ten: 'phi_ship_co_ban', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí vận chuyển cơ bản cho quãng đường mở đầu (VND)' },
+    { nhom: 'ONLINE', ten: 'km_co_ban', giaTri: '2', kieu: 'NUMBER', moTa: 'Số km mở đầu đã bao gồm trong phí cơ bản (km)' },
+    { nhom: 'ONLINE', ten: 'don_gia_moi_km', giaTri: '5000', kieu: 'NUMBER', moTa: 'Đơn giá phụ phí cho mỗi km tiếp theo (VND/km)' },
+    { nhom: 'ONLINE', ten: 'ban_kinh_toi_da_km', giaTri: '15', kieu: 'NUMBER', moTa: 'Bán kính giao hàng tối đa tính từ cửa hàng (km)' },
+    { nhom: 'ONLINE', ten: 'nguong_mien_phi_ship', giaTri: '200000', kieu: 'NUMBER', moTa: 'Giá trị đơn tối thiểu được miễn phí vận chuyển (VND, 0 = tắt)' }
   ];
 
   for (const ch of cauHinhMau) {

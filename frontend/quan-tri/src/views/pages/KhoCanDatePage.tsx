@@ -38,6 +38,7 @@ import {
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { useKhoCanDateQueries } from '../../viewmodels/useQuanTriQueries';
 import { ChipTrangThai, OAnhSanPham } from '../components/BentoTableCells';
+import { ProductImage } from '../components/ProductImage';
 
 interface DongLapPhieuHuy {
   loHangId: string;
@@ -66,6 +67,8 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
 }) => {
   const { coQuyen } = useAuthQuanTri();
   const coQuyenDuyetKho = coQuyen('kho.duyet');
+  const coXemGiaVon = coQuyen('nhap_hang.nhap_gia') || coQuyen('bao_cao.tai_chinh');
+  const coSuaCanhBao = coQuyen('danh_muc.ghi');
 
   const {
     tonKho,
@@ -432,6 +435,10 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                         <OAnhSanPham
                           ten={r.tenHang}
                           ma={r.maHang}
+                          anhUrl={r.hinhAnh}
+                          hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                          maNhom={r.maNhom}
+                          tenNhom={r.tenNhom}
                           phuDe={`Lô ${r.maLo} · ${r.maHang} · ${r.donViCoSo}`}
                         />
                       ),
@@ -452,12 +459,18 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                         </span>
                       ),
                     },
-                    {
-                      title: 'Giá vốn',
-                      dataIndex: 'giaNhap',
-                      align: 'right',
-                      render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                    },
+                    ...(coXemGiaVon
+                      ? [
+                          {
+                            title: 'Giá vốn',
+                            dataIndex: 'giaNhap',
+                            align: 'right' as const,
+                            render: (v: number) => (
+                              <span className="so-tien">{dinhDangTienVnd(v)}</span>
+                            ),
+                          },
+                        ]
+                      : []),
                     {
                       title: 'Mức CB 1 / 2',
                       key: 'mucCb',
@@ -475,20 +488,22 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                       width: 126,
                       render: (_, r) => (
                         <Space direction="vertical" size={4} style={{ width: '100%' }}>
-                          <Button
-                            size="small"
-                            block
-                            icon={<EditOutlined />}
-                            onClick={() => {
-                              setLoSuaCanhBao(r);
-                              formLo.setFieldsValue({
-                                mucCanhBao1: r.mucCanhBao1 ?? 30,
-                                mucCanhBao2: r.mucCanhBao2 ?? 7,
-                              });
-                            }}
-                          >
-                            Sửa CB
-                          </Button>
+                          {coSuaCanhBao && (
+                            <Button
+                              size="small"
+                              block
+                              icon={<EditOutlined />}
+                              onClick={() => {
+                                setLoSuaCanhBao(r);
+                                formLo.setFieldsValue({
+                                  mucCanhBao1: r.mucCanhBao1 ?? 30,
+                                  mucCanhBao2: r.mucCanhBao2 ?? 7,
+                                });
+                              }}
+                            >
+                              Sửa CB
+                            </Button>
+                          )}
                           {r.slTon > 0 && (
                             <Button
                               size="small"
@@ -526,6 +541,10 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                         <OAnhSanPham
                           ten={r.tenHang}
                           ma={r.maHang}
+                          anhUrl={r.hinhAnh}
+                          hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                          maNhom={r.maNhom}
+                          tenNhom={r.tenNhom}
                           phuDe={`${r.maHang} · ĐVT: ${r.donViCoSo}`}
                         />
                       ),
@@ -541,12 +560,18 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                       ),
                     },
                     { title: 'Tồn tối thiểu', dataIndex: 'tonToiThieu', align: 'right' },
-                    {
-                      title: 'Giá trị tồn',
-                      dataIndex: 'tongGiaTriTon',
-                      align: 'right',
-                      render: (v) => <strong className="so-tien">{dinhDangTienVnd(v)}</strong>,
-                    },
+                    ...(coXemGiaVon
+                      ? [
+                          {
+                            title: 'Giá trị tồn',
+                            dataIndex: 'tongGiaTriTon',
+                            align: 'right' as const,
+                            render: (v: number) => (
+                              <strong className="so-tien">{dinhDangTienVnd(v)}</strong>
+                            ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               ),
@@ -633,7 +658,32 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                         width: 120,
                         render: (v) => <ChipTrangThai ma={v} />,
                       },
-                      { title: 'Nội dung cảnh báo', dataIndex: 'noiDung' },
+                      {
+                        title: 'Nội dung cảnh báo',
+                        dataIndex: 'noiDung',
+                        render: (v, r) =>
+                          r.tenHang ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <ProductImage
+                                tenSanPham={r.tenHang}
+                                hinhAnh={r.hinhAnh}
+                                hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                                maNhom={r.maNhom}
+                                tenNhom={r.tenNhom}
+                                kichThuoc={36}
+                                boGoc={8}
+                              />
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: 13 }}>{r.tenHang}</div>
+                                <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                                  {v}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            v
+                          ),
+                      },
                       {
                         title: 'Thời gian',
                         dataIndex: 'thoiGian',
@@ -1065,11 +1115,22 @@ export const KhoCanDatePage: React.FC<KhoCanDatePageProps> = ({
                   title: 'Sản phẩm',
                   key: 'sp',
                   render: (_, ct) => (
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
-                        {ct.maHang} · Lô: {ct.maLo}
-                        {ct.hanSuDung ? ` · HSD: ${dinhDangNgayVn(ct.hanSuDung)}` : ''}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <ProductImage
+                        tenSanPham={ct.tenHang}
+                        hinhAnh={ct.hinhAnh}
+                        hinhAnhMacDinhNhom={ct.hinhAnhMacDinhNhom}
+                        maNhom={ct.maNhom}
+                        tenNhom={ct.tenNhom}
+                        kichThuoc={34}
+                        boGoc={8}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{ct.tenHang}</div>
+                        <div style={{ fontSize: 12, color: 'var(--ds-text-secondary)' }}>
+                          {ct.maHang} · Lô: {ct.maLo}
+                          {ct.hanSuDung ? ` · HSD: ${dinhDangNgayVn(ct.hanSuDung)}` : ''}
+                        </div>
                       </div>
                     </div>
                   ),

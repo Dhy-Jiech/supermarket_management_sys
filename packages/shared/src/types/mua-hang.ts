@@ -83,3 +83,96 @@ export interface KetQuaNhapGiaPhieuNhan {
   thongDiep: string;
 }
 
+export type MucDoUuTienDeXuat = 'KHAN_CAP' | 'NEN_NHAP' | 'THEO_DOI';
+
+export type HanhDongDeXuatNhap =
+  | 'TANG_DU_TRU'
+  | 'GIU_NGUYEN'
+  | 'GIAM_NHAP'
+  | 'TAM_NGUNG';
+
+export interface TinTucThiTruongItem {
+  tieuDe: string;
+  lienKet: string;
+  nguon?: string | null;
+  ngayDang?: string | null;
+  thuongHieu?: string | null;
+}
+
+export interface TomTatBoiCanhAi {
+  khuVuc?: string;
+  thoiTiet?: string | null;
+  nguonThoiTiet?: string | null;
+  tinTucNoiBat?: string[];
+  tinTucChiTiet?: TinTucThiTruongItem[];
+  ghiChuQuanLy?: string | null;
+  nhanDinhTongQuan?: string | null;
+}
+
+export interface DonViDeXuatOption {
+  id: string;
+  tenDv: string;
+  heSoQuyDoi: number;
+  laCoSo: boolean;
+  giaNhap: number;
+}
+
+export interface DeXuatDatHangItem {
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
+  donViCoSo: string;
+  tonHienTai: number;
+  /** Tồn khả dụng thực tế có thể bán kịp trước HSD trong chu kỳ dự trữ (FEFO) */
+  tonKhaDungBanKip?: number;
+  /** Số lượng tồn có nguy cơ hết hạn không kịp bán trong chu kỳ dự trữ */
+  soLuongRuiRoHetHan?: number;
+  /** Hạn sử dụng gần nhất (YYYY-MM-DD) của lô đang bán */
+  hsdGanNhat?: string | null;
+  /** Số ngày còn lại tới HSD gần nhất (>= 0) */
+  soNgayConLaiHsdGanNhat?: number | null;
+  /** Vòng đời HSD ước tính (ngày) đối với hàng có hạn sử dụng */
+  vongDoiHsdNgay?: number | null;
+  /** Chu kỳ dự trữ thực tế sau khi giới hạn theo vòng đời HSD (nếu hàng hạn ngắn) */
+  soNgayDuTruHieuLuc?: number;
+  tonToiThieu: number;
+  dangDatChuaNhan: number;
+  soLuongCanDate: number;
+  tocDoBanNgay: number;
+  tocDoBan7Ngay: number;
+  xuHuongBan: 'TANG' | 'GIAM' | 'ON_DINH';
+  soNgayTonConLai: number | null;
+  soNgayDuTru: number;
+  /** Giữ tương thích ngược: bằng soLuongCoSoTuongUng */
+  slDeXuat: number;
+  tieuThuTrungBinhNgay: number;
+  thoiGianGiaoNgay: number;
+  donGiaUocTinh: number;
+  uomDeXuatId?: string;
+  uomDeXuat: string;
+  heSoQuyDoiUom: number;
+  soLuongUomDeXuat: number;
+  soLuongCoSoTuongUng: number;
+  danhSachUom: DonViDeXuatOption[];
+  mucDoUuTien: MucDoUuTienDeXuat;
+  /** Khuyến nghị hành động từ AI khi kết hợp yếu tố bên ngoài (thời tiết, tin tức, phốt thương hiệu) */
+  hanhDongDeXuat?: HanhDongDeXuatNhap;
+  /** Tóm tắt yếu tố bên ngoài tác động trực tiếp đến sản phẩm này (nếu có) */
+  yeuToBenNgoai?: string | null;
+  lyDoDeXuat: string;
+  nguonDeXuat: 'AI_AGENT' | 'CONG_THUC_NOI_BO';
+}
+
+export interface KetQuaPhanTichDeXuatAi {
+  nguonPhanTich: 'AI_AGENT' | 'CONG_THUC_NOI_BO';
+  moTaNguon: string;
+  thoiGianPhanTich: string;
+  soNgayDuTru: number;
+  tomTatBoiCanh?: TomTatBoiCanhAi;
+  danhSach: DeXuatDatHangItem[];
+}
+

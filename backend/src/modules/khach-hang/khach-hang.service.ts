@@ -32,6 +32,95 @@ export class KhachHangService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
+   * Lấy số tháng hạn sử dụng điểm tích lũy theo cấu hình chi nhánh (mặc định 6 tháng).
+   */
+  async laySoThangHanDungDiem(chiNhanhId: string, tx?: any): Promise<number> {
+    const db = tx ?? this.prisma;
+    const ch = await db.cauHinh.findUnique({
+      where: {
+        chi_nhanh_id_ten_tham_so: {
+          chi_nhanh_id: chiNhanhId,
+          ten_tham_so: 'diem.han_dung_thang',
+        },
+      },
+    });
+    const parsed = Number(ch?.gia_tri ?? 6);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 6;
+  }
+
+  /**
+   * Cộng số tháng lịch chuẩn vào mốc thời gian.
+   */
+  tinhHanSuDungDiemMoi(moc: Date, soThang: number): Date {
+    const kq = new Date(moc.getTime());
+    kq.setMonth(kq.getMonth() + Math.max(1, Math.round(soThang)));
+    return kq;
+  }
+
+  /**
+   * Job định kỳ (pg-boss 00:05 hằng ngày): Quét khách hàng có diem_hien_co > 0 và han_su_dung_diem < now,
+   * tự động reset diem_hien_co = 0 và ghi lịch sử điểm HET_HAN_RESET.
+   */
+  async chayJobResetDiemHetHan(chiNhanhId?: string, mocKiemTra = new Date()) {
+    const khachHetHans = await this.prisma.khachHang.findMany({
+      where: {
+        ...(chiNhanhId ? { chi_nhanh_id: chiNhanhId } : {}),
+        da_xoa_vinh_vien_luc: null,
+        diem_hien_co: { gt: 0 },
+        han_su_dung_diem: { lt: mocKiemTra },
+      },
+    });
+
+    let soKhachReset = 0;
+    let tongDiemReset = 0;
+
+    for (const kh of khachHetHans) {
+      const soThang = await this.laySoThangHanDungDiem(kh.chi_nhanh_id);
+      await this.prisma.$transaction(async (tx) => {
+        const hienTai = await tx.khachHang.findUnique({
+          where: { id: kh.id },
+          select: { id: true, diem_hien_co: true, han_su_dung_diem: true },
+        });
+        if (
+          !hienTai ||
+          hienTai.diem_hien_co <= 0 ||
+          !hienTai.han_su_dung_diem ||
+          hienTai.han_su_dung_diem >= mocKiemTra
+        ) {
+          return;
+        }
+        const diemCu = hienTai.diem_hien_co;
+        await tx.khachHang.update({
+          where: { id: kh.id },
+          data: {
+            diem_hien_co: 0,
+            han_su_dung_diem: null,
+            phien_ban: { increment: 1 },
+          },
+        });
+        await tx.lichSuDiem.create({
+          data: {
+            chi_nhanh_id: kh.chi_nhanh_id,
+            khach_hang_id: kh.id,
+            loai: LoaiBienDongDiem.HET_HAN_RESET,
+            so_diem: -diemCu,
+            so_du_sau: 0,
+            ly_do: `Tự động đặt lại điểm do quá ${soThang} tháng không sử dụng`,
+          },
+        });
+        soKhachReset += 1;
+        tongDiemReset += diemCu;
+      });
+    }
+
+    return {
+      soKhachReset,
+      tongDiemReset,
+      thoiGianChay: mocKiemTra.toISOString(),
+    };
+  }
+
+  /**
    * Chuẩn hóa số điện thoại về dạng số bắt đầu bằng 0 (bỏ khoảng trắng/gạch ngang, đổi +84/84 thành 0 — FR-KH-01)
    */
   chuanHoaSoDienThoai(sdtRaw: string): string {
@@ -125,14 +214,23 @@ export class KhachHangService {
       });
     }
 
-    const cacMucVoucher = await this.prisma.mucVoucher.findMany({
-      where: {
-        chi_nhanh_id: chiNhanhId,
-        kich_hoat: true,
-        so_diem_can: { lte: khach.diem_hien_co },
-      },
-      orderBy: { so_diem_can: 'asc' },
-    });
+    const now = new Date();
+    const diemDaHetHan = Boolean(
+      khach.diem_hien_co > 0 &&
+        khach.han_su_dung_diem &&
+        khach.han_su_dung_diem.getTime() < now.getTime(),
+    );
+
+    const cacMucVoucher = diemDaHetHan
+      ? []
+      : await this.prisma.mucVoucher.findMany({
+          where: {
+            chi_nhanh_id: chiNhanhId,
+            kich_hoat: true,
+            so_diem_can: { lte: khach.diem_hien_co },
+          },
+          orderBy: { so_diem_can: 'asc' },
+        });
 
     const cacMucDoiDuoc = cacMucVoucher.map((m) => ({
       id: m.id,
@@ -146,9 +244,15 @@ export class KhachHangService {
       maKh: khach.ma_kh,
       hoTen: khach.ho_ten,
       diemHienCo: khach.diem_hien_co,
+      hanSuDungDiem: khach.han_su_dung_diem?.toISOString() ?? null,
+      ngaySuDungDiemCuoi: khach.ngay_su_dung_diem_cuoi?.toISOString() ?? null,
+      diemDaHetHan,
       duDiemDoiVoucher: cacMucDoiDuoc.length > 0,
-      thongBao:
-        cacMucDoiDuoc.length > 0 ? 'Khách đủ điểm đổi voucher' : undefined,
+      thongBao: diemDaHetHan
+        ? 'Điểm tích lũy đã quá hạn sử dụng'
+        : cacMucDoiDuoc.length > 0
+          ? 'Khách đủ điểm đổi voucher'
+          : undefined,
       cacMucDoiDuoc,
     };
   }
@@ -261,7 +365,7 @@ export class KhachHangService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const khRows: any[] = await tx.$queryRaw`
-        SELECT id, chi_nhanh_id, ma_kh, ho_ten, diem_hien_co
+        SELECT id, chi_nhanh_id, ma_kh, ho_ten, diem_hien_co, han_su_dung_diem
         FROM khach_hang
         WHERE id = ${khachHangId}::uuid
           AND chi_nhanh_id = ${chiNhanhId}::uuid
@@ -311,6 +415,18 @@ export class KhachHangService {
         });
       }
 
+      const now = new Date();
+      if (
+        khach.han_su_dung_diem &&
+        new Date(khach.han_su_dung_diem).getTime() < now.getTime()
+      ) {
+        throw new UnprocessableEntityException({
+          maLoi: 'DIEM_HET_HAN',
+          thongDiep:
+            'Điểm tích lũy của khách hàng đã quá hạn sử dụng, không thể đổi voucher.',
+        });
+      }
+
       const diemHienCo = Number(khach.diem_hien_co);
       if (diemHienCo < mucVoucher.so_diem_can) {
         throw new UnprocessableEntityException({
@@ -319,11 +435,15 @@ export class KhachHangService {
         });
       }
 
+      const soThangHan = await this.laySoThangHanDungDiem(chiNhanhId, tx);
       const soDuSau = diemHienCo - mucVoucher.so_diem_can;
       await tx.khachHang.update({
         where: { id: khachHangId },
         data: {
           diem_hien_co: soDuSau,
+          ngay_su_dung_diem_cuoi: now,
+          han_su_dung_diem:
+            soDuSau > 0 ? this.tinhHanSuDungDiemMoi(now, soThangHan) : null,
           phien_ban: { increment: 1 },
         },
       });

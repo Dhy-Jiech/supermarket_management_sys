@@ -112,6 +112,32 @@ export class DongDemKiemKeItemDto {
   ghiChu?: string;
 }
 
+export class GhiNhanDemDongDto {
+  @ApiProperty({ description: 'Số lượng thực tế đếm được tại thời điểm T', example: 3 })
+  @IsNumber()
+  @Min(0, { message: 'Số lượng thực tế đếm không được âm' })
+  slThucTe: number;
+
+  @ApiPropertyOptional({
+    description: 'Thời điểm đếm T riêng của dòng này (ISO 8601). Mặc định server lấy thời điểm hiện tại.',
+  })
+  @IsOptional()
+  @IsString()
+  thoiDiemDem?: string;
+
+  @ApiPropertyOptional({ description: 'Ghi chú nguyên nhân chênh lệch (nếu có)' })
+  @IsOptional()
+  @IsString()
+  ghiChu?: string;
+}
+
+export class GuiDuyetKiemKeDto {
+  @ApiPropertyOptional({ description: 'Lý do/ghi chú tổng hợp khi gửi Quản lý duyệt chênh lệch' })
+  @IsOptional()
+  @IsString()
+  lyDo?: string;
+}
+
 export class CapNhatDongKiemKeDto {
   @ApiPropertyOptional({
     description: 'Mảng các dòng đếm kiểm kê cuốn chiếu',

@@ -1,82 +1,168 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { layNhanTrangThai, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { layNhanTrangThai } from '@sieuthi/shared';
 import {
-  AlertTriangle,
   ArrowLeft,
-  ArrowRight,
   Barcode,
-  Check,
   CheckCircle2,
   ClipboardList,
-  Eye,
-  Filter,
-  Layers,
+  Clock,
   Plus,
+  RefreshCw,
   Save,
   Search,
   Send,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { DongKiemKePos } from '../../models/types';
+import { posApi } from '../../models/services/posApi';
 import { useAuthCaStore } from '../../viewmodels/useAuthCaStore';
 import { useBarcodeScanner } from '../../viewmodels/useBarcodeScanner';
-import { useKiemKePosStore } from '../../viewmodels/useKiemKePosStore';
 
-function formatNgayVn(iso?: string | null): string {
+interface DongKiemKeGiaoCaPos {
+  id: string;
+  hangHoaId: string;
+  loHangId: string | null;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  maLo: string | null;
+  hanSuDung: string | null;
+  soLuongBanTrongCa: number;
+  thoiDiemDem: string | null;
+  daDem: boolean;
+  tonLyThuyetTaiThoiDiem: number | null;
+  tonHeThong: number;
+  slThucTe: number;
+  chenhLech: number;
+  ghiChu: string;
+  danhSachMaVach: string[];
+}
+
+interface PhieuKiemKeGiaoCaPos {
+  id: string;
+  maPhieu: string;
+  loaiPhieu: string;
+  maCa: string | null;
+  mocKetCa: string | null;
+  trangThai: string;
+  tongSoDong: number;
+  soDongDaDem: number;
+  soDongChenhLech: number;
+  dong: DongKiemKeGiaoCaPos[];
+}
+
+function dinhDangGioNgan(iso?: string | null): string {
+  if (!iso) return 'Chưa đếm';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
+function dinhDangNgayNgan(iso?: string | null): string {
   if (!iso) return 'Không HSD';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-    timeZone: 'Asia/Ho_Chi_Minh',
   }).format(d);
 }
 
-function formatNgayGioVn(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(d);
+function chuanHoaPhieu(raw: Record<string, unknown>): PhieuKiemKeGiaoCaPos {
+  const chiTiets = Array.isArray(raw.chi_tiet_kiem_kes)
+    ? (raw.chi_tiet_kiem_kes as Array<Record<string, unknown>>)
+    : [];
+  const dong: DongKiemKeGiaoCaPos[] = chiTiets.map((ct) => {
+    const hh = (ct.hang_hoa || {}) as Record<string, unknown>;
+    const lo = (ct.lo_hang || {}) as Record<string, unknown>;
+    const daDem = Boolean(ct.daDem ?? ct.thoi_gian_dem);
+    const tonHeThong = Number(ct.tonHeThong ?? ct.sl_so_sach ?? ct.ton_chot ?? 0);
+    const slThucTe = daDem ? Number(ct.slThucTe ?? ct.sl_thuc_te ?? 0) : tonHeThong;
+    const chenhLech = daDem ? Number((slThucTe - tonHeThong).toFixed(3)) : 0;
+    return {
+      id: String(ct.id || ''),
+      hangHoaId: String(ct.hang_hoa_id || hh.id || ''),
+      loHangId: ct.lo_hang_id != null ? String(ct.lo_hang_id) : null,
+      maHang: String(hh.ma_hang || ''),
+      tenHang: String(hh.ten_hang || ''),
+      donViCoSo: String(hh.don_vi_co_so || 'Cái'),
+      maLo: lo.ma_lo ? String(lo.ma_lo) : null,
+      hanSuDung: lo.han_su_dung ? String(lo.han_su_dung) : null,
+      soLuongBanTrongCa: Number(ct.soLuongBanTrongCa ?? ct.so_luong_ban_trong_ca ?? 0),
+      thoiDiemDem: ct.thoiDiemDem
+        ? String(ct.thoiDiemDem)
+        : ct.thoi_gian_dem
+          ? String(ct.thoi_gian_dem)
+          : null,
+      daDem,
+      tonLyThuyetTaiThoiDiem: daDem
+        ? Number(ct.tonLyThuyetTaiThoiDiem ?? ct.sl_so_sach ?? tonHeThong)
+        : null,
+      tonHeThong,
+      slThucTe,
+      chenhLech,
+      ghiChu: ct.ghi_chu ? String(ct.ghi_chu) : '',
+      danhSachMaVach: Array.isArray(ct.danhSachMaVach)
+        ? (ct.danhSachMaVach as string[])
+        : [],
+    };
+  });
+
+  const soDongDaDem = Number(
+    raw.soDongDaDem ?? dong.filter((d) => d.daDem).length,
+  );
+  const soDongChenhLech = Number(
+    raw.soDongChenhLech ??
+      dong.filter((d) => d.daDem && Math.abs(d.chenhLech) >= 0.001).length,
+  );
+
+  return {
+    id: String(raw.id || ''),
+    maPhieu: String(raw.ma_phieu || raw.maPhieu || ''),
+    loaiPhieu: String(raw.loaiPhieu || raw.loai_phieu || 'DOT_XUAT'),
+    maCa: raw.maCa ? String(raw.maCa) : null,
+    mocKetCa: raw.mocKetCa
+      ? String(raw.mocKetCa)
+      : raw.moc_ket_ca
+        ? String(raw.moc_ket_ca)
+        : raw.chot_luc
+          ? String(raw.chot_luc)
+          : null,
+    trangThai: String(raw.trang_thai || raw.trangThai || 'CHO_KIEM_DEM'),
+    tongSoDong: Number(raw.tongSoDong ?? dong.length),
+    soDongDaDem,
+    soDongChenhLech,
+    dong,
+  };
 }
 
-const GOI_Y_GHI_CHU_NHANH = [
-  'Khách lấy lô date mới (lệch lô FEFO)',
-  'Hư hỏng/Hao hụt',
-  'Nhầm kiểm đếm',
+interface LoDieuChinhPos {
+  id: string;
+  maLo: string;
+  hangHoaId: string;
+  maHang: string;
+  tenHang: string;
+  donViCoSo: string;
+  hanSuDung: string | null;
+  slTon: number;
+  trangThai: string;
+}
+
+const LY_DO_DIEU_CHINH_MAU = [
+  'Khách lấy lệch lô FEFO trên kệ',
+  'Kiểm kê thực tế theo từng lô',
+  'Điều chỉnh hao hụt / thất thoát',
 ];
-
-function layNhanCanhBaoHanLo(d: DongKiemKePos): {
-  nhan: string;
-  lop: 'is-ok' | 'is-warn' | 'is-danger' | 'is-muted';
-} | null {
-  if (!d.hanSuDung) return null;
-  if (d.trangThaiHanLo === 'HET_HAN' || (d.soNgayConLai != null && d.soNgayConLai < 0)) {
-    return { nhan: 'Đã quá hạn', lop: 'is-danger' };
-  }
-  if (d.trangThaiHanLo === 'CAN_DATE_1') {
-    return {
-      nhan: d.soNgayConLai != null ? `Sát hạn (${d.soNgayConLai} ngày)` : 'Sát hạn',
-      lop: 'is-danger',
-    };
-  }
-  if (d.trangThaiHanLo === 'CAN_DATE_2') {
-    return {
-      nhan: d.soNgayConLai != null ? `Cận hạn (${d.soNgayConLai} ngày)` : 'Cận hạn',
-      lop: 'is-warn',
-    };
-  }
-  return { nhan: 'Còn hạn', lop: 'is-ok' };
-}
 
 interface KiemKePosModalProps {
   mo: boolean;
@@ -85,1263 +171,859 @@ interface KiemKePosModalProps {
 
 export const KiemKePosModal: React.FC<KiemKePosModalProps> = ({ mo, onDong }) => {
   const coQuyenDuyetKho = useAuthCaStore((s) => s.coQuyen('kho.duyet'));
-  const {
-    dsNhomHang,
-    dsKeHoach,
-    dsPhieu,
-    phieuHienTai,
-    daDemIds,
-    hangHoaDangQuetId,
-    dongVuaQuetId,
-    ketQuaCanBangGanNhat,
-    dangTai,
-    thongBao,
-    loi,
-    datTrangThaiMoModal,
-    taiDuLieuBanDau,
-    batDauPhienKiemKe,
-    moPhieuCoSan,
-    capNhatSoLuongDong,
-    danhDauDaKiemDong,
-    xoaLocSanPhamQuet,
-    quetMaVachKiemKe,
-    luuNhapPhieu,
-    hoanTatHoacGuiDieuChinh,
-    dongPhieuHienTai,
-    xoaThongBao,
-  } = useKiemKePosStore();
-
-  // State tạo phiên mới (luồng kiểm kê thống nhất theo lô FEFO)
-  const [keHoachChon, setKeHoachChon] = useState('');
-  const [nhomChonTao, setNhomChonTao] = useState('');
-  const [khuVuc, setKhuVuc] = useState('');
-
-  // State bộ lọc trên bảng kiểm đếm
+  const [dsPhieu, setDsPhieu] = useState<PhieuKiemKeGiaoCaPos[]>([]);
+  const [phieuHienTai, setPhieuHienTai] = useState<PhieuKiemKeGiaoCaPos | null>(null);
+  const [locLoai, setLocLoai] = useState<'GIAO_CA' | 'TAT_CA' | 'DIEU_CHINH_LO'>('GIAO_CA');
   const [tuKhoa, setTuKhoa] = useState('');
-  const [locNhomId, setLocNhomId] = useState('');
-  const [boLocTrangThaiDem, setBoLocTrangThaiDem] = useState<
-    'TAT_CA' | 'CHUA_KIEM' | 'CO_CHENH_LECH'
-  >('TAT_CA');
-  const [hienLoHetTon, setHienLoHetTon] = useState(true);
-  const [lyDoDieuChinh, setLyDoDieuChinh] = useState('');
-  const [cheDoXacNhan, setCheDoXacNhan] = useState<
-    null | 'HOAN_TAT' | 'DUYET_NGAY' | 'GUI_DUYET'
-  >(null);
+  const [nhapSlMap, setNhapSlMap] = useState<Record<string, string>>({});
+  const [nhapGhiChuMap, setNhapGhiChuMap] = useState<Record<string, string>>({});
+  const [dongNoiBatId, setDongNoiBatId] = useState<string | null>(null);
+  const [dangTai, setDangTai] = useState(false);
+  const [dangLuuDongId, setDangLuuDongId] = useState<string | null>(null);
+  const [thongBao, setThongBao] = useState<string | null>(null);
+  const [loi, setLoi] = useState<string | null>(null);
+  const oTimRef = useRef<HTMLInputElement>(null);
 
-  const oTimKiemRef = useRef<HTMLInputElement>(null);
-  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  // State cho chế độ Kiểm kê & Điều chỉnh tồn thực tế theo từng Lô FEFO
+  const [dsLoDieuChinh, setDsLoDieuChinh] = useState<LoDieuChinhPos[]>([]);
+  const [tuKhoaLo, setTuKhoaLo] = useState('');
+  const [hienLoTonZero, setHienLoTonZero] = useState(false);
+  const [slLoThucTeMap, setSlLoThucTeMap] = useState<Record<string, string>>({});
+  const [lyDoDieuChinhLo, setLyDoDieuChinhLo] = useState('');
+  const [dangTaiLo, setDangTaiLo] = useState(false);
 
-  useEffect(() => {
-    datTrangThaiMoModal(mo);
-    if (mo) {
-      void taiDuLieuBanDau();
+  const taiDanhSachLo = useCallback(async (chiConTon: boolean, tuKhoaTim?: string) => {
+    setDangTaiLo(true);
+    setLoi(null);
+    try {
+      const raw = await posApi.layLoHangPos({
+        chiConTon,
+        tuKhoa: tuKhoaTim,
+      });
+      const chuan: LoDieuChinhPos[] = raw.map((r) => {
+        const hh = (r.hang_hoa || r.hangHoa || {}) as Record<string, unknown>;
+        return {
+          id: String(r.id || ''),
+          maLo: String(r.ma_lo || r.maLo || ''),
+          hangHoaId: String(r.hang_hoa_id || r.hangHoaId || hh.id || ''),
+          maHang: String(hh.ma_hang || hh.maHang || ''),
+          tenHang: String(hh.ten_hang || hh.tenHang || ''),
+          donViCoSo: String(hh.don_vi_co_so || hh.donViCoSo || 'Cái'),
+          hanSuDung: r.han_su_dung != null ? String(r.han_su_dung) : null,
+          slTon: Number(r.so_luong_ton ?? r.slTon ?? 0),
+          trangThai: String(r.trang_thai || r.trangThai || 'CON_HAN'),
+        };
+      });
+      setDsLoDieuChinh(chuan);
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể tải danh sách lô hàng');
+    } finally {
+      setDangTaiLo(false);
     }
-    return () => {
-      datTrangThaiMoModal(false);
-    };
-  }, [mo, datTrangThaiMoModal, taiDuLieuBanDau]);
+  }, []);
 
-  // Tự động ẩn thông báo / cảnh báo sau 3.5–4.5 giây
-  useEffect(() => {
-    if (!loi && !thongBao) return;
-    const t = setTimeout(() => xoaThongBao(), loi ? 4500 : 3500);
-    return () => clearTimeout(t);
-  }, [loi, thongBao, xoaThongBao]);
+  const taiDanhSach = useCallback(async () => {
+    setDangTai(true);
+    setLoi(null);
+    try {
+      const rawList = await posApi.layPhieuKiemKe();
+      setDsPhieu(rawList.map(chuanHoaPhieu));
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể tải danh sách lệnh kiểm kê');
+    } finally {
+      setDangTai(false);
+    }
+  }, []);
 
-  // Tự cuộn và focus ô nhập số lượng của dòng vừa quét mã vạch
-  useEffect(() => {
-    if (!dongVuaQuetId) return;
-    const el = inputRefs.current[dongVuaQuetId];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (hangHoaDangQuetId) {
-        el.focus();
-        el.select();
+  const moPhieu = useCallback(async (id: string) => {
+    setDangTai(true);
+    setLoi(null);
+    try {
+      const raw = await posApi.layChiTietPhieuKiemKe(id);
+      const chuan = chuanHoaPhieu(raw);
+      setPhieuHienTai(chuan);
+      const slMap: Record<string, string> = {};
+      const gcMap: Record<string, string> = {};
+      for (const d of chuan.dong) {
+        slMap[d.id] = String(d.daDem ? d.slThucTe : d.tonHeThong);
+        gcMap[d.id] = d.ghiChu || '';
       }
+      setNhapSlMap(slMap);
+      setNhapGhiChuMap(gcMap);
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể mở chi tiết lệnh kiểm kê');
+    } finally {
+      setDangTai(false);
     }
-  }, [dongVuaQuetId, hangHoaDangQuetId]);
+  }, []);
 
-  // Lắng nghe máy quét mã vạch USB HID trực tiếp khi đang đứng trong bảng kiểm kê
+  useEffect(() => {
+    if (mo) {
+      setPhieuHienTai(null);
+      setThongBao(null);
+      setLoi(null);
+      setSlLoThucTeMap({});
+      setLyDoDieuChinhLo('');
+      void taiDanhSach();
+    }
+  }, [mo, taiDanhSach]);
+
+  useEffect(() => {
+    if (mo && !phieuHienTai && locLoai === 'DIEU_CHINH_LO') {
+      void taiDanhSachLo(!hienLoTonZero, tuKhoaLo);
+    }
+  }, [mo, phieuHienTai, locLoai, hienLoTonZero, tuKhoaLo, taiDanhSachLo]);
+
   useBarcodeScanner(
-    (maVach) => {
-      quetMaVachKiemKe(maVach);
-    },
-    { kichHoat: mo && Boolean(phieuHienTai) && cheDoXacNhan === null },
+    useCallback(
+      (ma: string) => {
+        if (!mo) return;
+        if (!phieuHienTai && locLoai === 'DIEU_CHINH_LO') {
+          setTuKhoaLo(ma.trim());
+          setThongBao(`Đang tìm lô hàng cho mã: ${ma.trim()}`);
+          return;
+        }
+        if (!phieuHienTai) return;
+        const q = ma.trim().toLowerCase();
+        const khop = phieuHienTai.dong.find(
+          (d) =>
+            d.maHang.toLowerCase() === q ||
+            d.danhSachMaVach.some((mv) => mv.toLowerCase() === q),
+        );
+        if (khop) {
+          setDongNoiBatId(khop.id);
+          setTuKhoa(ma.trim());
+          setThongBao(`Đã quét mã: ${khop.tenHang} (Lô ${khop.maLo || '—'})`);
+        } else {
+          setLoi(`Mã "${ma}" không nằm trong lệnh kiểm kê này.`);
+        }
+      },
+      [mo, phieuHienTai, locLoai],
+    ),
+    { kichHoat: mo && (Boolean(phieuHienTai) || locLoai === 'DIEU_CHINH_LO') },
   );
 
-  // Tính tổng chênh lệch ròng theo từng sản phẩm để nhận diện "Điều chỉnh lệch lô FEFO" (+3 lô cũ & -3 lô mới = 0 mất hàng)
-  const tongHopTheoSanPham = useMemo(() => {
-    const map = new Map<
-      string,
-      { tongSoSach: number; tongThucTe: number; chenhRong: number; soDongLechLo: number }
-    >();
-    if (!phieuHienTai) return map;
-    for (const d of phieuHienTai.dong) {
-      const cur = map.get(d.hangHoaId) || {
-        tongSoSach: 0,
-        tongThucTe: 0,
-        chenhRong: 0,
-        soDongLechLo: 0,
-      };
-      cur.tongSoSach = Number((cur.tongSoSach + d.slSoSach).toFixed(3));
-      cur.tongThucTe = Number((cur.tongThucTe + d.slThucTe).toFixed(3));
-      cur.chenhRong = Number((cur.tongThucTe - cur.tongSoSach).toFixed(3));
-      if (d.chenhLech !== 0) cur.soDongLechLo += 1;
-      map.set(d.hangHoaId, cur);
+  const dsLoDaSua = useMemo(() => {
+    const res: Array<{ lo: LoDieuChinhPos; slThucTe: number; chenhLech: number }> = [];
+    for (const lo of dsLoDieuChinh) {
+      if (slLoThucTeMap[lo.id] === undefined) continue;
+      const sl = Number(slLoThucTeMap[lo.id]);
+      if (!Number.isFinite(sl) || sl < 0) continue;
+      const diff = Number((sl - lo.slTon).toFixed(3));
+      if (Math.abs(diff) >= 0.001) {
+        res.push({ lo, slThucTe: sl, chenhLech: diff });
+      }
     }
-    return map;
-  }, [phieuHienTai]);
+    return res;
+  }, [dsLoDieuChinh, slLoThucTeMap]);
 
-  const thongKeKpi = useMemo(() => {
-    if (!phieuHienTai) {
-      return {
-        tongDong: 0,
-        soSanPham: 0,
-        daDem: 0,
-        soDongThua: 0,
-        soDongThieu: 0,
-        soDongLech: 0,
-        soSpChiLechFefo: 0,
-      };
+  const tapHangLechLoFefo = useMemo(() => {
+    const map = new Map<string, { d: boolean; a: boolean }>();
+    for (const it of dsLoDaSua) {
+      const cur = map.get(it.lo.hangHoaId) || { d: false, a: false };
+      if (it.chenhLech > 0) cur.d = true;
+      if (it.chenhLech < 0) cur.a = true;
+      map.set(it.lo.hangHoaId, cur);
     }
-    let daDem = 0;
-    let soDongThua = 0;
-    let soDongThieu = 0;
-    for (const d of phieuHienTai.dong) {
-      if (daDemIds[d.id] || d.chenhLech !== 0 || phieuHienTai.trangThai === 'HOAN_TAT') {
-        daDem += 1;
+    const s = new Set<string>();
+    for (const [k, v] of map) {
+      if (v.d && v.a) s.add(k);
+    }
+    return s;
+  }, [dsLoDaSua]);
+
+  const xuLyGuiDieuChinhLo = async (duyetNgay: boolean) => {
+    if (dsLoDaSua.length === 0) {
+      setLoi('Vui lòng sửa số lượng thực tế ít nhất 1 lô hàng trước khi lưu.');
+      return;
+    }
+    if (!lyDoDieuChinhLo.trim()) {
+      setLoi('Vui lòng nhập lý do điều chỉnh tồn theo lô.');
+      return;
+    }
+    setDangTaiLo(true);
+    setLoi(null);
+    setThongBao(null);
+    try {
+      const idemKey = `PDC-POS-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const phieu = await posApi.taoPhieuDieuChinh(
+        {
+          lyDo: lyDoDieuChinhLo.trim(),
+          dong: dsLoDaSua.map((it) => ({
+            hangHoaId: it.lo.hangHoaId,
+            loHangId: it.lo.id,
+            slThucTe: it.slThucTe,
+            chenhLech: it.chenhLech,
+          })),
+        },
+        idemKey,
+      );
+      if (duyetNgay && phieu?.id) {
+        await posApi.duyetPhieuDieuChinhPos(String(phieu.id));
+        setThongBao('Đã lập & cân bằng tồn kho theo từng lô FEFO thành công!');
+      } else {
+        setThongBao('Đã gửi phiếu điều chỉnh tồn theo lô (Chờ Quản lý duyệt).');
       }
-      if (d.chenhLech > 0) soDongThua += 1;
-      else if (d.chenhLech < 0) soDongThieu += 1;
+      setSlLoThucTeMap({});
+      setLyDoDieuChinhLo('');
+      await taiDanhSachLo(!hienLoTonZero, tuKhoaLo);
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể lưu phiếu điều chỉnh tồn theo lô');
+    } finally {
+      setDangTaiLo(false);
     }
-    let soSpChiLechFefo = 0;
-    for (const v of tongHopTheoSanPham.values()) {
-      if (v.soDongLechLo > 0 && Math.abs(v.chenhRong) < 0.001) {
-        soSpChiLechFefo += 1;
-      }
-    }
-    return {
-      tongDong: phieuHienTai.dong.length,
-      soSanPham: tongHopTheoSanPham.size,
-      daDem,
-      soDongThua,
-      soDongThieu,
-      soDongLech: soDongThua + soDongThieu,
-      soSpChiLechFefo,
-    };
-  }, [phieuHienTai, daDemIds, tongHopTheoSanPham]);
+  };
+
+  const dsPhieuLoc = useMemo(() => {
+    return dsPhieu.filter((p) => locLoai === 'TAT_CA' || p.loaiPhieu === 'GIAO_CA');
+  }, [dsPhieu, locLoai]);
 
   const dsDongLoc = useMemo(() => {
     if (!phieuHienTai) return [];
     const q = tuKhoa.trim().toLowerCase();
-    return phieuHienTai.dong.filter((d) => {
-      // Ưu tiên lọc theo sản phẩm nhiều lô vừa quét mã vạch (Decision 1)
-      if (hangHoaDangQuetId && d.hangHoaId !== hangHoaDangQuetId) return false;
-
-      // Lọc ẩn lô có tồn hệ thống = 0 (Decision 2: dòng tồn 0 đã nhập thực tế > 0 luôn giữ hiển thị!)
-      if (!hienLoHetTon && d.slSoSach <= 0 && d.slThucTe <= 0) return false;
-
-      if (locNhomId && d.nhomHangId !== locNhomId) return false;
-
-      const daKiem = Boolean(daDemIds[d.id] || d.chenhLech !== 0);
-      if (boLocTrangThaiDem === 'CHUA_KIEM' && daKiem) return false;
-      if (boLocTrangThaiDem === 'CO_CHENH_LECH' && d.chenhLech === 0) return false;
-
-      if (!q) return true;
-      return (
+    if (!q) return phieuHienTai.dong;
+    return phieuHienTai.dong.filter(
+      (d) =>
         d.maHang.toLowerCase().includes(q) ||
         d.tenHang.toLowerCase().includes(q) ||
-        (d.maVach || '').toLowerCase().includes(q) ||
         (d.maLo || '').toLowerCase().includes(q) ||
-        (d.danhSachMaVach || []).some((mv) => mv.toLowerCase().includes(q))
-      );
-    });
-  }, [
-    phieuHienTai,
-    tuKhoa,
-    hangHoaDangQuetId,
-    hienLoHetTon,
-    locNhomId,
-    boLocTrangThaiDem,
-    daDemIds,
-  ]);
-
-  const cacDongChenhLech = useMemo(
-    () => (phieuHienTai ? phieuHienTai.dong.filter((d) => d.chenhLech !== 0) : []),
-    [phieuHienTai],
-  );
+        d.danhSachMaVach.some((mv) => mv.toLowerCase().includes(q)),
+    );
+  }, [phieuHienTai, tuKhoa]);
 
   if (!mo) return null;
 
-  const xuLyEnterQuetMa = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const ma = tuKhoa.trim();
-    if (!ma) return;
-    const kq = quetMaVachKiemKe(ma);
-    if (kq.timThay) {
-      setTuKhoa('');
+  const luuDemDong = async (dong: DongKiemKeGiaoCaPos) => {
+    if (!phieuHienTai) return;
+    const sl = Number(nhapSlMap[dong.id] ?? 0);
+    if (!Number.isFinite(sl) || sl < 0) {
+      setLoi('Số lượng thực tế phải >= 0');
+      return;
+    }
+    setDangLuuDongId(dong.id);
+    setLoi(null);
+    setThongBao(null);
+    try {
+      await posApi.ghiNhanDemDongKiemKe(phieuHienTai.id, dong.id, {
+        slThucTe: sl,
+        ghiChu: nhapGhiChuMap[dong.id] || '',
+      });
+      setDongNoiBatId(dong.id);
+      setThongBao(`Đã lưu đếm ${dong.tenHang} & tính tồn lý thuyết từ Thẻ kho.`);
+      await moPhieu(phieuHienTai.id);
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể lưu dòng kiểm đếm');
+    } finally {
+      setDangLuuDongId(null);
     }
   };
 
-  const xacNhanThucThi = async () => {
-    if (!cheDoXacNhan) return;
-    const duyetNgay = cheDoXacNhan === 'DUYET_NGAY';
-    const ok = await hoanTatHoacGuiDieuChinh(lyDoDieuChinh, duyetNgay);
-    if (ok) {
-      setCheDoXacNhan(null);
-      setLyDoDieuChinh('');
+  const xuLyGuiDuyet = async () => {
+    if (!phieuHienTai) return;
+    setDangTai(true);
+    setLoi(null);
+    try {
+      await posApi.guiDuyetPhieuKiemKe(phieuHienTai.id);
+      setThongBao('Đã hoàn tất kiểm đếm & gửi duyệt thành công!');
+      await moPhieu(phieuHienTai.id);
+      await taiDanhSach();
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể gửi duyệt');
+    } finally {
+      setDangTai(false);
     }
   };
+
+  const xuLyDuyetCanBang = async () => {
+    if (!phieuHienTai) return;
+    setDangTai(true);
+    setLoi(null);
+    try {
+      await posApi.canBangKhoKiemKe(
+        phieuHienTai.id,
+        {
+          lyDo: `Quản lý duyệt cân bằng kho sau kiểm kê (${phieuHienTai.maPhieu})`,
+        },
+        `CB-${phieuHienTai.id}-${Date.now()}`,
+      );
+      setThongBao('Đã duyệt & ghi bút toán điều chỉnh Thẻ kho thành công!');
+      await moPhieu(phieuHienTai.id);
+      await taiDanhSach();
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể duyệt cân bằng kho');
+    } finally {
+      setDangTai(false);
+    }
+  };
+
+  const xuLyTaoDotXuat = async () => {
+    setDangTai(true);
+    setLoi(null);
+    try {
+      const moi = await posApi.taoPhieuKiemKe({});
+      const idMoi = String(moi.id || '');
+      setLocLoai('TAT_CA');
+      await taiDanhSach();
+      if (idMoi) await moPhieu(idMoi);
+    } catch (err) {
+      setLoi(err instanceof Error ? err.message : 'Không thể tạo kiểm kê đột xuất');
+    } finally {
+      setDangTai(false);
+    }
+  };
+
+  const coTheSua =
+    phieuHienTai &&
+    phieuHienTai.trangThai !== 'HOAN_TAT' &&
+    phieuHienTai.trangThai !== 'DA_HUY';
 
   return (
-    <div
-      className="pos-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Kiểm kê tồn kho theo lô FEFO"
-    >
-      <div className="pos-kk-modal">
-        {/* HEADER */}
-        <header className="pos-kk-header">
-          <div className="pos-kk-header-left">
-            <span className="pos-kk-icon-box" aria-hidden="true">
-              <ClipboardList size={20} />
-            </span>
-            <div>
-              <h2 className="pos-kk-title">
-                {phieuHienTai ? (
-                  <>
-                    <span>Phiếu kiểm kê {phieuHienTai.maPhieu}</span>
-                    <span
-                      className={`pos-kk-badge ${
-                        phieuHienTai.trangThai === 'HOAN_TAT' ? 'is-ok' : 'is-warn'
-                      }`}
-                    >
-                      {layNhanTrangThai(phieuHienTai.trangThai).nhan}
-                    </span>
-                    <span className="pos-kk-badge is-muted">
-                      Kiểm kê theo lô FEFO
-                    </span>
-                  </>
-                ) : (
-                  'Kiểm kê kho & Cân bằng Lô hàng FEFO'
-                )}
-              </h2>
-              <div className="pos-kk-sub">
-                {phieuHienTai
-                  ? `Chốt sổ sách lúc ${formatNgayGioVn(phieuHienTai.chotLuc)} · Cửa hàng vẫn bán hàng bình thường trong lúc kiểm đếm`
-                  : 'Đối chiếu tồn thực tế trên kệ theo từng lô HSD, phục hồi ngay các lô cũ bị lệch FEFO'}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="pos-circle-btn"
-            onClick={onDong}
-            aria-label="Đóng cửa sổ kiểm kê"
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        {/* BODY */}
-        <div className="pos-kk-body">
-          {thongBao && (
-            <div
-              className="pos-alert-bar pos-alert-ok"
-              style={{ borderRadius: 12, margin: 0 }}
-              role="status"
-            >
-              <span>{thongBao}</span>
+    <div className="pos-modal-backdrop" role="dialog" aria-modal="true" aria-label="Kiểm kê giao ca">
+      <div className="pos-modal" style={{ maxWidth: 1080, width: '96vw', maxHeight: '90vh' }}>
+        <div className="pos-modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {phieuHienTai && (
               <button
                 type="button"
                 className="btn"
-                style={{ padding: '2px 6px' }}
-                onClick={xoaThongBao}
-                aria-label="Đóng thông báo"
+                onClick={() => {
+                  setPhieuHienTai(null);
+                  void taiDanhSach();
+                }}
               >
-                <X size={14} />
+                <ArrowLeft size={15} />
               </button>
+            )}
+            <ClipboardList size={18} color="#084824" />
+            <strong>
+              {phieuHienTai
+                ? `Kiểm kê ${phieuHienTai.maPhieu}${phieuHienTai.maCa ? ` · Ca ${phieuHienTai.maCa}` : ''}`
+                : 'Lệnh kiểm kê hàng đã bán sau giao ca'}
+            </strong>
+          </div>
+          <button type="button" className="btn" onClick={onDong} aria-label="Đóng">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="pos-modal-body" style={{ overflowY: 'auto', maxHeight: '72vh' }}>
+          {thongBao && (
+            <div className="pos-alert-bar pos-alert-success" style={{ marginBottom: 10 }}>
+              {thongBao}
             </div>
           )}
-
           {loi && (
-            <div
-              className="pos-alert-bar pos-alert-error"
-              style={{ borderRadius: 12, margin: 0 }}
-              role="alert"
-            >
-              <span>{loi}</span>
-              <button
-                type="button"
-                className="btn"
-                style={{ padding: '2px 6px' }}
-                onClick={xoaThongBao}
-                aria-label="Đóng lỗi"
-              >
-                <X size={14} />
-              </button>
+            <div className="pos-alert-bar pos-alert-error" style={{ marginBottom: 10 }}>
+              {loi}
             </div>
           )}
 
           {!phieuHienTai ? (
-            /* MÀN HÌNH KHỞI TẠO / MỞ PHIẾU KIỂM KÊ */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <>
               <div
                 style={{
-                  background: 'var(--ds-bg-surface)',
-                  border: '1px solid var(--ds-border)',
-                  borderRadius: 20,
-                  padding: 20,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  marginBottom: 12,
                 }}
               >
-                <div
-                  style={{
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: 'var(--ds-text-primary)',
-                    marginBottom: 14,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <Layers size={17} color="#649C1C" />
-                  Mở phiên kiểm kê kệ hàng mới
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn ${locLoai === 'GIAO_CA' ? 'btn-primary' : ''}`}
+                    onClick={() => setLocLoai('GIAO_CA')}
+                  >
+                    Lệnh kiểm kê giao ca
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${locLoai === 'TAT_CA' ? 'btn-primary' : ''}`}
+                    onClick={() => setLocLoai('TAT_CA')}
+                  >
+                    Tất cả phiếu
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${locLoai === 'DIEU_CHINH_LO' ? 'btn-primary' : ''}`}
+                    onClick={() => setLocLoai('DIEU_CHINH_LO')}
+                  >
+                    Điều chỉnh tồn theo lô
+                  </button>
                 </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <label
-                      htmlFor="kk-select-kehoach"
-                      style={{
-                        display: 'block',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        marginBottom: 6,
-                        color: 'var(--ds-text-secondary)',
-                      }}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {locLoai === 'DIEU_CHINH_LO' ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void taiDanhSachLo(!hienLoTonZero, tuKhoaLo)}
+                      disabled={dangTaiLo}
                     >
-                      Theo kế hoạch (tùy chọn)
-                    </label>
-                    <select
-                      id="kk-select-kehoach"
-                      className="pos-kk-select"
-                      style={{ width: '100%' }}
-                      value={keHoachChon}
-                      onChange={(e) => setKeHoachChon(e.target.value)}
-                    >
-                      <option value="">-- Mở phiên kiểm kê trực tiếp tại quầy --</option>
-                      {dsKeHoach.map((kh) => (
-                        <option key={kh.id} value={kh.id}>
-                          {kh.ma_kh} {kh.khu_vuc ? `· ${kh.khu_vuc}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {!keHoachChon && (
+                      <RefreshCw size={14} /> Làm mới lô
+                    </button>
+                  ) : (
                     <>
-                      <div>
-                        <label
-                          htmlFor="kk-select-nhom"
-                          style={{
-                            display: 'block',
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            marginBottom: 6,
-                            color: 'var(--ds-text-secondary)',
-                          }}
-                        >
-                          Danh mục / Nhóm hàng
-                        </label>
-                        <select
-                          id="kk-select-nhom"
-                          className="pos-kk-select"
-                          style={{ width: '100%' }}
-                          value={nhomChonTao}
-                          onChange={(e) => setNhomChonTao(e.target.value)}
-                        >
-                          <option value="">Tất cả danh mục đang bán</option>
-                          {dsNhomHang.map((n) => (
-                            <option key={n.id} value={n.id}>
-                              {n.ten_nhom}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="kk-input-khuvuc"
-                          style={{
-                            display: 'block',
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            marginBottom: 6,
-                            color: 'var(--ds-text-secondary)',
-                          }}
-                        >
-                          Khu vực / Quầy kệ
-                        </label>
-                        <input
-                          id="kk-input-khuvuc"
-                          type="text"
-                          className="pos-kk-search-input"
-                          style={{ paddingLeft: 12 }}
-                          placeholder="VD: Kệ sữa tươi, Tủ mát đồ uống..."
-                          value={khuVuc}
-                          onChange={(e) => setKhuVuc(e.target.value)}
-                        />
-                      </div>
+                      <button type="button" className="btn" onClick={() => void taiDanhSach()} disabled={dangTai}>
+                        <RefreshCw size={14} /> Làm mới
+                      </button>
+                      <button type="button" className="btn" onClick={() => void xuLyTaoDotXuat()} disabled={dangTai}>
+                        <Plus size={14} /> Tạo kiểm kê đột xuất
+                      </button>
                     </>
                   )}
                 </div>
-
-                <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="pos-kk-btn-primary"
-                    disabled={dangTai}
-                    onClick={() =>
-                      void batDauPhienKiemKe(
-                        keHoachChon
-                          ? { keHoachId: keHoachChon }
-                          : {
-                              nhomHangId: nhomChonTao || undefined,
-                              khuVuc: khuVuc.trim() || undefined,
-                            },
-                      )
-                    }
-                  >
-                    <Plus size={16} />
-                    <span>{dangTai ? 'Đang chốt sổ sách...' : 'Bắt đầu kiểm kê ngay'}</span>
-                  </button>
-                </div>
               </div>
 
-              {/* DANH SÁCH PHIẾU KIỂM KÊ GẦN ĐÂY */}
-              <div className="pos-kk-table-card">
-                <div
-                  style={{
-                    padding: '14px 18px',
-                    borderBottom: '1px solid var(--ds-border)',
-                    fontWeight: 700,
-                    fontSize: 14.5,
-                    color: 'var(--ds-text-primary)',
-                  }}
-                >
-                  Phiếu kiểm kê gần đây ({dsPhieu.length})
-                </div>
-                <div className="pos-kk-table-scroll">
-                  <table className="pos-kk-table">
-                    <thead>
-                      <tr>
-                        <th>Mã phiếu</th>
-                        <th>Thời điểm chốt tồn sổ sách</th>
-                        <th>Trạng thái</th>
-                        <th style={{ textAlign: 'right' }}>Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dsPhieu.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            style={{
-                              textAlign: 'center',
-                              padding: 28,
-                              color: 'var(--ds-text-secondary)',
-                            }}
-                          >
-                            Chưa có phiếu kiểm kê nào. Hãy mở phiên kiểm kê mới ở khung trên.
-                          </td>
-                        </tr>
-                      ) : (
-                        dsPhieu.slice(0, 15).map((p) => (
-                          <tr key={p.id}>
-                            <td>
-                              <strong>{p.maPhieu}</strong>
-                            </td>
-                            <td>{formatNgayGioVn(p.chotLuc)}</td>
-                            <td>
-                              <span
-                                className={`pos-kk-badge ${
-                                  p.trangThai === 'HOAN_TAT' ? 'is-ok' : 'is-warn'
-                                }`}
-                              >
-                                {layNhanTrangThai(p.trangThai).nhan}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <button
-                                type="button"
-                                className="pos-kk-btn-secondary"
-                                style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
-                                onClick={() => void moPhieuCoSan(p.id)}
-                              >
-                                <Eye size={14} />
-                                <span>Xem / Kiểm tiếp</span>
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          ) : (
-            /* MÀN HÌNH ĐỨNG KỆ KIỂM ĐẾM CHI TIẾT THEO LÔ FEFO */
-            <>
-              {/* 4 THẺ KPI NHỎ GỌN */}
-              <div className="pos-kk-kpi-grid">
-                <div className="pos-kk-kpi-card">
-                  <span className="pos-kk-kpi-label">Tổng dòng lô cần kiểm</span>
-                  <span className="pos-kk-kpi-val">{thongKeKpi.tongDong}</span>
-                  <span className="pos-kk-kpi-hint">
-                    Thuộc {thongKeKpi.soSanPham} mặt hàng
-                  </span>
-                </div>
-
-                <div className="pos-kk-kpi-card is-accent">
-                  <span className="pos-kk-kpi-label">Đã kiểm thực tế</span>
-                  <span className="pos-kk-kpi-val">
-                    {thongKeKpi.daDem} / {thongKeKpi.tongDong}
-                  </span>
-                  <span className="pos-kk-kpi-hint">
-                    Còn {Math.max(0, thongKeKpi.tongDong - thongKeKpi.daDem)} dòng chưa xác nhận
-                  </span>
-                </div>
-
-                <div className="pos-kk-kpi-card">
-                  <span className="pos-kk-kpi-label">Dòng lệch Thừa / Thiếu</span>
-                  <span className="pos-kk-kpi-val">
-                    <span style={{ color: '#15803D' }}>+{thongKeKpi.soDongThua}</span>
-                    {' / '}
-                    <span style={{ color: '#DC2626' }}>-{thongKeKpi.soDongThieu}</span>
-                  </span>
-                  <span className="pos-kk-kpi-hint">
-                    Tổng cộng {thongKeKpi.soDongLech} dòng lô thay đổi
-                  </span>
-                </div>
-
-                <div className="pos-kk-kpi-card">
-                  <span className="pos-kk-kpi-label">Lệch lô FEFO (Không mất hàng)</span>
-                  <span className="pos-kk-kpi-val" style={{ color: '#084824' }}>
-                    {thongKeKpi.soSpChiLechFefo} SP
-                  </span>
-                  <span className="pos-kk-kpi-hint">
-                    Bù trừ lô cũ / lô mới tổng tồn không đổi
-                  </span>
-                </div>
-              </div>
-
-              {/* BANNER KẾT QUẢ CÂN BẰNG KHO TRƯỚC → SAU (NẾU VỪA DUYỆT XONG) */}
-              {ketQuaCanBangGanNhat && ketQuaCanBangGanNhat.length > 0 && (
-                <div
-                  style={{
-                    background: '#ECFDF3',
-                    border: '1px solid #649C1C',
-                    borderRadius: 16,
-                    padding: '12px 16px',
-                  }}
-                >
+              {locLoai === 'DIEU_CHINH_LO' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div
                     style={{
-                      fontWeight: 700,
-                      color: '#084824',
-                      marginBottom: 8,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 8,
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
                     }}
                   >
-                    <ShieldCheck size={18} />
-                    Đã cập nhật tồn kho thực tế cho {ketQuaCanBangGanNhat.length} lô hàng FEFO:
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {ketQuaCanBangGanNhat.map((b) => (
-                      <span key={b.loHangId} className="pos-kk-badge is-fefo-swap">
-                        {b.tenHang} ({b.maLo || 'Không lô'}): {b.tonTruoc} →{' '}
-                        <strong>{b.tonSau}</strong> {b.donViCoSo} (
-                        {b.chenhLech > 0 ? `+${b.chenhLech}` : b.chenhLech})
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* THANH CÔNG CỤ TÌM KIẾM, QUÉT MÃ VẠCH & BỘ LỌC NHANH */}
-              <div className="pos-kk-toolbar">
-                <div className="pos-kk-search-wrap">
-                  <Search size={16} className="pos-kk-search-icon" />
-                  <input
-                    ref={oTimKiemRef}
-                    type="search"
-                    aria-label="Tìm kiếm hoặc quét mã vạch sản phẩm kiểm kê"
-                    data-o-quet-ma="true"
-                    className="pos-kk-search-input"
-                    placeholder="Quét mã vạch (USB / Điện thoại) hoặc tìm tên, SKU, mã lô..."
-                    value={tuKhoa}
-                    onChange={(e) => setTuKhoa(e.target.value)}
-                    onKeyDown={xuLyEnterQuetMa}
-                  />
-                  {tuKhoa && (
-                    <button
-                      type="button"
-                      onClick={() => setTuKhoa('')}
-                      aria-label="Xóa từ khóa"
+                    <div style={{ position: 'relative', flex: 1, minWidth: 260 }}>
+                      <Search
+                        size={14}
+                        style={{
+                          position: 'absolute',
+                          left: 10,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          color: '#64748B',
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="pos-input"
+                        style={{ width: '100%', paddingLeft: 32 }}
+                        placeholder="Quét mã vạch hoặc tìm tên sản phẩm, mã hàng, mã lô..."
+                        value={tuKhoaLo}
+                        onChange={(e) => setTuKhoaLo(e.target.value)}
+                      />
+                    </div>
+                    <label
                       style={{
-                        position: 'absolute',
-                        right: 8,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        border: 'none',
-                        background: 'transparent',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 13,
                         cursor: 'pointer',
-                        color: 'var(--ds-text-secondary)',
                       }}
                     >
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
+                      <input
+                        type="checkbox"
+                        checked={hienLoTonZero}
+                        onChange={(e) => setHienLoTonZero(e.target.checked)}
+                      />
+                      <span>Hiện cả lô tồn = 0 (khôi phục lô bị FEFO trừ nhầm)</span>
+                    </label>
+                  </div>
 
-                <select
-                  aria-label="Lọc theo danh mục hàng hóa"
-                  className="pos-kk-select"
-                  value={locNhomId}
-                  onChange={(e) => setLocNhomId(e.target.value)}
-                >
-                  <option value="">Tất cả danh mục</option>
-                  {dsNhomHang.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.ten_nhom}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="pos-kk-segmented" role="tablist" aria-label="Bộ lọc trạng thái dòng kiểm kê">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={boLocTrangThaiDem === 'TAT_CA'}
-                    className={`pos-kk-seg-btn ${boLocTrangThaiDem === 'TAT_CA' ? 'is-active' : ''}`}
-                    onClick={() => setBoLocTrangThaiDem('TAT_CA')}
-                  >
-                    Tất cả ({phieuHienTai.dong.length})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={boLocTrangThaiDem === 'CHUA_KIEM'}
-                    className={`pos-kk-seg-btn ${boLocTrangThaiDem === 'CHUA_KIEM' ? 'is-active' : ''}`}
-                    onClick={() => setBoLocTrangThaiDem('CHUA_KIEM')}
-                  >
-                    Chưa kiểm ({Math.max(0, thongKeKpi.tongDong - thongKeKpi.daDem)})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={boLocTrangThaiDem === 'CO_CHENH_LECH'}
-                    className={`pos-kk-seg-btn ${boLocTrangThaiDem === 'CO_CHENH_LECH' ? 'is-active' : ''}`}
-                    onClick={() => setBoLocTrangThaiDem('CO_CHENH_LECH')}
-                  >
-                    Có chênh lệch ({thongKeKpi.soDongLech})
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className={`pos-kk-zero-toggle ${hienLoHetTon ? 'is-on' : ''}`}
-                  onClick={() => setHienLoHetTon((v) => !v)}
-                  title="Bật để thấy cả các lô cũ có tồn sổ sách = 0 nhưng thực tế còn hàng trên kệ do khách lấy lô date mới"
-                >
-                  <Filter size={14} />
-                  <span>Hiện lô hết tồn (0): {hienLoHetTon ? 'Bật' : 'Tắt'}</span>
-                </button>
-              </div>
-
-              {/* BANNER KHI ĐANG LỌC GOM NHIỀU LÔ CỦA SẢN PHẨM VỪA QUÉT */}
-              {hangHoaDangQuetId && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '10px 14px',
-                    borderRadius: 12,
-                    background: '#FEF3C7',
-                    border: '1px solid #F59E0B',
-                    color: '#92400E',
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <Barcode size={16} />
-                    Đang lọc riêng các lô của sản phẩm vừa quét — vui lòng xem Hạn sử dụng (HSD) trên bao bì để nhập đúng từng lô.
-                  </span>
-                  <button
-                    type="button"
-                    className="pos-kk-btn-secondary"
-                    style={{ height: 30, padding: '0 10px', fontSize: 12 }}
-                    onClick={xoaLocSanPhamQuet}
-                  >
-                    Hiện lại toàn bộ phiếu
-                  </button>
-                </div>
-              )}
-
-              {/* BẢNG KIỂM KÊ 6 CỘT RÕ RÀNG */}
-              <div className="pos-kk-table-card">
-                <div className="pos-kk-table-scroll">
-                  <table className="pos-kk-table">
-                    <thead>
-                      <tr>
-                        <th style={{ minWidth: 230 }}>1. Sản phẩm</th>
-                        <th style={{ minWidth: 190 }}>2. Lô hàng &amp; HSD (FEFO)</th>
-                        <th style={{ textAlign: 'right', width: 125 }}>3. Tồn hệ thống</th>
-                        <th style={{ textAlign: 'center', minWidth: 215 }}>4. Tồn thực tế</th>
-                        <th style={{ textAlign: 'right', width: 155 }}>5. Chênh lệch</th>
-                        <th style={{ minWidth: 260 }}>6. Lý do / Ghi chú</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dsDongLoc.length === 0 ? (
+                  <div style={{ overflowX: 'auto', maxHeight: '38vh', overflowY: 'auto' }}>
+                    <table className="pos-table" style={{ width: '100%', fontSize: 13 }}>
+                      <thead>
                         <tr>
-                          <td
-                            colSpan={6}
-                            style={{
-                              textAlign: 'center',
-                              padding: 32,
-                              color: 'var(--ds-text-secondary)',
-                            }}
-                          >
-                            Không có dòng lô hàng nào khớp với bộ lọc hiện tại.
-                          </td>
+                          <th>Sản phẩm &amp; Lô</th>
+                          <th>Hạn sử dụng</th>
+                          <th style={{ textAlign: 'right' }}>Tồn hệ thống</th>
+                          <th style={{ width: 130 }}>SL thực tế</th>
+                          <th style={{ textAlign: 'right' }}>Chênh lệch</th>
                         </tr>
-                      ) : (
-                        dsDongLoc.map((d) => {
-                          const daHoanTat = phieuHienTai.trangThai === 'HOAN_TAT';
-                          const daDem = Boolean(
-                            daDemIds[d.id] || d.chenhLech !== 0 || daHoanTat,
-                          );
-                          const canhBaoHan = layNhanCanhBaoHanLo(d);
-                          const thongTinSp = tongHopTheoSanPham.get(d.hangHoaId);
-                          const laBuTruFefo =
-                            d.chenhLech !== 0 &&
-                            Boolean(
-                              thongTinSp &&
-                                thongTinSp.soDongLechLo >= 2 &&
-                                Math.abs(thongTinSp.chenhRong) < 0.001,
-                            );
-
-                          return (
-                            <tr
-                              key={d.id}
-                              className={dongVuaQuetId === d.id ? 'pos-kk-row-scanned' : undefined}
-                            >
-                              {/* 1. SẢN PHẨM */}
-                              <td>
-                                <div style={{ fontWeight: 700, color: 'var(--ds-text-primary)' }}>
-                                  {d.tenHang}
-                                </div>
-                                <div
-                                  style={{
-                                    marginTop: 3,
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    gap: 6,
-                                    fontSize: 12,
-                                    color: 'var(--ds-text-secondary)',
-                                  }}
-                                >
-                                  <span>SKU: {d.maHang}</span>
-                                  <span>· ĐVT: {d.donViCoSo}</span>
-                                  {d.maVach && <span>· MV: {d.maVach}</span>}
-                                </div>
-                              </td>
-
-                              {/* 2. LÔ HÀNG & HSD */}
-                              <td>
-                                {d.maLo ? (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                      <strong style={{ color: 'var(--ds-text-primary)' }}>
-                                        {d.maLo}
-                                      </strong>
-                                      {d.slSoSach <= 0 && (
-                                        <span className="pos-kk-badge is-muted">
-                                          Tồn HT = 0
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12 }}>
-                                      <span style={{ color: 'var(--ds-text-secondary)' }}>
-                                        HSD: {formatNgayVn(d.hanSuDung)}
-                                      </span>
-                                      {canhBaoHan && (
-                                        <span className={`pos-kk-badge ${canhBaoHan.lop}`}>
-                                          {canhBaoHan.nhan}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <span className="pos-kk-badge is-muted">Tổng mặt hàng</span>
-                                )}
-                              </td>
-
-                              {/* 3. TỒN HỆ THỐNG */}
-                              <td
-                                style={{
-                                  textAlign: 'right',
-                                  fontWeight: 700,
-                                  fontVariantNumeric: 'tabular-nums',
-                                  color: 'var(--ds-text-primary)',
-                                }}
-                              >
-                                {Number.isFinite(d.slSoSach) ? d.slSoSach : 0}{' '}
-                                <span
-                                  style={{
-                                    fontWeight: 500,
-                                    fontSize: 12,
-                                    color: 'var(--ds-text-secondary)',
-                                  }}
-                                >
-                                  {d.donViCoSo}
-                                </span>
-                              </td>
-
-                              {/* 4. TỒN THỰC TẾ */}
-                              <td style={{ textAlign: 'center' }}>
-                                <div className="pos-kk-qty-box">
-                                  <button
-                                    type="button"
-                                    className="pos-kk-step-btn"
-                                    disabled={daHoanTat || d.slThucTe <= 0}
-                                    aria-label={`Giảm tồn thực tế ${d.tenHang}`}
-                                    onClick={() =>
-                                      capNhatSoLuongDong(
-                                        d.id,
-                                        Math.max(0, Number((d.slThucTe - 1).toFixed(3))),
-                                      )
-                                    }
-                                  >
-                                    −
-                                  </button>
-                                  <input
-                                    ref={(el) => {
-                                      inputRefs.current[d.id] = el;
-                                    }}
-                                    type="number"
-                                    min={0}
-                                    step="any"
-                                    disabled={daHoanTat}
-                                    aria-label={`Số lượng thực tế ${d.tenHang} ${d.maLo || ''}`}
-                                    className={`pos-kk-qty-input ${daDem ? 'is-counted' : ''}`}
-                                    style={{
-                                      width: tinhDoRongOInputSoLuong(
-                                        Number.isFinite(d.slThucTe) ? d.slThucTe : 0,
-                                        { toiThieuCh: 5.5, demThemCh: 2.6 },
-                                      ),
-                                    }}
-                                    value={Number.isFinite(d.slThucTe) ? d.slThucTe : 0}
-                                    onFocus={(e) => e.currentTarget.select()}
-                                    onChange={(e) =>
-                                      capNhatSoLuongDong(
-                                        d.id,
-                                        e.target.value === '' ? 0 : Number(e.target.value),
-                                      )
-                                    }
-                                  />
-                                  <button
-                                    type="button"
-                                    className="pos-kk-step-btn"
-                                    disabled={daHoanTat}
-                                    aria-label={`Tăng tồn thực tế ${d.tenHang}`}
-                                    onClick={() =>
-                                      capNhatSoLuongDong(
-                                        d.id,
-                                        Number((d.slThucTe + 1).toFixed(3)),
-                                      )
-                                    }
-                                  >
-                                    +
-                                  </button>
-                                  {!daHoanTat && !daDem && (
-                                    <button
-                                      type="button"
-                                      className="pos-kk-step-btn"
-                                      title="Xác nhận khớp số lượng hệ thống"
-                                      aria-label={`Xác nhận khớp ${d.tenHang}`}
-                                      onClick={() => danhDauDaKiemDong(d.id)}
+                      </thead>
+                      <tbody>
+                        {dangTaiLo ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: 20, color: '#64748B' }}>
+                              Đang tải danh sách lô hàng...
+                            </td>
+                          </tr>
+                        ) : dsLoDieuChinh.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: 20, color: '#64748B' }}>
+                              Không tìm thấy lô hàng nào khớp bộ lọc.
+                            </td>
+                          </tr>
+                        ) : (
+                          dsLoDieuChinh.slice(0, 80).map((lo) => {
+                            const valStr =
+                              slLoThucTeMap[lo.id] !== undefined
+                                ? slLoThucTeMap[lo.id]
+                                : String(lo.slTon);
+                            const valNum = Number(valStr);
+                            const diff = Number.isFinite(valNum)
+                              ? Number((valNum - lo.slTon).toFixed(3))
+                              : 0;
+                            return (
+                              <tr key={lo.id}>
+                                <td>
+                                  <strong>{lo.tenHang}</strong>
+                                  {tapHangLechLoFefo.has(lo.hangHoaId) && (
+                                    <span
+                                      style={{
+                                        marginLeft: 6,
+                                        padding: '1px 6px',
+                                        borderRadius: 6,
+                                        fontSize: 11,
+                                        background: '#FEF3C7',
+                                        color: '#92400E',
+                                        fontWeight: 600,
+                                      }}
                                     >
-                                      <Check size={15} />
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-
-                              {/* 5. CHÊNH LỆCH */}
-                              <td style={{ textAlign: 'right' }}>
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'flex-end',
-                                    gap: 4,
-                                  }}
-                                >
-                                  {d.chenhLech === 0 ? (
-                                    <span className="pos-kk-badge is-ok">Khớp (0)</span>
-                                  ) : d.chenhLech > 0 ? (
-                                    <span className="pos-kk-badge is-warn">
-                                      +{d.chenhLech} {d.donViCoSo}
-                                    </span>
-                                  ) : (
-                                    <span className="pos-kk-badge is-danger">
-                                      {d.chenhLech} {d.donViCoSo}
-                                    </span>
-                                  )}
-                                  {laBuTruFefo && (
-                                    <span className="pos-kk-badge is-fefo-swap">
                                       Lệch lô FEFO
                                     </span>
                                   )}
-                                </div>
-                              </td>
-
-                              {/* 6. LÝ DO / GHI CHÚ + GỢI Ý NHANH */}
-                              <td>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                                    Lô <strong>{lo.maLo}</strong> · {lo.maHang} · {lo.donViCoSo}
+                                  </div>
+                                </td>
+                                <td>{dinhDangNgayNgan(lo.hanSuDung)}</td>
+                                <td style={{ textAlign: 'right' }} className="so-tien">
+                                  <strong>{lo.slTon}</strong> {lo.donViCoSo}
+                                </td>
+                                <td>
                                   <input
-                                    type="text"
-                                    disabled={daHoanTat}
-                                    aria-label={`Ghi chú dòng ${d.tenHang}`}
-                                    className="pos-kk-search-input"
-                                    style={{ height: 34, padding: '0 10px', fontSize: 12.5 }}
-                                    placeholder="Nhập ghi chú dòng lô..."
-                                    value={d.ghiChu}
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    className="pos-input"
+                                    style={{ width: 110 }}
+                                    value={valStr}
                                     onChange={(e) =>
-                                      capNhatSoLuongDong(d.id, d.slThucTe, e.target.value)
+                                      setSlLoThucTeMap((prev) => ({
+                                        ...prev,
+                                        [lo.id]: e.target.value,
+                                      }))
                                     }
                                   />
-                                  {!daHoanTat && d.chenhLech !== 0 && (
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                                      {GOI_Y_GHI_CHU_NHANH.map((mau) => (
-                                        <button
-                                          key={mau}
-                                          type="button"
-                                          className="pos-kk-reason-chip"
-                                          onClick={() =>
-                                            capNhatSoLuongDong(d.id, d.slThucTe, mau)
-                                          }
-                                        >
-                                          {mau}
-                                        </button>
-                                      ))}
-                                    </div>
+                                </td>
+                                <td style={{ textAlign: 'right' }} className="so-tien">
+                                  {Math.abs(diff) < 0.001 ? (
+                                    <span style={{ color: '#94A3B8' }}>0</span>
+                                  ) : (
+                                    <strong style={{ color: diff > 0 ? '#15803D' : '#DC2626' }}>
+                                      {diff > 0 ? `+${diff}` : diff}
+                                    </strong>
                                   )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* FOOTER */}
-        <footer className="pos-kk-footer">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {phieuHienTai && (
-              <button
-                type="button"
-                className="pos-kk-btn-secondary"
-                onClick={dongPhieuHienTai}
-              >
-                <ArrowLeft size={16} />
-                <span>Danh sách phiếu</span>
-              </button>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="pos-kk-btn-secondary" onClick={onDong}>
-              Đóng
-            </button>
-
-            {phieuHienTai && phieuHienTai.trangThai !== 'HOAN_TAT' && (
-              <>
-                <button
-                  type="button"
-                  className="pos-kk-btn-secondary"
-                  disabled={dangTai}
-                  onClick={() => void luuNhapPhieu()}
-                >
-                  <Save size={16} />
-                  <span>Lưu nháp</span>
-                </button>
-
-                {cacDongChenhLech.length === 0 ? (
-                  <button
-                    type="button"
-                    className="pos-kk-btn-primary"
-                    disabled={dangTai}
-                    onClick={() => setCheDoXacNhan('HOAN_TAT')}
-                  >
-                    <CheckCircle2 size={16} />
-                    <span>Hoàn tất kiểm kê</span>
-                  </button>
-                ) : coQuyenDuyetKho ? (
-                  <>
-                    <button
-                      type="button"
-                      className="pos-kk-btn-secondary"
-                      disabled={dangTai}
-                      onClick={() => setCheDoXacNhan('GUI_DUYET')}
-                    >
-                      <Send size={15} />
-                      <span>Chỉ gửi chờ duyệt</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pos-kk-btn-primary"
-                      disabled={dangTai}
-                      onClick={() => setCheDoXacNhan('DUYET_NGAY')}
-                    >
-                      <ShieldCheck size={16} />
-                      <span>
-                        Duyệt &amp; Cân bằng kho ngay ({cacDongChenhLech.length} lô)
-                      </span>
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="pos-kk-btn-primary"
-                    disabled={dangTai}
-                    onClick={() => setCheDoXacNhan('GUI_DUYET')}
-                  >
-                    <Send size={16} />
-                    <span>
-                      Gửi Quản lý duyệt cân bằng ({cacDongChenhLech.length} lô)
-                    </span>
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </footer>
-      </div>
-
-      {/* HỘP THOẠI XÁC NHẬN ĐỐI CHIẾU TRƯỚC ĐIỀU CHỈNH → SAU ĐIỀU CHỈNH THEO TỪNG LÔ */}
-      {cheDoXacNhan !== null && phieuHienTai && (
-        <div
-          className="pos-modal-backdrop"
-          style={{ zIndex: 90 }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Xác nhận cân bằng tồn kho theo lô"
-        >
-          <div
-            className="pos-modal"
-            style={{
-              width: 'min(760px, 94vw)',
-              maxHeight: '86vh',
-              display: 'flex',
-              flexDirection: 'column',
-              borderRadius: 20,
-            }}
-          >
-            <div className="pos-kk-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <AlertTriangle
-                  size={20}
-                  color={cacDongChenhLech.length > 0 ? '#D97706' : '#15803D'}
-                />
-                <strong style={{ fontSize: 16 }}>
-                  {cheDoXacNhan === 'HOAN_TAT'
-                    ? 'Xác nhận hoàn tất kiểm kê (Khớp 100% tồn hệ thống)'
-                    : cheDoXacNhan === 'DUYET_NGAY'
-                      ? 'Xác nhận Duyệt & Cân bằng tồn kho theo từng Lô FEFO'
-                      : 'Xác nhận gửi Phiếu điều chỉnh sang cổng Quản trị'}
-                </strong>
-              </div>
-              <button
-                type="button"
-                className="pos-circle-btn"
-                onClick={() => setCheDoXacNhan(null)}
-                aria-label="Đóng hộp thoại xác nhận"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="pos-kk-body" style={{ padding: '16px 20px' }}>
-              {cacDongChenhLech.length === 0 ? (
-                <div style={{ fontSize: 14, color: 'var(--ds-text-primary)' }}>
-                  Toàn bộ {phieuHienTai.dong.length} dòng lô hàng đều khớp với sổ sách hệ thống.
-                  Bạn có chắc chắn muốn chốt hoàn tất phiếu{' '}
-                  <strong>{phieuHienTai.maPhieu}</strong>?
-                </div>
-              ) : (
-                <>
-                  <div style={{ fontSize: 13.5, color: 'var(--ds-text-secondary)' }}>
-                    Bảng đối chiếu <strong>Trước điều chỉnh → Sau điều chỉnh</strong> của{' '}
-                    <strong>{cacDongChenhLech.length} lô hàng</strong> có thay đổi:
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
                   </div>
 
-                  <div className="pos-kk-table-card" style={{ minHeight: 140, maxHeight: 300 }}>
-                    <div className="pos-kk-table-scroll">
-                      <table className="pos-kk-table">
-                        <thead>
-                          <tr>
-                            <th>Sản phẩm</th>
-                            <th>Lô &amp; HSD</th>
-                            <th style={{ textAlign: 'right' }}>Trước → Sau điều chỉnh</th>
-                            <th style={{ textAlign: 'right' }}>Chênh lệch</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {cacDongChenhLech.map((d) => (
-                            <tr key={d.id}>
-                              <td>
-                                <strong>{d.tenHang}</strong>
-                                <div style={{ fontSize: 11.5, color: 'var(--ds-text-secondary)' }}>
-                                  {d.maHang}
-                                </div>
-                              </td>
-                              <td>
-                                <strong>{d.maLo || 'Tổng mặt hàng'}</strong>
-                                {d.hanSuDung && (
-                                  <div style={{ fontSize: 11.5, color: 'var(--ds-text-secondary)' }}>
-                                    HSD: {formatNgayVn(d.hanSuDung)}
-                                  </div>
-                                )}
-                              </td>
-                              <td
-                                style={{
-                                  textAlign: 'right',
-                                  fontVariantNumeric: 'tabular-nums',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                <span style={{ color: 'var(--ds-text-secondary)' }}>
-                                  {d.slSoSach}
-                                </span>{' '}
-                                <ArrowRight
-                                  size={13}
-                                  style={{ verticalAlign: 'middle', margin: '0 4px' }}
-                                />{' '}
-                                <span style={{ color: '#084824' }}>
-                                  {d.slThucTe} {d.donViCoSo}
-                                </span>
-                              </td>
-                              <td style={{ textAlign: 'right' }}>
-                                <span
-                                  className={`pos-kk-badge ${
-                                    d.chenhLech > 0 ? 'is-warn' : 'is-danger'
-                                  }`}
-                                >
-                                  {d.chenhLech > 0 ? `+${d.chenhLech}` : d.chenhLech} {d.donViCoSo}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="kk-confirm-lydo"
-                      style={{
-                        display: 'block',
-                        fontSize: 13,
-                        fontWeight: 600,
-                        marginBottom: 6,
-                        color: 'var(--ds-text-primary)',
-                      }}
-                    >
-                      Lý do điều chỉnh cân bằng kho *
-                    </label>
-                    <input
-                      id="kk-confirm-lydo"
-                      type="text"
-                      className="pos-kk-search-input"
-                      style={{ paddingLeft: 12 }}
-                      placeholder="VD: Cân bằng lại tồn từng lô do khách lấy lô date mới trên kệ..."
-                      value={lyDoDieuChinh}
-                      onChange={(e) => setLyDoDieuChinh(e.target.value)}
-                    />
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                      {GOI_Y_GHI_CHU_NHANH.map((mau) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12.5 }}>
+                      <strong>Lý do điều chỉnh:</strong>
+                      {LY_DO_DIEU_CHINH_MAU.map((mau) => (
                         <button
                           key={mau}
                           type="button"
-                          className="pos-kk-reason-chip"
-                          onClick={() => setLyDoDieuChinh(mau)}
+                          className="btn"
+                          style={{ padding: '2px 8px', fontSize: 11.5 }}
+                          onClick={() => setLyDoDieuChinhLo(mau)}
                         >
                           + {mau}
                         </button>
                       ))}
                     </div>
+                    <input
+                      type="text"
+                      className="pos-input"
+                      placeholder="Nhập lý do điều chỉnh số lượng thực tế theo lô..."
+                      value={lyDoDieuChinhLo}
+                      onChange={(e) => setLyDoDieuChinhLo(e.target.value)}
+                    />
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        marginTop: 4,
+                      }}
+                    >
+                      <span style={{ fontSize: 12.5, color: '#475569' }}>
+                        Đã sửa <strong>{dsLoDaSua.length}</strong> lô hàng
+                        {tapHangLechLoFefo.size > 0 && ` · ${tapHangLechLoFefo.size} SP lệch lô FEFO`}
+                      </span>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={dangTaiLo || dsLoDaSua.length === 0}
+                          onClick={() => void xuLyGuiDieuChinhLo(false)}
+                        >
+                          <Send size={14} /> Gửi phiếu chờ duyệt
+                        </button>
+                        {coQuyenDuyetKho && (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={dangTaiLo || dsLoDaSua.length === 0}
+                            onClick={() => void xuLyGuiDieuChinhLo(true)}
+                          >
+                            <ShieldCheck size={14} /> Lưu &amp; Cân bằng kho ngay
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </>
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                <table className="pos-table" style={{ width: '100%', fontSize: 13 }}>
+                  <thead>
+                    <tr>
+                      <th>Mã lệnh</th>
+                      <th>Ca &amp; Mốc kết ca</th>
+                      <th>Tiến độ</th>
+                      <th>Lệch</th>
+                      <th>Trạng thái</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dsPhieuLoc.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: '#64748B' }}>
+                          Chưa có lệnh kiểm kê nào. Lệnh sẽ tự động sinh ngay khi Thu ngân bấm Kết ca.
+                        </td>
+                      </tr>
+                    ) : (
+                      dsPhieuLoc.map((p) => (
+                        <tr key={p.id}>
+                          <td>
+                            <strong>{p.maPhieu}</strong>
+                            <div style={{ fontSize: 11, color: '#64748B' }}>
+                              {layNhanTrangThai(p.loaiPhieu).nhan}
+                            </div>
+                          </td>
+                          <td>
+                            <div>{p.maCa ? `Ca ${p.maCa}` : 'Đột xuất'}</div>
+                            <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                              <Clock size={11} /> {dinhDangGioNgan(p.mocKetCa)}
+                            </div>
+                          </td>
+                          <td>
+                            <strong>
+                              {p.soDongDaDem} / {p.tongSoDong}
+                            </strong>{' '}
+                            dòng
+                          </td>
+                          <td>
+                            {p.soDongChenhLech > 0 ? (
+                              <span style={{ color: '#DC2626', fontWeight: 700 }}>
+                                {p.soDongChenhLech} lệch
+                              </span>
+                            ) : (
+                              <span style={{ color: '#16A34A', fontWeight: 600 }}>Khớp</span>
+                            )}
+                          </td>
+                          <td>{layNhanTrangThai(p.trangThai).nhan}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              onClick={() => void moPhieu(p.id)}
+                            >
+                              {p.trangThai === 'HOAN_TAT' ? 'Xem' : 'Kiểm đếm'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  marginBottom: 12,
+                }}
+              >
+                <div style={{ fontSize: 13 }}>
+                  Mốc kết ca: <strong>{dinhDangGioNgan(phieuHienTai.mocKetCa)}</strong> · Đã đếm:{' '}
+                  <strong>
+                    {phieuHienTai.soDongDaDem}/{phieuHienTai.tongSoDong}
+                  </strong>{' '}
+                  · Lệch:{' '}
+                  <strong style={{ color: phieuHienTai.soDongChenhLech > 0 ? '#DC2626' : '#16A34A' }}>
+                    {phieuHienTai.soDongChenhLech}
+                  </strong>
+                </div>
+
+                <div style={{ position: 'relative', width: 290 }}>
+                  <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: '#64748B' }} />
+                  <input
+                    ref={oTimRef}
+                    type="text"
+                    className="pos-input"
+                    style={{ paddingLeft: 32, width: '100%' }}
+                    placeholder="Quét mã vạch hoặc tìm tên SP..."
+                    value={tuKhoa}
+                    onChange={(e) => setTuKhoa(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ overflowX: 'auto' }}>
+                <table className="pos-table" style={{ width: '100%', fontSize: 12.5 }}>
+                  <thead>
+                    <tr>
+                      <th>Sản phẩm &amp; Lô FEFO</th>
+                      <th style={{ textAlign: 'right' }}>Bán trong ca</th>
+                      <th>Thời điểm đếm (T)</th>
+                      <th style={{ textAlign: 'right' }}>Lý thuyết tại T</th>
+                      <th>Thực tế đếm</th>
+                      <th style={{ textAlign: 'right' }}>Chênh lệch</th>
+                      <th>Ghi chú</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dsDongLoc.map((d) => (
+                      <tr
+                        key={d.id}
+                        style={{
+                          background:
+                            d.id === dongNoiBatId
+                              ? 'rgba(100,156,28,0.12)'
+                              : d.daDem && d.chenhLech < 0
+                                ? 'rgba(220,38,38,0.06)'
+                                : undefined,
+                        }}
+                      >
+                        <td>
+                          <strong>{d.tenHang}</strong>
+                          <div style={{ fontSize: 11, color: '#64748B' }}>
+                            <Barcode size={11} /> {d.maHang} · Lô {d.maLo || '—'} · HSD:{' '}
+                            {dinhDangNgayNgan(d.hanSuDung)}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                          {d.soLuongBanTrongCa} {d.donViCoSo}
+                        </td>
+                        <td>{d.daDem ? dinhDangGioNgan(d.thoiDiemDem) : 'Chưa đếm'}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                          {d.daDem ? `${d.tonLyThuyetTaiThoiDiem ?? d.tonHeThong} ${d.donViCoSo}` : '—'}
+                        </td>
+                        <td>
+                          {coTheSua ? (
+                            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                className="pos-input"
+                                style={{ width: 72, padding: '4px 6px' }}
+                                value={nhapSlMap[d.id] ?? ''}
+                                onChange={(e) =>
+                                  setNhapSlMap((prev) => ({ ...prev, [d.id]: e.target.value }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                style={{ padding: '4px 8px', fontSize: 12 }}
+                                disabled={dangLuuDongId === d.id}
+                                onClick={() => void luuDemDong(d)}
+                              >
+                                <Save size={13} /> Lưu
+                              </button>
+                            </div>
+                          ) : (
+                            <strong>
+                              {d.slThucTe} {d.donViCoSo}
+                            </strong>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 800 }}>
+                          {!d.daDem ? (
+                            '—'
+                          ) : Math.abs(d.chenhLech) < 0.001 ? (
+                            <span style={{ color: '#16A34A' }}>0</span>
+                          ) : (
+                            <span style={{ color: d.chenhLech < 0 ? '#DC2626' : '#2563EB' }}>
+                              {d.chenhLech > 0 ? `+${d.chenhLech}` : d.chenhLech}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {coTheSua ? (
+                            <input
+                              type="text"
+                              className="pos-input"
+                              style={{ width: 130, padding: '4px 6px' }}
+                              placeholder="Ghi chú..."
+                              value={nhapGhiChuMap[d.id] ?? ''}
+                              onChange={(e) =>
+                                setNhapGhiChuMap((prev) => ({ ...prev, [d.id]: e.target.value }))
+                              }
+                            />
+                          ) : (
+                            d.ghiChu || '—'
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+
+        {phieuHienTai && coTheSua && (
+          <div className="pos-modal-footer" style={{ justifyContent: 'space-between' }}>
+            <div style={{ fontSize: 12, color: '#64748B' }}>
+              <CheckCircle2 size={14} style={{ verticalAlign: 'middle' }} /> Lưu từng dòng để chốt
+              đúng thời điểm đếm T từ Thẻ kho.
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={
+                  dangTai ||
+                  phieuHienTai.tongSoDong === 0 ||
+                  phieuHienTai.soDongDaDem < phieuHienTai.tongSoDong
+                }
+                onClick={() => void xuLyGuiDuyet()}
+              >
+                <Send size={14} /> Hoàn tất kiểm đếm (Gửi duyệt)
+              </button>
+              {coQuyenDuyetKho && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#649C1C', borderColor: '#649C1C' }}
+                  disabled={dangTai}
+                  onClick={() => void xuLyDuyetCanBang()}
+                >
+                  <ShieldCheck size={14} /> Duyệt &amp; Cân bằng kho
+                </button>
               )}
             </div>
-
-            <div className="pos-kk-footer">
-              <div />
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button
-                  type="button"
-                  className="pos-kk-btn-secondary"
-                  disabled={dangTai}
-                  onClick={() => setCheDoXacNhan(null)}
-                >
-                  Quay lại sửa tiếp
-                </button>
-                <button
-                  type="button"
-                  className="pos-kk-btn-primary"
-                  disabled={dangTai}
-                  onClick={() => void xacNhanThucThi()}
-                >
-                  <CheckCircle2 size={16} />
-                  <span>
-                    {dangTai
-                      ? 'Đang xử lý...'
-                      : cheDoXacNhan === 'DUYET_NGAY'
-                        ? 'Xác nhận & Cập nhật tồn kho ngay'
-                        : 'Xác nhận thực hiện'}
-                  </span>
-                </button>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

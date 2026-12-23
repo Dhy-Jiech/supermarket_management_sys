@@ -13,6 +13,7 @@ import {
   message,
 } from 'antd';
 import type { DonDatHangQt, HangHoaQt, NhaCungCapQt } from '../../models/types';
+import { ProductImage } from './ProductImage';
 
 export interface DongDatHangForm {
   key: string;
@@ -295,14 +296,28 @@ export const DonDatHangModal: React.FC<DonDatHangModalProps> = ({
           columns={[
             {
               title: 'Hàng hóa',
-              render: (_, r) => (
-                <div>
-                  <Typography.Text strong>{r.tenHang}</Typography.Text>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {r.maHang} · ĐV cơ sở: {r.donViCoSo}
+              render: (_, r) => {
+                const hh = danhSachHangHoa.find((h) => h.id === r.hangHoaId);
+                return (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <ProductImage
+                      tenSanPham={r.tenHang}
+                      hinhAnh={hh?.hinhAnh}
+                      hinhAnhMacDinhNhom={hh?.hinhAnhMacDinhNhom}
+                      maNhom={hh?.maNhom}
+                      tenNhom={hh?.tenNhom}
+                      kichThuoc={34}
+                      boGoc={8}
+                    />
+                    <div>
+                      <Typography.Text strong>{r.tenHang}</Typography.Text>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        {r.maHang} · ĐV cơ sở: {r.donViCoSo}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ),
+                );
+              },
             },
             {
               title: 'ĐVT đặt',

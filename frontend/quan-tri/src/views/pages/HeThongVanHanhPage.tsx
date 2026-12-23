@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AimOutlined,
   ClearOutlined,
   EditOutlined,
+  EnvironmentOutlined,
   KeyOutlined,
   LockOutlined,
   PlayCircleOutlined,
@@ -12,15 +14,25 @@ import {
   SyncOutlined,
   UnlockOutlined,
 } from '@ant-design/icons';
-import { layNhanTrangThai } from '@sieuthi/shared';
 import {
+  CAU_HINH_PHI_SHIP_MAC_DINH,
+  DIA_CHI_CUA_HANG_MAC_DINH,
+  TOA_DO_CUA_HANG_MAC_DINH,
+  layNhanTrangThai,
+  tinhPhiShipTheoKhoangCach,
+} from '@sieuthi/shared';
+import {
+  Alert,
   Button,
   Card,
+  Col,
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
+  Row,
   Select,
   Space,
   Switch,
@@ -153,6 +165,11 @@ const TU_DIEN_CAU_HINH: Record<string, ThongTinThamSoFriendly> = {
     goiY: 'Các mục đã xóa mềm sẽ nằm trong Thùng rác để khôi phục nếu xóa nhầm, quá số ngày này hệ thống sẽ tự động dọn dẹp vĩnh viễn.',
     nhomNghiepVu: 'HE_THONG',
   },
+  'diem.han_dung_thang': {
+    tenHienThi: 'Thời hạn sử dụng điểm tích lũy (tháng)',
+    goiY: 'Mặc định 6 tháng. Khi khách dùng (tiêu) điểm sẽ gia hạn thêm N tháng mới; quá N tháng không sử dụng điểm sẽ tự đặt lại về 0 vào 00:05 hằng ngày.',
+    nhomNghiepVu: 'KHACH_HANG',
+  },
 };
 
 function suyRaThongTinCauHinh(item: CauHinhQt): ThongTinThamSoFriendly {
@@ -204,6 +221,8 @@ export const HeThongVanHanhPage: React.FC = () => {
     datLaiMatKhau,
     khoaMoTaiKhoan,
     capNhatCauHinh,
+    capNhatCauHinhVanChuyen,
+    dinhViDiaChi,
     chayBuJob,
     dongBoOutbox,
     donDepThungRac,
@@ -211,6 +230,183 @@ export const HeThongVanHanhPage: React.FC = () => {
 
   const [giaTriMoi, setGiaTriMoi] = useState<Record<string, string>>({});
   const [tuKhoaCauHinh, setTuKhoaCauHinh] = useState('');
+
+  // State riêng cho khung cấu hình Cửa hàng & Phí vận chuyển theo khoảng cách
+  const [diaChiCuaHang, setDiaChiCuaHang] = useState(DIA_CHI_CUA_HANG_MAC_DINH);
+  const [viDoCuaHang, setViDoCuaHang] = useState<number>(TOA_DO_CUA_HANG_MAC_DINH.viDo);
+  const [kinhDoCuaHang, setKinhDoCuaHang] = useState<number>(TOA_DO_CUA_HANG_MAC_DINH.kinhDo);
+  const [phiShipCoBan, setPhiShipCoBan] = useState<number>(CAU_HINH_PHI_SHIP_MAC_DINH.phiShipCoBan);
+  const [kmCoBan, setKmCoBan] = useState<number>(CAU_HINH_PHI_SHIP_MAC_DINH.kmCoBan);
+  const [donGiaMoiKm, setDonGiaMoiKm] = useState<number>(CAU_HINH_PHI_SHIP_MAC_DINH.donGiaMoiKm);
+  const [banKinhToiDaKm, setBanKinhToiDaKm] = useState<number>(CAU_HINH_PHI_SHIP_MAC_DINH.banKinhToiDaKm);
+  const [nguongMienPhiShip, setNguongMienPhiShip] = useState<number>(CAU_HINH_PHI_SHIP_MAC_DINH.nguongMienPhiShip);
+  const [thongBaoDinhVi, setThongBaoDinhVi] = useState<{ loai: 'success' | 'warning' | 'error'; noiDung: string } | null>(null);
+  const [diaChiDaKhopToaDo, setDiaChiDaKhopToaDo] = useState(DIA_CHI_CUA_HANG_MAC_DINH);
+  const [toaDoDaLuu, setToaDoDaLuu] = useState<{ viDo: number; kinhDo: number }>(TOA_DO_CUA_HANG_MAC_DINH);
+
+  const KHOA_VAN_CHUYEN_CHUYEN_BIET = useMemo(
+    () =>
+      new Set([
+        'dia_chi_cua_hang',
+        'vi_do_cua_hang',
+        'kinh_do_cua_hang',
+        'phi_ship_co_ban',
+        'km_co_ban',
+        'don_gia_moi_km',
+        'ban_kinh_toi_da_km',
+        'nguong_mien_phi_ship',
+        'online.phi_giao_hang',
+        'online.mien_phi_giao_tu',
+        'cua_hang.dia_chi',
+      ]),
+    [],
+  );
+
+  useEffect(() => {
+    const ds = cauHinh.data || [];
+    if (ds.length === 0) return;
+    const map = new Map(ds.map((x) => [x.tenThamSo, x.giaTri]));
+    const laySo = (k: string, fallback: number) => {
+      const v = map.get(k);
+      if (v === undefined || v.trim() === '') return fallback;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const diaChiBanDau =
+      map.get('dia_chi_cua_hang') || map.get('cua_hang.dia_chi') || DIA_CHI_CUA_HANG_MAC_DINH;
+    const viDoBanDau = laySo('vi_do_cua_hang', TOA_DO_CUA_HANG_MAC_DINH.viDo);
+    const kinhDoBanDau = laySo('kinh_do_cua_hang', TOA_DO_CUA_HANG_MAC_DINH.kinhDo);
+    setDiaChiCuaHang(diaChiBanDau);
+    setDiaChiDaKhopToaDo(diaChiBanDau);
+    setViDoCuaHang(viDoBanDau);
+    setKinhDoCuaHang(kinhDoBanDau);
+    setToaDoDaLuu({ viDo: viDoBanDau, kinhDo: kinhDoBanDau });
+    setPhiShipCoBan(
+      laySo('phi_ship_co_ban', laySo('online.phi_giao_hang', CAU_HINH_PHI_SHIP_MAC_DINH.phiShipCoBan)),
+    );
+    setKmCoBan(laySo('km_co_ban', CAU_HINH_PHI_SHIP_MAC_DINH.kmCoBan));
+    setDonGiaMoiKm(laySo('don_gia_moi_km', CAU_HINH_PHI_SHIP_MAC_DINH.donGiaMoiKm));
+    setBanKinhToiDaKm(laySo('ban_kinh_toi_da_km', CAU_HINH_PHI_SHIP_MAC_DINH.banKinhToiDaKm));
+    setNguongMienPhiShip(
+      laySo(
+        'nguong_mien_phi_ship',
+        laySo('online.mien_phi_giao_tu', CAU_HINH_PHI_SHIP_MAC_DINH.nguongMienPhiShip),
+      ),
+    );
+  }, [cauHinh.data]);
+
+  const xuLyTimToaDo = async () => {
+    setThongBaoDinhVi(null);
+    if (!diaChiCuaHang.trim() || diaChiCuaHang.trim().length < 3) {
+      setThongBaoDinhVi({
+        loai: 'error',
+        noiDung: 'Vui lòng nhập địa chỉ cửa hàng đầy đủ trước khi tìm tọa độ.',
+      });
+      return;
+    }
+    try {
+      const kq = await dinhViDiaChi.mutateAsync(diaChiCuaHang.trim());
+      setViDoCuaHang(kq.viDo);
+      setKinhDoCuaHang(kq.kinhDo);
+      setDiaChiDaKhopToaDo(diaChiCuaHang.trim());
+      setToaDoDaLuu({ viDo: kq.viDo, kinhDo: kq.kinhDo });
+      const ghiChuGanDung = (kq as { laToaDoGanDung?: boolean }).laToaDoGanDung
+        ? ' (gần đúng theo cấp hành chính — bạn có thể tinh chỉnh lat/lng từ Google Maps nếu cần)'
+        : '';
+      setThongBaoDinhVi({
+        loai: (kq as { laToaDoGanDung?: boolean }).laToaDoGanDung ? 'warning' : 'success',
+        noiDung: `Đã xác định tọa độ: ${kq.viDo}, ${kq.kinhDo} (${kq.diaChiDayDu})${ghiChuGanDung}`,
+      });
+    } catch (err) {
+      setThongBaoDinhVi({
+        loai: 'error',
+        noiDung: err instanceof Error ? err.message : 'Không tìm thấy tọa độ cho địa chỉ này.',
+      });
+    }
+  };
+
+  const xuLyLuuCauHinhVanChuyen = async () => {
+    const diaChiSach = diaChiCuaHang.trim();
+    if (!diaChiSach) {
+      message.warning('Vui lòng nhập địa chỉ cửa hàng.');
+      return;
+    }
+
+    let viDoLuu = viDoCuaHang;
+    let kinhDoLuu = kinhDoCuaHang;
+    const daDoiDiaChi = diaChiSach !== diaChiDaKhopToaDo.trim();
+    const chuaDoiToaDo = viDoCuaHang === toaDoDaLuu.viDo && kinhDoCuaHang === toaDoDaLuu.kinhDo;
+
+    if (daDoiDiaChi && chuaDoiToaDo) {
+      try {
+        const kq = await dinhViDiaChi.mutateAsync(diaChiSach);
+        viDoLuu = kq.viDo;
+        kinhDoLuu = kq.kinhDo;
+        setViDoCuaHang(kq.viDo);
+        setKinhDoCuaHang(kq.kinhDo);
+        setDiaChiDaKhopToaDo(diaChiSach);
+        setToaDoDaLuu({ viDo: kq.viDo, kinhDo: kq.kinhDo });
+        const laGanDung = Boolean((kq as { laToaDoGanDung?: boolean }).laToaDoGanDung);
+        setThongBaoDinhVi({
+          loai: laGanDung ? 'warning' : 'success',
+          noiDung: `Đã tự cập nhật tọa độ mới trước khi lưu: ${kq.viDo}, ${kq.kinhDo} (${kq.diaChiDayDu})${
+            laGanDung ? ' (gần đúng theo cấp hành chính)' : ''
+          }`,
+        });
+      } catch (err) {
+        const thongDiep =
+          err instanceof Error
+            ? err.message
+            : 'Không tự tìm được tọa độ cho địa chỉ mới.';
+        setThongBaoDinhVi({
+          loai: 'error',
+          noiDung: `Địa chỉ mới chưa được cập nhật tọa độ nên đã tạm dừng lưu để tránh lệch vị trí tính phí ship. ${thongDiep}`,
+        });
+        message.warning('Vui lòng kiểm tra lại tọa độ (lat/lng) trước khi lưu cấu hình.');
+        return;
+      }
+    }
+
+    await capNhatCauHinhVanChuyen.mutateAsync({
+      diaChiCuaHang: diaChiSach,
+      viDoCuaHang: viDoLuu,
+      kinhDoCuaHang: kinhDoLuu,
+      phiShipCoBan: Math.max(0, Math.round(phiShipCoBan)),
+      kmCoBan: Math.max(0, kmCoBan),
+      donGiaMoiKm: Math.max(0, Math.round(donGiaMoiKm)),
+      banKinhToiDaKm: Math.max(0.1, banKinhToiDaKm),
+      nguongMienPhiShip: Math.max(0, Math.round(nguongMienPhiShip)),
+    });
+    setDiaChiDaKhopToaDo(diaChiSach);
+    setToaDoDaLuu({ viDo: viDoLuu, kinhDo: kinhDoLuu });
+  };
+
+  const mauTinhThuPhiShip = useMemo(() => {
+    const ch = {
+      phiShipCoBan: Math.max(0, Math.round(phiShipCoBan)),
+      kmCoBan: Math.max(0, kmCoBan),
+      donGiaMoiKm: Math.max(0, Math.round(donGiaMoiKm)),
+      banKinhToiDaKm: Math.max(0.1, banKinhToiDaKm),
+      nguongMienPhiShip: Math.max(0, Math.round(nguongMienPhiShip)),
+    };
+    const cacMoc = [1.5, 5, 10, banKinhToiDaKm + 1];
+    return cacMoc.map((km) => ({
+      km,
+      donThuong: tinhPhiShipTheoKhoangCach({
+        khoangCachKm: km,
+        tongTienHang: Math.max(0, ch.nguongMienPhiShip > 0 ? ch.nguongMienPhiShip - 50000 : 120000),
+        cauHinh: ch,
+      }),
+      donFreeship:
+        ch.nguongMienPhiShip > 0
+          ? tinhPhiShipTheoKhoangCach({
+              khoangCachKm: km,
+              tongTienHang: ch.nguongMienPhiShip,
+              cauHinh: ch,
+            })
+          : null,
+    }));
+  }, [phiShipCoBan, kmCoBan, donGiaMoiKm, banKinhToiDaKm, nguongMienPhiShip]);
 
   // Bộ lọc Tài khoản
   const [tuKhoaTk, setTuKhoaTk] = useState('');
@@ -268,6 +464,7 @@ export const HeThongVanHanhPage: React.FC = () => {
     >();
 
     for (const item of cauHinh.data || []) {
+      if (KHOA_VAN_CHUYEN_CHUYEN_BIET.has(item.tenThamSo)) continue;
       const friendly = suyRaThongTinCauHinh(item);
       if (kw) {
         const khop =
@@ -457,13 +654,22 @@ export const HeThongVanHanhPage: React.FC = () => {
                       title: 'Vai trò',
                       dataIndex: 'vaiTroMa',
                       width: 145,
-                      render: (v: string, r) => (
-                        <ChipTrangThai
-                          ma={v}
-                          nhanTuyChinh={r.vaiTroTen || layNhanTrangThai(v).nhan}
-                          bienThe={v === 'QUAN_LY' ? 'charcoal' : 'accent'}
-                        />
-                      ),
+                      render: (v: string, r) => {
+                        const info = layNhanTrangThai(v);
+                        return (
+                          <Tag
+                            color={info.mau}
+                            style={{
+                              fontWeight: 600,
+                              borderRadius: 999,
+                              padding: '1px 10px',
+                              margin: 0,
+                            }}
+                          >
+                            {r.vaiTroTen || info.nhan}
+                          </Tag>
+                        );
+                      },
                     },
                     {
                       title: 'Trạng thái',
@@ -552,6 +758,173 @@ export const HeThongVanHanhPage: React.FC = () => {
             label: 'Cấu hình cửa hàng',
             children: (
               <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <Card
+                  size="small"
+                  title={
+                    <Space>
+                      <EnvironmentOutlined style={{ color: '#084824' }} />
+                      <span>Cửa hàng &amp; Phí vận chuyển theo khoảng cách (Kênh Online)</span>
+                    </Space>
+                  }
+                  extra={
+                    <Button
+                      type="primary"
+                      icon={<SaveOutlined />}
+                      loading={capNhatCauHinhVanChuyen.isPending}
+                      onClick={() => void xuLyLuuCauHinhVanChuyen()}
+                    >
+                      Lưu cấu hình vận chuyển
+                    </Button>
+                  }
+                >
+                  <Row gutter={[16, 14]}>
+                    <Col xs={24} lg={16}>
+                      <Typography.Text strong>Địa chỉ cửa hàng (điểm xuất phát giao hàng)</Typography.Text>
+                      <Space.Compact style={{ width: '100%', marginTop: 6 }}>
+                        <Input
+                          value={diaChiCuaHang}
+                          onChange={(e) => setDiaChiCuaHang(e.target.value)}
+                          placeholder="Ví dụ: 128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh"
+                          prefix={<EnvironmentOutlined />}
+                        />
+                        <Button
+                          icon={<AimOutlined />}
+                          loading={dinhViDiaChi.isPending}
+                          onClick={() => void xuLyTimToaDo()}
+                        >
+                          Tự tìm tọa độ
+                        </Button>
+                      </Space.Compact>
+                    </Col>
+                    <Col xs={12} lg={4}>
+                      <Typography.Text strong>Vĩ độ (lat)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        step={0.0001}
+                        min={-90}
+                        max={90}
+                        value={viDoCuaHang}
+                        onChange={(v) => setViDoCuaHang(Number(v ?? 0))}
+                      />
+                    </Col>
+                    <Col xs={12} lg={4}>
+                      <Typography.Text strong>Kinh độ (lng)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        step={0.0001}
+                        min={-180}
+                        max={180}
+                        value={kinhDoCuaHang}
+                        onChange={(v) => setKinhDoCuaHang(Number(v ?? 0))}
+                      />
+                    </Col>
+
+                    {thongBaoDinhVi && (
+                      <Col span={24}>
+                        <Alert
+                          showIcon
+                          type={thongBaoDinhVi.loai}
+                          message={thongBaoDinhVi.noiDung}
+                          closable
+                          onClose={() => setThongBaoDinhVi(null)}
+                        />
+                      </Col>
+                    )}
+
+                    <Col xs={12} md={8} xl={4}>
+                      <Typography.Text strong>Phí cơ bản (đ)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        min={0}
+                        step={1000}
+                        formatter={(v) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                        parser={(v) => Number((v || '0').replace(/\./g, ''))}
+                        value={phiShipCoBan}
+                        onChange={(v) => setPhiShipCoBan(Number(v ?? 0))}
+                      />
+                    </Col>
+                    <Col xs={12} md={8} xl={5}>
+                      <Typography.Text strong>Số km mở đầu (km)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        min={0}
+                        step={0.5}
+                        value={kmCoBan}
+                        onChange={(v) => setKmCoBan(Number(v ?? 0))}
+                      />
+                    </Col>
+                    <Col xs={12} md={8} xl={5}>
+                      <Typography.Text strong>Đơn giá km tiếp theo (đ/km)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        min={0}
+                        step={1000}
+                        formatter={(v) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                        parser={(v) => Number((v || '0').replace(/\./g, ''))}
+                        value={donGiaMoiKm}
+                        onChange={(v) => setDonGiaMoiKm(Number(v ?? 0))}
+                      />
+                    </Col>
+                    <Col xs={12} md={8} xl={5}>
+                      <Typography.Text strong>Bán kính tối đa (km)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        min={0.5}
+                        step={1}
+                        value={banKinhToiDaKm}
+                        onChange={(v) => setBanKinhToiDaKm(Number(v ?? 1))}
+                      />
+                    </Col>
+                    <Col xs={24} md={8} xl={5}>
+                      <Typography.Text strong>Miễn phí ship từ (đ)</Typography.Text>
+                      <InputNumber
+                        style={{ width: '100%', marginTop: 6 }}
+                        min={0}
+                        step={10000}
+                        formatter={(v) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                        parser={(v) => Number((v || '0').replace(/\./g, ''))}
+                        value={nguongMienPhiShip}
+                        onChange={(v) => setNguongMienPhiShip(Number(v ?? 0))}
+                      />
+                    </Col>
+
+                    <Col span={24}>
+                      <div
+                        style={{
+                          background: '#F6FBF8',
+                          border: '1px solid #D1E7D8',
+                          borderRadius: 10,
+                          padding: '10px 14px',
+                        }}
+                      >
+                        <Typography.Text strong style={{ color: '#084824', fontSize: 12 }}>
+                          Xem trước bảng tính phí tự động (đồng bộ công thức @sieuthi/shared):
+                        </Typography.Text>
+                        <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                          {mauTinhThuPhiShip.map(({ km, donThuong }) => (
+                            <Tag
+                              key={km}
+                              color={donThuong.vuotBanKinh ? 'red' : 'green'}
+                              style={{ padding: '4px 10px', marginRight: 0, fontSize: 12 }}
+                            >
+                              <strong>{String(km).replace('.', ',')} km:</strong>{' '}
+                              {donThuong.vuotBanKinh
+                                ? `Từ chối giao (> ${banKinhToiDaKm} km)`
+                                : `${donThuong.phiShip.toLocaleString('vi-VN')} đ`}
+                            </Tag>
+                          ))}
+                          {nguongMienPhiShip > 0 && (
+                            <Tag color="blue" style={{ padding: '4px 10px', marginRight: 0, fontSize: 12 }}>
+                              Đơn từ {nguongMienPhiShip.toLocaleString('vi-VN')} đ (≤ {banKinhToiDaKm} km):{' '}
+                              <strong>Miễn phí 0 đ</strong>
+                            </Tag>
+                          )}
+                        </div>
+                      </div>
+                    </Col>
+                  </Row>
+                </Card>
+
                 <Card size="small">
                   <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
                     <Typography.Text type="secondary">

@@ -13,6 +13,7 @@ import { MuaHangService } from '../src/modules/mua-hang/mua-hang.service';
 import { CaLamViecService } from '../src/modules/ca-lam-viec/ca-lam-viec.service';
 import { BanHangService } from '../src/modules/ban-hang/ban-hang.service';
 import { KiemKeService } from '../src/modules/kiem-ke/kiem-ke.service';
+import { BaoCaoService } from '../src/modules/bao-cao/bao-cao.service';
 import { BaoCaoPhanTichService } from '../src/modules/bao-cao/bao-cao-phan-tich.service';
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 
@@ -594,6 +595,120 @@ describe('Hệ thống Báo cáo Phân tích & Biểu đồ (4 Tab, 10 Nhóm Ch�
     expect(bcSauTimDu.tongHop.thatThoatQuyKetCa).toBe(0);
     expect(bcSauTimDu.tongHop.tongThatThoat).toBe(12000); // Chỉ còn hủy hàng 12.000đ
     expect(bcSauTimDu.tongHop.loiNhuanRong).toBe(28000);
+  });
+
+  it('6. BaoCaoService.baoCaoKho trả về phanBoSanPhamTheoDanhMuc và phanBoTonKho chính xác cho trang Tổng quan', async () => {
+    const baoCaoService = new BaoCaoService(prisma);
+    const kq = await baoCaoService.baoCaoKho(chiNhanhId, 'Admin', {});
+
+    expect(kq.tongSoSanPham).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(kq.phanBoSanPhamTheoDanhMuc)).toBe(true);
+    expect(Array.isArray(kq.phanBoTonKho)).toBe(true);
+
+    // Tổng số sản phẩm các danh mục phải bằng tongSoSanPham
+    const tongSpTheoNhom = kq.phanBoSanPhamTheoDanhMuc.reduce(
+      (acc, i) => acc + i.soLuongSanPham,
+      0,
+    );
+    expect(tongSpTheoNhom).toBe(kq.tongSoSanPham);
+
+    // Tỷ lệ phần trăm từng danh mục hợp lệ trong [0, 100]
+    for (const item of kq.phanBoSanPhamTheoDanhMuc) {
+      expect(item.tenDanhMuc.length).toBeGreaterThan(0);
+      expect(item.tyLePhanTram).toBeGreaterThanOrEqual(0);
+      expect(item.tyLePhanTram).toBeLessThanOrEqual(100);
+    }
+
+    // Tổng giá trị tồn theo danh mục phải khớp 100% tongGiaTriTon và là số nguyên đồng
+    const tongGiaTriTheoNhom = kq.phanBoTonKho.reduce(
+      (acc, i) => acc + i.giaTriTon,
+      0,
+    );
+    expect(tongGiaTriTheoNhom).toBe(kq.tongGiaTriTon);
+    for (const ton of kq.phanBoTonKho) {
+      expect(Number.isInteger(ton.giaTriTon)).toBe(true);
+      expect(ton.soLuongTon).toBeGreaterThanOrEqual(0);
+      expect(ton.soLoCanDate).toBeGreaterThanOrEqual(0);
+      expect(ton.soLoHetHan).toBeGreaterThanOrEqual(0);
+    }
+
+    // Kiểm tra nhóm hàng vừa tạo trong test xuất hiện trong cả 2 mảng
+    const nhomSp = kq.phanBoSanPhamTheoDanhMuc.find((i) => i.nhomHangId === nhomId);
+    expect(nhomSp).toBeDefined();
+    expect(nhomSp!.soLuongSanPham).toBeGreaterThanOrEqual(1);
+
+    const nhomTon = kq.phanBoTonKho.find((i) => i.nhomHangId === nhomId);
+    expect(nhomTon).toBeDefined();
+    expect(nhomTon!.giaTriTon).toBeGreaterThan(0);
+  });
+
+  it('7. BaoCaoPhanTichService.baoCaoBanHangHieuSuat trả về topBanCham và topKhuyenMai chuẩn theo bộ lọc ngày', async () => {
+    const homNay = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const tsKm = Date.now();
+
+    const km = await prisma.khuyenMai.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_km: `KM-TQ-${tsKm}`,
+        ten_km: `Giảm giá tổng quan ${tsKm}`,
+        loai: 'GIAM_SO_TIEN',
+        don_vi_giam: 'SO_TIEN',
+        muc_giam: 2000,
+        ngay_bd: new Date(Date.now() - 86400_000),
+        ngay_kt: new Date(Date.now() + 86400_000),
+        trang_thai: 'HIEU_LUC',
+      },
+    });
+
+    const hdKm = await prisma.hoaDon.create({
+      data: {
+        chi_nhanh_id: chiNhanhId,
+        ma_hd: `HD-KM-TQ-${tsKm}`,
+        thoi_gian: new Date(),
+        nguoi_ban_id: adminId,
+        may_id: 'POS-TQ',
+        tong_tien: 20000n,
+        tien_giam: 4000n,
+        trang_thai: 'DA_THANH_TOAN',
+        chi_tiet_hoa_dons: {
+          create: {
+            hang_hoa_id: hangId,
+            don_vi_id: donViCoSoId,
+            so_luong: 2,
+            don_gia: 10000n,
+            thanh_tien: 16000n,
+            khuyen_mai_id: km.id,
+          },
+        },
+        thanh_toans: {
+          create: {
+            phuong_thuc: PhuongThucTT.TIEN_MAT,
+            so_tien: 16000n,
+          },
+        },
+      },
+    });
+
+    const bc = await baoCaoPhanTich.baoCaoBanHangHieuSuat(chiNhanhId, {
+      tuNgay: homNay,
+      denNgay: homNay,
+      top: '5',
+      tieuChiTop: 'doanhThu',
+    });
+
+    expect(Array.isArray(bc.topBanCham)).toBe(true);
+    expect(bc.topBanCham.length).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(bc.topKhuyenMai)).toBe(true);
+
+    const kmItem = (bc.topKhuyenMai || []).find((i) => i.khuyenMaiId === km.id);
+    expect(kmItem).toBeDefined();
+    expect(kmItem!.soLuotDung).toBe(1);
+    expect(kmItem!.soHoaDon).toBe(1);
+    expect(kmItem!.tongTienGiam).toBe(4000);
+
+    // Dọn bản ghi test
+    await prisma.hoaDon.delete({ where: { id: hdKm.id } });
+    await prisma.khuyenMai.delete({ where: { id: km.id } });
   });
 });
 

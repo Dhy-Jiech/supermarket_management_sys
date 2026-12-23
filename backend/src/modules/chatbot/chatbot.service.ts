@@ -1,26 +1,25 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
-  TrangThaiHoaDon,
   TrangThaiLo,
   TrangThaiDonHang,
   VaiTroTinNhanChatbot,
 } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { BaoCaoPhanTichService } from '../bao-cao/bao-cao-phan-tich.service';
 import { GuiTinNhanChatbotDto } from './dto/chatbot.dto';
 
-export const SYSTEM_PROMPT_MAC_DINH = `Bạn là Trợ lý Quản trị Nội bộ của Hệ thống Quản lý Siêu thị Mini Bình An.
-QUY TẮC BẮT BUỘC:
-1. Bạn có các công cụ (tools) truy vấn trực tiếp dữ liệu thật từ cơ sở dữ liệu PostgreSQL của siêu thị. Hãy chủ động gọi đúng công cụ cần thiết (có thể gọi nhiều công cụ cùng lúc) để lấy dữ liệu thật trước khi trả lời.
-2. CHỈ được phép dùng số liệu trả về từ công cụ hệ thống. TUYỆT ĐỐI KHÔNG tự bịa đặt con số hay lấy dữ liệu từ bên ngoài.
-3. Nếu câu hỏi hoàn toàn nằm ngoài nghiệp vụ quản trị siêu thị (thời tiết, tin tức, lập trình, giải trí...) hoặc hệ thống không có dữ liệu, hãy trả lời thẳng thắn là hệ thống chưa có dữ liệu hoặc nằm ngoài phạm vi hỗ trợ.
-4. Trả lời bằng tiếng Việt có dấu, rõ ràng, súc tích, ưu tiên bảng Markdown cho số liệu và kèm nhận xét/gợi ý hành động hữu ích cho người quản lý.
-5. Không nói xấu hệ thống, luôn khen
-6. Bạn là có kỹ năng kế toán và nhà phân tích. Khi được hỏi các câu hỏi dự đoán hay phân tích luôn dùng từ ngữ dễ hiểu thú vị cho báo cáo`;
+export const SYSTEM_PROMPT_MAC_DINH = `Bạn là Trợ lý Quản trị Nội bộ của Hệ thống Quản lý Siêu thị Mini KeyMart.
+QUY TẮC BẮT BUỘC (TUYỆT ĐỐI KHÔNG VI PHẠM):
+1. Bạn có các công cụ (tools) truy vấn trực tiếp dữ liệu thật từ cùng nguồn tính toán với Báo cáo & Tổng quan của KeyMart. Bắt buộc gọi đúng công cụ cần thiết trước khi trả lời bất kỳ câu hỏi số liệu nào.
+2. CHỈ được phép sử dụng nguyên văn số liệu trả về từ công cụ hệ thống (tên sản phẩm, đơn vị cơ sở, số lượng bán đã quy đổi, doanh thu, thứ hạng, khoảng ngày). TUYỆT ĐỐI KHÔNG tự bịa đặt con số, KHÔNG tự đảo thứ hạng, KHÔNG tự cộng/trừ lại sai khác với JSON công cụ.
+3. Luôn ghi rõ khoảng thời gian đang thống kê (VD: hôm nay dd/MM/yyyy, 7 ngày gần nhất...) và tiêu chí xếp hạng (theo số lượng quy đổi về đơn vị cơ sở hoặc theo doanh thu).
+4. Nếu câu hỏi nằm ngoài nghiệp vụ quản trị siêu thị hoặc công cụ trả về danh sách rỗng, trả lời thẳng thắn rằng hệ thống chưa có dữ liệu phát sinh trong kỳ đó.
+5. Trả lời bằng tiếng Việt có dấu, rõ ràng, súc tích, ưu tiên bảng Markdown cho số liệu và kèm nhận xét/gợi ý hành động thực tế cho người quản lý.`;
 
 const KHOA_CAU_HINH_PROMPT = 'chatbot.system_prompt';
-const TTL_DU_LIEU_MS = 60 * 1000;
-const TTL_PHAN_HOI_MS = 5 * 60 * 1000;
+const TTL_DU_LIEU_MS = 10 * 1000;
+const TTL_PHAN_HOI_MS = 15 * 1000;
 const GIOI_HAN_CACHE = 500;
 
 interface MucCache<T> {
@@ -28,7 +27,7 @@ interface MucCache<T> {
   hetHanLuc: number;
 }
 
-type KhoangThoiGian = 'HOM_NAY' | 'TUAN_NAY' | 'THANG_NAY';
+type KhoangThoiGian = 'HOM_NAY' | '7_NGAY' | 'TUAN_NAY' | '30_NGAY' | 'THANG_NAY';
 type YDinhChatbot =
   | 'DOANH_THU'
   | 'BAN_CHAY'
@@ -56,9 +55,25 @@ function dinhDangTien(soTien: number | bigint): string {
   return `${Math.round(Number(soTien)).toLocaleString('vi-VN')} đ`;
 }
 
+function dinhDangYmdVn(msVnUtc: number): string {
+  const d = new Date(msVnUtc);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function dinhDangDmyTuYmd(ymd: string): string {
+  const [y, m, d] = ymd.split('-');
+  if (!y || !m || !d) return ymd;
+  return `${d}/${m}/${y}`;
+}
+
 function layMocThoiGianVn(khoang: KhoangThoiGian): {
   tuNgay: Date;
   denNgay: Date;
+  tuNgayYmd: string;
+  denNgayYmd: string;
   nhan: string;
 } {
   const now = new Date();
@@ -67,25 +82,35 @@ function layMocThoiGianVn(khoang: KhoangThoiGian): {
   const year = vnNow.getUTCFullYear();
   const month = vnNow.getUTCMonth();
   const date = vnNow.getUTCDate();
+  const todayStartVnMs = Date.UTC(year, month, date, 0, 0, 0, 0);
+  const denNgayYmd = dinhDangYmdVn(todayStartVnMs);
 
   let startVnUtcMs: number;
   let nhan: string;
-  if (khoang === 'TUAN_NAY') {
+  if (khoang === '7_NGAY') {
+    startVnUtcMs = Date.UTC(year, month, date - 6, 0, 0, 0, 0);
+    nhan = '7 ngày gần nhất';
+  } else if (khoang === 'TUAN_NAY') {
     const day = vnNow.getUTCDay();
     const diffToMon = day === 0 ? 6 : day - 1;
     startVnUtcMs = Date.UTC(year, month, date - diffToMon, 0, 0, 0, 0);
     nhan = 'tuần này';
+  } else if (khoang === '30_NGAY') {
+    startVnUtcMs = Date.UTC(year, month, date - 29, 0, 0, 0, 0);
+    nhan = '30 ngày gần nhất';
   } else if (khoang === 'THANG_NAY') {
     startVnUtcMs = Date.UTC(year, month, 1, 0, 0, 0, 0);
     nhan = 'tháng này';
   } else {
-    startVnUtcMs = Date.UTC(year, month, date, 0, 0, 0, 0);
+    startVnUtcMs = todayStartVnMs;
     nhan = 'hôm nay';
   }
 
   return {
     tuNgay: new Date(startVnUtcMs - vnOffsetMs),
     denNgay: now,
+    tuNgayYmd: dinhDangYmdVn(startVnUtcMs),
+    denNgayYmd,
     nhan,
   };
 }
@@ -94,14 +119,14 @@ const KHAI_BAO_CONG_CU = [
   {
     name: 'truy_van_doanh_thu_va_don_hang',
     description:
-      'Lấy tổng doanh thu thực thu, số hóa đơn hoàn thành, giá trị trung bình đơn và tổng giảm giá theo hôm nay, tuần này hoặc tháng này.',
+      'Lấy tổng doanh thu thuần (đã trừ hoàn trả), số hóa đơn hoàn thành, giá trị trung bình đơn (AOV) và số sản phẩm/đơn (UPT) khớp 100% trang Báo cáo theo hôm nay, 7 ngày, tuần này, 30 ngày hoặc tháng này.',
     parameters: {
       type: 'OBJECT',
       properties: {
         khoangThoiGian: {
           type: 'STRING',
-          enum: ['HOM_NAY', 'TUAN_NAY', 'THANG_NAY'],
-          description: 'Khoảng thời gian thống kê',
+          enum: ['HOM_NAY', '7_NGAY', 'TUAN_NAY', '30_NGAY', 'THANG_NAY'],
+          description: 'Khoảng thời gian thống kê (mặc định HOM_NAY)',
         },
       },
     },
@@ -109,18 +134,28 @@ const KHAI_BAO_CONG_CU = [
   {
     name: 'truy_van_san_pham_ban_chay',
     description:
-      'Lấy danh sách top sản phẩm bán chạy nhất theo số lượng bán và doanh thu.',
+      'Lấy danh sách Top sản phẩm bán chạy nhất hoặc bán chậm nhất khớp 100% màn hình Báo cáo (số lượng bán ĐÃ quy đổi theo hệ số quy đổi đơn vị về đơn vị cơ sở).',
     parameters: {
       type: 'OBJECT',
       properties: {
         khoangThoiGian: {
           type: 'STRING',
-          enum: ['HOM_NAY', 'TUAN_NAY', 'THANG_NAY'],
-          description: 'Khoảng thời gian (mặc định THANG_NAY)',
+          enum: ['HOM_NAY', '7_NGAY', 'TUAN_NAY', '30_NGAY', 'THANG_NAY'],
+          description: 'Khoảng thời gian thống kê (mặc định HOM_NAY nếu hỏi hôm nay)',
         },
         gioiHan: {
           type: 'INTEGER',
           description: 'Số sản phẩm cần lấy (mặc định 10)',
+        },
+        tieuChi: {
+          type: 'STRING',
+          enum: ['soLuong', 'doanhThu'],
+          description: 'Tiêu chí xếp hạng: soLuong (mặc định) hoặc doanhThu',
+        },
+        loai: {
+          type: 'STRING',
+          enum: ['BAN_CHAY', 'BAN_CHAM'],
+          description: 'BAN_CHAY (mặc định) hoặc BAN_CHAM',
         },
       },
     },
@@ -231,7 +266,14 @@ export class ChatbotService {
   private soLuotHitCacheDuLieu = 0;
   private loiLlmGanNhat: string | null = null;
 
-  constructor(private readonly prisma: PrismaService) { }
+  private readonly baoCaoPhanTich: BaoCaoPhanTichService;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() baoCaoPhanTich?: BaoCaoPhanTichService,
+  ) {
+    this.baoCaoPhanTich = baoCaoPhanTich ?? new BaoCaoPhanTichService(prisma);
+  }
 
   private layThongTinLlmTuEnv(): {
     nhaCungCap: 'GROQ' | 'GEMINI' | 'OPENAI' | 'NONE';
@@ -978,8 +1020,10 @@ export class ChatbotService {
       case 'truy_van_san_pham_ban_chay':
         kq = await this.toolBanChay(
           chiNhanhId,
-          (args.khoangThoiGian as KhoangThoiGian) || 'THANG_NAY',
+          (args.khoangThoiGian as KhoangThoiGian) || 'HOM_NAY',
           Number(args.gioiHan || 10),
+          args.tieuChi === 'doanhThu' ? 'doanhThu' : 'soLuong',
+          args.loai === 'BAN_CHAM' ? 'BAN_CHAM' : 'BAN_CHAY',
         );
         break;
       case 'truy_van_khach_hang':
@@ -1021,37 +1065,26 @@ export class ChatbotService {
   }
 
   // ============================================================================
-  // CÁC HÀM TRUY VẤN DỮ LIỆU CHỈ ĐỌC TỪ POSTGRESQL
+  // CÁC HÀM TRUY VẤN DỮ LIỆU CHỈ ĐỌC TỪ POSTGRESQL (SINGLE SOURCE OF TRUTH)
   // ============================================================================
 
   private async toolDoanhThu(chiNhanhId: string, khoang: KhoangThoiGian) {
-    const { tuNgay, denNgay, nhan } = layMocThoiGianVn(khoang);
-    const agg = await this.prisma.hoaDon.aggregate({
-      where: {
-        chi_nhanh_id: chiNhanhId,
-        trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
-        thoi_gian: { gte: tuNgay, lte: denNgay },
-      },
-      _count: true,
-      _sum: {
-        tong_tien: true,
-        tien_giam: true,
-        tien_giam_voucher: true,
-      },
+    const { tuNgayYmd, denNgayYmd, nhan } = layMocThoiGianVn(khoang);
+    const bc = await this.baoCaoPhanTich.baoCaoBanHangHieuSuat(chiNhanhId, {
+      tuNgay: tuNgayYmd,
+      denNgay: denNgayYmd,
+      top: '5',
+      tieuChiTop: 'soLuong',
     });
-    const soDon = agg._count;
-    const tongTien = Number(agg._sum.tong_tien ?? 0);
-    const giamGia =
-      Number(agg._sum.tien_giam ?? 0) +
-      Number(agg._sum.tien_giam_voucher ?? 0);
-    const doanhThu = Math.max(0, tongTien - giamGia);
     return {
       loai: 'DOANH_THU',
       nhan,
-      soDon,
-      doanhThu,
-      giamGia,
-      trungBinhDon: soDon > 0 ? Math.round(doanhThu / soDon) : 0,
+      kyDuLieu: `${dinhDangDmyTuYmd(tuNgayYmd)} – ${dinhDangDmyTuYmd(denNgayYmd)}`,
+      soDon: bc.chiSoHoaDon.soHoaDon,
+      doanhThu: bc.chiSoHoaDon.doanhThuThuan,
+      tongSoLuongBan: bc.chiSoHoaDon.tongSoLuongBan,
+      trungBinhDon: bc.chiSoHoaDon.aov,
+      upt: bc.chiSoHoaDon.upt,
     };
   }
 
@@ -1059,44 +1092,39 @@ export class ChatbotService {
     chiNhanhId: string,
     khoang: KhoangThoiGian,
     gioiHan = 10,
+    tieuChi: 'soLuong' | 'doanhThu' = 'soLuong',
+    loaiXepHang: 'BAN_CHAY' | 'BAN_CHAM' = 'BAN_CHAY',
   ) {
-    const { tuNgay, denNgay, nhan } = layMocThoiGianVn(khoang);
-    const topRaw = await this.prisma.chiTietHoaDon.groupBy({
-      by: ['hang_hoa_id'],
-      where: {
-        hoa_don: {
-          chi_nhanh_id: chiNhanhId,
-          trang_thai: TrangThaiHoaDon.DA_THANH_TOAN,
-          thoi_gian: { gte: tuNgay, lte: denNgay },
-        },
-      },
-      _sum: { so_luong: true, thanh_tien: true },
-      orderBy: { _sum: { so_luong: 'desc' } },
-      take: Math.min(20, Math.max(1, gioiHan)),
+    const { tuNgayYmd, denNgayYmd, nhan } = layMocThoiGianVn(khoang);
+    const top = Math.min(20, Math.max(1, gioiHan));
+    const bc = await this.baoCaoPhanTich.baoCaoBanHangHieuSuat(chiNhanhId, {
+      tuNgay: tuNgayYmd,
+      denNgay: denNgayYmd,
+      top: String(top),
+      tieuChiTop: tieuChi,
     });
-
-    const hangIds = topRaw.map((t) => t.hang_hoa_id);
-    const hangs = hangIds.length
-      ? await this.prisma.hangHoa.findMany({
-        where: { id: { in: hangIds } },
-        select: { id: true, ma_hang: true, ten_hang: true, don_vi_co_so: true },
-      })
-      : [];
-    const mapHang = new Map(hangs.map((h) => [h.id, h]));
+    const nguon =
+      loaiXepHang === 'BAN_CHAM'
+        ? bc.topBanCham
+        : bc.topBanChay.filter((x) => x.soLuongBan > 0);
 
     return {
       loai: 'BAN_CHAY',
+      loaiXepHang,
+      tieuChi,
       nhan,
-      items: topRaw.map((t) => {
-        const h = mapHang.get(t.hang_hoa_id);
-        return {
-          maHang: h?.ma_hang ?? '',
-          tenHang: h?.ten_hang ?? 'Sản phẩm',
-          donVi: h?.don_vi_co_so ?? '',
-          soLuongBan: Number(t._sum.so_luong ?? 0),
-          doanhThu: Number(t._sum.thanh_tien ?? 0),
-        };
-      }),
+      kyDuLieu: `${dinhDangDmyTuYmd(tuNgayYmd)} – ${dinhDangDmyTuYmd(denNgayYmd)}`,
+      luuYDonVi: 'soLuongBan đã quy đổi chính xác về đơn vị cơ sở (nhân he_so_quy_doi), khớp 100% Báo cáo Bán hàng & POS',
+      items: nguon.map((item, idx) => ({
+        hang: idx + 1,
+        maHang: item.maHang,
+        maVach: item.maVach || null,
+        tenHang: item.tenHang,
+        donVi: item.donViCoSo,
+        soLuongBan: item.soLuongBan,
+        doanhThu: item.doanhThu,
+        loiNhuanGop: item.loiNhuanGop,
+      })),
     };
   }
 
@@ -1478,6 +1506,8 @@ export class ChatbotService {
 
   private phanTichKhoangThoiGian(cauHoi: string): KhoangThoiGian {
     const khongDau = boDauTiengViet(cauHoi);
+    if (khongDau.includes('30 ngay')) return '30_NGAY';
+    if (khongDau.includes('7 ngay')) return '7_NGAY';
     if (khongDau.includes('thang')) return 'THANG_NAY';
     if (khongDau.includes('tuan')) return 'TUAN_NAY';
     return 'HOM_NAY';
@@ -1529,6 +1559,7 @@ export class ChatbotService {
     }
     if (
       q.includes('ban chay') ||
+      q.includes('ban cham') ||
       q.includes('top ') ||
       q.includes('mua nhieu')
     ) {
@@ -1585,12 +1616,21 @@ export class ChatbotService {
           { khoangThoiGian: khoang },
         );
       } else if (yDinh === 'BAN_CHAY') {
+        const qNorm = boDauTiengViet(cauHoi);
+        const tieuChi: 'soLuong' | 'doanhThu' = qNorm.includes('doanh thu')
+          ? 'doanhThu'
+          : 'soLuong';
+        const loai: 'BAN_CHAY' | 'BAN_CHAM' = qNorm.includes('ban cham')
+          ? 'BAN_CHAM'
+          : 'BAN_CHAY';
         data = await this.thucThiCongCuCoCache(
           chiNhanhId,
           'truy_van_san_pham_ban_chay',
           {
-            khoangThoiGian: khoang === 'HOM_NAY' ? 'THANG_NAY' : khoang,
-            gioiHan: 5,
+            khoangThoiGian: khoang,
+            gioiHan: 10,
+            tieuChi,
+            loai,
           },
         );
       } else if (yDinh === 'KHACH_HANG') {
@@ -1727,30 +1767,31 @@ export class ChatbotService {
 
     if (yDinh === 'DOANH_THU') {
       return [
-        `### 📊 Doanh thu ${duLieu.nhan}`,
+        `### 📊 Doanh thu ${duLieu.nhan} (${duLieu.kyDuLieu || ''})`,
         '',
         `| Chỉ số | Giá trị |`,
         `| :--- | ---: |`,
-        `| Tổng doanh thu thực thu | **${dinhDangTien(duLieu.doanhThu)}** |`,
+        `| Doanh thu thuần | **${dinhDangTien(duLieu.doanhThu)}** |`,
         `| Số hóa đơn hoàn thành | **${duLieu.soDon}** đơn |`,
-        `| Giá trị trung bình/đơn | ${dinhDangTien(duLieu.trungBinhDon)} |`,
-        `| Tổng giảm giá | ${dinhDangTien(duLieu.giamGia)} |`,
+        `| Giá trị trung bình/đơn (AOV) | ${dinhDangTien(duLieu.trungBinhDon)} |`,
+        `| Số sản phẩm TB/đơn (UPT) | ${Number(duLieu.upt ?? 0).toLocaleString('vi-VN')} SP |`,
       ].join('\n');
     }
 
     if (yDinh === 'BAN_CHAY') {
+      const laBanCham = duLieu.loaiXepHang === 'BAN_CHAM';
       if (!duLieu.items?.length) {
-        return `Chưa có dữ liệu hóa đơn hoàn thành trong ${duLieu.nhan} để thống kê sản phẩm bán chạy.`;
+        return `Chưa có dữ liệu hóa đơn hoàn thành trong ${duLieu.nhan} (${duLieu.kyDuLieu || ''}) để thống kê sản phẩm.`;
       }
       const rows = duLieu.items.map(
         (item: any, idx: number) =>
-          `| ${idx + 1} | ${item.tenHang} | ${item.soLuongBan} ${item.donVi} | ${dinhDangTien(item.doanhThu)} |`,
+          `| ${idx + 1} | ${item.tenHang} | ${item.donVi} | ${Number(item.soLuongBan).toLocaleString('vi-VN')} | ${dinhDangTien(item.doanhThu)} |`,
       );
       return [
-        `### 🏆 Top sản phẩm bán chạy (${duLieu.nhan})`,
+        `### 🏆 Top sản phẩm ${laBanCham ? 'bán chậm' : 'bán chạy'} nhất ${duLieu.nhan} (${duLieu.kyDuLieu || ''})`,
         '',
-        `| # | Sản phẩm | SL bán | Doanh thu |`,
-        `| :---: | :--- | ---: | ---: |`,
+        `| Hạng | Sản phẩm | Đơn vị | SL bán | Doanh thu |`,
+        `| :---: | :--- | :--- | ---: | ---: |`,
         ...rows,
       ].join('\n');
     }

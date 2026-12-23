@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { WifiOff, X } from 'lucide-react';
 import { danhMucPosRepo } from '../models/repositories/danhMucKhoRepository';
 import type { PhuongThucThanhToan } from '../models/types';
-import { useAuthCaStore } from '../viewmodels/useAuthCaStore';
+import { coQuyenPos, useAuthCaStore } from '../viewmodels/useAuthCaStore';
 import { useDongBoStore } from '../viewmodels/useDongBoStore';
 import { tinhToanKetQuaDon, useGioHangStore } from '../viewmodels/useGioHangStore';
 import { useBarcodeScanner } from '../viewmodels/useBarcodeScanner';
@@ -71,7 +71,19 @@ export const PosBanHangView: React.FC = () => {
   const oTimRef = useRef<HTMLInputElement>(null);
   const sdtInputRef = useRef<HTMLInputElement>(null);
 
-  const [tabHienTai, setTabHienTai] = useState<'BAN_HANG' | 'TRA_CUU' | 'KHUYEN_MAI'>('BAN_HANG');
+  const coQuyenBanHang = coQuyenPos(nguoiDung, 'ban_hang.ban');
+  const coQuyenNhanHang = coQuyenPos(nguoiDung, 'nhan_hang.ghi');
+  const coQuyenKiemKe = coQuyenPos(nguoiDung, 'kiem_ke.thuc_hien');
+
+  const [tabHienTai, setTabHienTai] = useState<'BAN_HANG' | 'TRA_CUU' | 'KHUYEN_MAI'>(
+    coQuyenBanHang ? 'BAN_HANG' : 'TRA_CUU',
+  );
+
+  useEffect(() => {
+    if (!coQuyenBanHang && tabHienTai === 'BAN_HANG') {
+      setTabHienTai('TRA_CUU');
+    }
+  }, [coQuyenBanHang, tabHienTai]);
   const [moGiamGiaTay, setMoGiamGiaTay] = useState(false);
   const [moKetCa, setMoKetCa] = useState(false);
   const [moCanhBaoKetCaDangXuat, setMoCanhBaoKetCaDangXuat] = useState(false);
@@ -153,7 +165,7 @@ export const PosBanHangView: React.FC = () => {
   const ketQuaTinh = tinhToanKetQuaDon(donHienTai);
   const coHang = Boolean(donHienTai && donHienTai.dong.length > 0);
   const dangMoModal =
-    !caHienTai ||
+    (coQuyenBanHang && !caHienTai) ||
     moGiamGiaTay ||
     moKetCa ||
     moCanhBaoKetCaDangXuat ||
@@ -189,16 +201,20 @@ export const PosBanHangView: React.FC = () => {
         const key = e.key.toLowerCase();
         if (key === 'k') {
           e.preventDefault();
-          setTabHienTai((prev) => (prev === 'TRA_CUU' ? 'BAN_HANG' : 'TRA_CUU'));
+          setTabHienTai((prev) =>
+            prev === 'TRA_CUU' ? (coQuyenBanHang ? 'BAN_HANG' : 'TRA_CUU') : 'TRA_CUU',
+          );
         } else if (key === 'm') {
           e.preventDefault();
-          setTabHienTai((prev) => (prev === 'KHUYEN_MAI' ? 'BAN_HANG' : 'KHUYEN_MAI'));
+          setTabHienTai((prev) =>
+            prev === 'KHUYEN_MAI' ? (coQuyenBanHang ? 'BAN_HANG' : 'TRA_CUU') : 'KHUYEN_MAI',
+          );
         }
       }
     };
     window.addEventListener('keydown', xuLyPhimTatChuyenTab);
     return () => window.removeEventListener('keydown', xuLyPhimTatChuyenTab);
-  }, [dangMoModal]);
+  }, [dangMoModal, coQuyenBanHang]);
 
   const dangOTabBanHang = tabHienTai === 'BAN_HANG';
 
@@ -341,18 +357,20 @@ export const PosBanHangView: React.FC = () => {
         </div>
       )}
 
-      {tabHienTai === 'TRA_CUU' ? (
-        <TraCuuHangPosView
-          laOffline={laOffline}
-          soMatHangTrongGio={donHienTai?.dong.length ?? 0}
-          onQuayLaiBanHang={() => setTabHienTai('BAN_HANG')}
-        />
-      ) : tabHienTai === 'KHUYEN_MAI' ? (
+      {tabHienTai === 'KHUYEN_MAI' ? (
         <KhuyenMaiPosView
           laOffline={laOffline}
-          soMatHangTrongGio={donHienTai?.dong.length ?? 0}
-          tongTamTinhGioHang={ketQuaTinh.tongThanhTienGoc}
-          onQuayLaiBanHang={() => setTabHienTai('BAN_HANG')}
+          soMatHangTrongGio={coQuyenBanHang ? (donHienTai?.dong.length ?? 0) : 0}
+          tongTamTinhGioHang={coQuyenBanHang ? ketQuaTinh.tongThanhTienGoc : 0}
+          onQuayLaiBanHang={() => setTabHienTai(coQuyenBanHang ? 'BAN_HANG' : 'TRA_CUU')}
+        />
+      ) : tabHienTai === 'TRA_CUU' || !coQuyenBanHang ? (
+        <TraCuuHangPosView
+          laOffline={laOffline}
+          soMatHangTrongGio={coQuyenBanHang ? (donHienTai?.dong.length ?? 0) : 0}
+          onQuayLaiBanHang={() => {
+            if (coQuyenBanHang) setTabHienTai('BAN_HANG');
+          }}
         />
       ) : (
         <main className="pos-workspace">
@@ -380,68 +398,86 @@ export const PosBanHangView: React.FC = () => {
       )}
 
       <footer className="pos-hotkey-bar" aria-label="Phím tắt POS">
+        {coQuyenBanHang && (
+          <button
+            type="button"
+            className="pos-hotkey-chip"
+            onClick={() =>
+              setTabHienTai((prev) => (prev === 'TRA_CUU' ? 'BAN_HANG' : 'TRA_CUU'))
+            }
+          >
+            <kbd>Ctrl+K</kbd> {tabHienTai === 'TRA_CUU' ? 'Về Bán hàng' : 'Tra cứu kho'}
+          </button>
+        )}
         <button
           type="button"
           className="pos-hotkey-chip"
           onClick={() =>
-            setTabHienTai((prev) => (prev === 'TRA_CUU' ? 'BAN_HANG' : 'TRA_CUU'))
+            setTabHienTai((prev) =>
+              prev === 'KHUYEN_MAI' ? (coQuyenBanHang ? 'BAN_HANG' : 'TRA_CUU') : 'KHUYEN_MAI',
+            )
           }
         >
-          <kbd>Ctrl+K</kbd> {tabHienTai === 'TRA_CUU' ? 'Về Bán hàng' : 'Tra cứu kho'}
+          <kbd>Ctrl+M</kbd> {tabHienTai === 'KHUYEN_MAI' ? (coQuyenBanHang ? 'Về Bán hàng' : 'Tra cứu kho') : 'Khuyến mãi'}
         </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          onClick={() =>
-            setTabHienTai((prev) => (prev === 'KHUYEN_MAI' ? 'BAN_HANG' : 'KHUYEN_MAI'))
-          }
-        >
-          <kbd>Ctrl+M</kbd> {tabHienTai === 'KHUYEN_MAI' ? 'Về Bán hàng' : 'Khuyến mãi'}
-        </button>
-        <button type="button" className="pos-hotkey-chip" onClick={() => oTimRef.current?.focus()}>
-          <kbd>F1</kbd> Tìm / Quét mã
-        </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          onClick={() => sdtInputRef.current?.focus()}
-        >
-          <kbd>F2</kbd> Khách hàng
-        </button>
-        <button type="button" className="pos-hotkey-chip" onClick={taoDonLuuTamMoi}>
-          <kbd>F3</kbd> Đơn mới
-        </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          disabled={!coHang}
-          onClick={() => coHang && setMoGiamGiaTay(true)}
-        >
-          <kbd>F4</kbd> Giảm giá
-        </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          disabled={!coHang || dangKiemTraTruocThanhToan}
-          onClick={() => coHang && void moThanhToanCoKiemTra('TIEN_MAT')}
-        >
-          <kbd>F5</kbd> Tiền mặt
-        </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          disabled={!coHang || dangKiemTraTruocThanhToan}
-          onClick={() => coHang && void moThanhToanCoKiemTra('CHUYEN_KHOAN')}
-        >
-          <kbd>F6</kbd> QR SePay
-        </button>
-        <button
-          type="button"
-          className="pos-hotkey-chip"
-          onClick={() => void inLaiBillGanNhat(tenNhanVien, mayId, laOffline)}
-        >
-          <kbd>F7</kbd> In lại bill
-        </button>
+        {!coQuyenBanHang && coQuyenKiemKe && (
+          <button
+            type="button"
+            className="pos-hotkey-chip"
+            disabled={laOffline}
+            onClick={() => setMoKiemKe(true)}
+          >
+            Kiểm kê tồn kho
+          </button>
+        )}
+        {coQuyenBanHang && (
+          <>
+            <button type="button" className="pos-hotkey-chip" onClick={() => oTimRef.current?.focus()}>
+              <kbd>F1</kbd> Tìm / Quét mã
+            </button>
+            <button
+              type="button"
+              className="pos-hotkey-chip"
+              onClick={() => sdtInputRef.current?.focus()}
+            >
+              <kbd>F2</kbd> Khách hàng
+            </button>
+            <button type="button" className="pos-hotkey-chip" onClick={taoDonLuuTamMoi}>
+              <kbd>F3</kbd> Đơn mới
+            </button>
+            <button
+              type="button"
+              className="pos-hotkey-chip"
+              disabled={!coHang}
+              onClick={() => coHang && setMoGiamGiaTay(true)}
+            >
+              <kbd>F4</kbd> Giảm giá
+            </button>
+            <button
+              type="button"
+              className="pos-hotkey-chip"
+              disabled={!coHang || dangKiemTraTruocThanhToan}
+              onClick={() => coHang && void moThanhToanCoKiemTra('TIEN_MAT')}
+            >
+              <kbd>F5</kbd> Tiền mặt
+            </button>
+            <button
+              type="button"
+              className="pos-hotkey-chip"
+              disabled={!coHang || dangKiemTraTruocThanhToan}
+              onClick={() => coHang && void moThanhToanCoKiemTra('CHUYEN_KHOAN')}
+            >
+              <kbd>F6</kbd> QR SePay
+            </button>
+            <button
+              type="button"
+              className="pos-hotkey-chip"
+              onClick={() => void inLaiBillGanNhat(tenNhanVien, mayId, laOffline)}
+            >
+              <kbd>F7</kbd> In lại bill
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="pos-hotkey-chip"
@@ -451,7 +487,7 @@ export const PosBanHangView: React.FC = () => {
         </button>
       </footer>
 
-      {!caHienTai && !tuDongDangXuatSauKetCa && <MoCaModal mayId={mayId} />}
+      {coQuyenBanHang && !caHienTai && !tuDongDangXuatSauKetCa && <MoCaModal mayId={mayId} />}
       {moCanhBaoKetCaDangXuat && (
         <CanhBaoKetCaTruocDangXuatModal
           maCa={caHienTai?.maCa || caHienTai?.id?.slice(0, 8) || 'Hiện tại'}
@@ -488,9 +524,11 @@ export const PosBanHangView: React.FC = () => {
         />
       )}
       {moHangDoi && <HangDoiOfflineModal onDong={() => setMoHangDoi(false)} />}
-      <NhanHangPosModal mo={moNhanHang} onDong={() => setMoNhanHang(false)} />
-      <KiemKePosModal mo={moKiemKe} onDong={() => setMoKiemKe(false)} />
-      <HuyHangPosModal mo={moHuyHang} laOffline={laOffline} onDong={() => setMoHuyHang(false)} />
+      {coQuyenNhanHang && <NhanHangPosModal mo={moNhanHang} onDong={() => setMoNhanHang(false)} />}
+      {coQuyenKiemKe && <KiemKePosModal mo={moKiemKe} onDong={() => setMoKiemKe(false)} />}
+      {coQuyenKiemKe && (
+        <HuyHangPosModal mo={moHuyHang} laOffline={laOffline} onDong={() => setMoHuyHang(false)} />
+      )}
       <KiemThuPosModal mo={moKiemThu} onDong={() => setMoKiemThu(false)} />
       <MayQuetDienThoaiModal mo={moMayQuetDt} onDong={() => setMoMayQuetDt(false)} />
       <HuongDanNhanhPosModal mo={moHuongDan} onDong={() => setMoHuongDan(false)} />

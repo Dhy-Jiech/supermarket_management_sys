@@ -104,6 +104,8 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   // Vai trò hệ thống
   QUAN_LY: { nhan: 'Quản lý', mau: 'purple' },
   THU_NGAN: { nhan: 'Thu ngân', mau: 'blue' },
+  KIEM_KHO: { nhan: 'Kiểm kho', mau: 'cyan' },
+  NHAN_VIEN: { nhan: 'Nhân viên', mau: 'default' },
   THU_KHO: { nhan: 'Thủ kho', mau: 'cyan' },
   KE_TOAN: { nhan: 'Kế toán', mau: 'green' },
 
@@ -119,6 +121,14 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   GIAO_TAN_NOI: { nhan: 'Giao tận nơi', mau: 'green' },
   NHAN_TAI_QUAY: { nhan: 'Nhận tại siêu thị', mau: 'cyan' },
   DON_ONLINE_MOI: { nhan: 'Đơn online mới', mau: 'green' },
+  HIEN_THI: { nhan: 'Đang hiển thị', mau: 'green' },
+  DA_AN: { nhan: 'Đã ẩn', mau: 'default' },
+
+  // Lệnh kiểm kê giao ca & trạng thái kiểm đếm
+  CHO_KIEM_DEM: { nhan: 'Chờ kiểm đếm', mau: 'orange' },
+  DANG_KIEM_DEM: { nhan: 'Đang kiểm đếm', mau: 'blue' },
+  GIAO_CA: { nhan: 'Kiểm kê giao ca', mau: 'cyan' },
+  HET_HAN_RESET: { nhan: 'Hết hạn tự reset', mau: 'red' },
 };
 
 export function layNhanTrangThai(ma?: string | null): ThongTinNhanTrangThai {

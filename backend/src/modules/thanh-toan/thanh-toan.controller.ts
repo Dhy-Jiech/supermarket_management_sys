@@ -15,6 +15,7 @@ import { ThanhToanService } from './thanh-toan.service';
 import { TaoQrDto, XacNhanTayQrDto } from './dto/thanh-toan.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { QuyenGuard } from '../../common/guards/quyen.guard';
+import { Quyen } from '../../common/decorators/quyen.decorator';
 import { CongKhai } from '../../common/decorators/cong-khai.decorator';
 import {
   NguoiDungHienTai,
@@ -31,6 +32,7 @@ export class ThanhToanController {
   constructor(private readonly thanhToanService: ThanhToanService) {}
 
   @Post('thanh-toan/qr')
+  @Quyen('ban_hang.ban')
   @ApiOperation({ summary: 'FR-TT-01: Tạo mã QR động thanh toán qua SePay' })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   taoQr(
@@ -47,6 +49,7 @@ export class ThanhToanController {
   }
 
   @Get('thanh-toan/qr/:id')
+  @Quyen('ban_hang.ban')
   @ApiOperation({ summary: 'FR-TT-02: Tra cứu trạng thái mã QR thanh toán' })
   layTrangThaiQr(
     @NguoiDungHienTai() nguoiDung: ThongTinNguoiDung,
@@ -67,6 +70,7 @@ export class ThanhToanController {
   }
 
   @Post('thanh-toan/qr/:id/xac-nhan-tay')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'FR-TT-04: Xác nhận thanh toán QR bằng tay (bắt buộc nhập lý do)',
@@ -85,6 +89,7 @@ export class ThanhToanController {
   }
 
   @Post('thanh-toan/qr/:id/huy')
+  @Quyen('ban_hang.ban')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'FR-TT-05: Hủy mã QR đang chờ thanh toán' })
   huyQr(

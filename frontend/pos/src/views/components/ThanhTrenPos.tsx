@@ -26,6 +26,7 @@ import type {
   ThongTinNguoiDungPos,
   TrangThaiDichVuAi,
 } from '../../models/types';
+import { coQuyenPos } from '../../viewmodels/useAuthCaStore';
 import { NutChuyenChuDePos, STROKE_WIDTH_POS } from './BieuTuongPos';
 
 interface ThanhTrenPosProps {
@@ -98,7 +99,9 @@ export function ThanhTrenPos({
 
   const soHoaDonCho = danhSachChoDongBo.length;
   const coLoi = danhSachChoDongBo.some((h) => h.trangThai === 'LOI');
-  const coQuyenNhanHang = nguoiDung.quyen?.includes('nhan_hang.ghi') ?? false;
+  const coQuyenBanHang = coQuyenPos(nguoiDung, 'ban_hang.ban');
+  const coQuyenNhanHang = coQuyenPos(nguoiDung, 'nhan_hang.ghi');
+  const coQuyenKiemKe = coQuyenPos(nguoiDung, 'kiem_ke.thuc_hien');
 
   const aiDangTai =
     trangThaiDichVuAi === 'DANG_KHOI_DONG' || trangThaiDichVuAi === 'DANG_WARMUP';
@@ -115,16 +118,31 @@ export function ThanhTrenPos({
         </div>
 
         <nav className="pos-pill-nav" role="tablist" aria-label="Điều hướng POS">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tabHienTai === 'BAN_HANG'}
-            className={`pos-pill-item ${tabHienTai === 'BAN_HANG' ? 'is-active' : ''}`}
-            onClick={() => onChuyenTab('BAN_HANG')}
-          >
-            <ShoppingCart size={16} strokeWidth={STROKE_WIDTH_POS} />
-            <span>Bán hàng</span>
-          </button>
+          {coQuyenBanHang && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tabHienTai === 'BAN_HANG'}
+              className={`pos-pill-item ${tabHienTai === 'BAN_HANG' ? 'is-active' : ''}`}
+              onClick={() => onChuyenTab('BAN_HANG')}
+            >
+              <ShoppingCart size={16} strokeWidth={STROKE_WIDTH_POS} />
+              <span>Bán hàng</span>
+            </button>
+          )}
+
+          {!coQuyenBanHang && coQuyenKiemKe && (
+            <button
+              type="button"
+              className="pos-pill-item"
+              disabled={laOffline}
+              onClick={onMoKiemKe}
+              title="Mở phiếu kiểm kê tồn kho"
+            >
+              <ClipboardList size={16} strokeWidth={STROKE_WIDTH_POS} />
+              <span>Kiểm kê kho</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -223,8 +241,17 @@ export function ThanhTrenPos({
         <button
           type="button"
           className="pos-cashier-pill"
-          onClick={onMoCaHoacKetCa}
-          title={caHienTai ? 'Ca đang mở — Bấm để kết ca' : 'Bấm để mở ca làm việc'}
+          onClick={() => {
+            if (coQuyenBanHang) onMoCaHoacKetCa();
+          }}
+          style={!coQuyenBanHang ? { cursor: 'default' } : undefined}
+          title={
+            !coQuyenBanHang
+              ? 'Chế độ Kiểm kho (không mở ca thu tiền)'
+              : caHienTai
+                ? 'Ca đang mở — Bấm để kết ca'
+                : 'Bấm để mở ca làm việc'
+          }
         >
           <span className="pos-cashier-avatar" aria-hidden="true">
             {layChuCaiDau(nguoiDung.hoTen)}
@@ -232,7 +259,9 @@ export function ThanhTrenPos({
           <span className="pos-cashier-meta">
             <span className="pos-cashier-name">{nguoiDung.hoTen}</span>
             <span className="pos-cashier-sub">
-              {mayId} · {caHienTai ? 'Đang mở ca' : 'Chưa mở ca'}
+              {!coQuyenBanHang
+                ? `${mayId} · ${nguoiDung.vaiTro || 'Kiểm kho'}`
+                : `${mayId} · ${caHienTai ? 'Đang mở ca' : 'Chưa mở ca'}`}
             </span>
           </span>
         </button>
@@ -285,46 +314,52 @@ export function ThanhTrenPos({
                 </button>
               )}
 
-              <button
-                type="button"
-                role="menuitem"
-                className="pos-dropdown-item"
-                disabled={laOffline}
-                onClick={() => {
-                  setMoMenuTacVu(false);
-                  onMoKiemKe();
-                }}
-              >
-                <ClipboardList size={15} strokeWidth={STROKE_WIDTH_POS} />
-                <span>Kiểm kê tồn kho</span>
-              </button>
+              {coQuyenKiemKe && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pos-dropdown-item"
+                  disabled={laOffline}
+                  onClick={() => {
+                    setMoMenuTacVu(false);
+                    onMoKiemKe();
+                  }}
+                >
+                  <ClipboardList size={15} strokeWidth={STROKE_WIDTH_POS} />
+                  <span>Kiểm kê tồn kho</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="menuitem"
-                className="pos-dropdown-item"
-                disabled={laOffline}
-                onClick={() => {
-                  setMoMenuTacVu(false);
-                  onMoHuyHang();
-                }}
-              >
-                <Trash2 size={15} strokeWidth={STROKE_WIDTH_POS} />
-                <span>Lập phiếu hủy hàng</span>
-              </button>
+              {coQuyenKiemKe && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pos-dropdown-item"
+                  disabled={laOffline}
+                  onClick={() => {
+                    setMoMenuTacVu(false);
+                    onMoHuyHang();
+                  }}
+                >
+                  <Trash2 size={15} strokeWidth={STROKE_WIDTH_POS} />
+                  <span>Lập phiếu hủy hàng</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="menuitem"
-                className="pos-dropdown-item"
-                onClick={() => {
-                  setMoMenuTacVu(false);
-                  onMoCaHoacKetCa();
-                }}
-              >
-                <ClipboardCheck size={15} strokeWidth={STROKE_WIDTH_POS} />
-                <span>{caHienTai ? 'Kết ca làm việc' : 'Mở ca làm việc'}</span>
-              </button>
+              {coQuyenBanHang && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pos-dropdown-item"
+                  onClick={() => {
+                    setMoMenuTacVu(false);
+                    onMoCaHoacKetCa();
+                  }}
+                >
+                  <ClipboardCheck size={15} strokeWidth={STROKE_WIDTH_POS} />
+                  <span>{caHienTai ? 'Kết ca làm việc' : 'Mở ca làm việc'}</span>
+                </button>
+              )}
 
               <button
                 type="button"

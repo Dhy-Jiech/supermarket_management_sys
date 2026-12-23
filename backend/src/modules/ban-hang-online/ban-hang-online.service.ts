@@ -27,11 +27,16 @@ import {
   TrangThaiThanhToanOnline,
 } from '@prisma/client';
 import {
+  CAU_HINH_PHI_SHIP_MAC_DINH,
+  DIA_CHI_CUA_HANG_MAC_DINH,
+  TOA_DO_CUA_HANG_MAC_DINH,
   kiemTraNgayMuonNhanHopLe,
   lamTronNuaLen,
   layNgayHienTaiVn,
   tinhKhuyenMaiDongTotNhat,
+  tinhPhiShipTheoKhoangCach,
   tinhTienGiamKhuyenMaiHoaDon,
+  type CauHinhPhiShip,
   type DanhMucStorefront,
   type DonHangOnlineView,
   type DonViSanPhamStorefront,
@@ -44,8 +49,10 @@ import {
   type SanPhamStorefront,
   type ThongTinCuaHangStorefront,
   type TienDoUuDaiStorefront,
+  type ToaDoDiaLy,
 } from '@sieuthi/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { DinhViBanDoService } from '../../common/services/dinh-vi-ban-do.service';
 import {
   DICH_VU_THANH_TOAN_PORT,
   type DichVuThanhToan,
@@ -54,9 +61,11 @@ import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { KhoService } from '../kho/kho.service';
 import {
   type CapNhatTrangThaiDonOnlineDto,
+  type DinhViNguocDto,
   type DongGioHangOnlineDto,
   type KhachHuyDonOnlineDto,
   type TaoDonHangOnlineDto,
+  type TinhPhiShipOnlineDto,
   type TinhThuGioHangStorefrontDto,
   type TruyVanSanPhamStorefrontDto,
   type XacNhanThanhToanTayDonOnlineDto,
@@ -85,13 +94,163 @@ export function chuanHoaSoDienThoaiVn(sdtRaw: string): string {
 
 @Injectable()
 export class BanHangOnlineService {
+  private readonly dinhViBanDo: DinhViBanDoService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly khoService: KhoService,
     @Inject(DICH_VU_THANH_TOAN_PORT)
     private readonly dichVuThanhToan: DichVuThanhToan,
     private readonly realtimeGateway: RealtimeGateway,
-  ) {}
+    dinhViBanDo?: DinhViBanDoService,
+  ) {
+    this.dinhViBanDo = dinhViBanDo ?? new DinhViBanDoService();
+  }
+
+  private docSoCauHinh(val: string | undefined, macDinh: number, min = 0): number {
+    if (val === undefined || val === null || val.trim() === '') return macDinh;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return macDinh;
+    return Math.max(min, n);
+  }
+
+  private docCauHinhVanChuyen(mapCh: Map<string, string>): {
+    diaChiCuaHang: string;
+    viDoCuaHang: number | null;
+    kinhDoCuaHang: number | null;
+    phiShip: CauHinhPhiShip;
+  } {
+    const diaChiCuaHang =
+      mapCh.get('dia_chi_cua_hang') ||
+      mapCh.get('cua_hang.dia_chi') ||
+      DIA_CHI_CUA_HANG_MAC_DINH;
+
+    const viDoRaw = mapCh.get('vi_do_cua_hang');
+    const kinhDoRaw = mapCh.get('kinh_do_cua_hang');
+    const viDoParsed =
+      viDoRaw !== undefined && viDoRaw.trim() !== '' ? Number(viDoRaw) : TOA_DO_CUA_HANG_MAC_DINH.viDo;
+    const kinhDoParsed =
+      kinhDoRaw !== undefined && kinhDoRaw.trim() !== ''
+        ? Number(kinhDoRaw)
+        : TOA_DO_CUA_HANG_MAC_DINH.kinhDo;
+
+    const viDoCuaHang =
+      Number.isFinite(viDoParsed) && viDoParsed >= -90 && viDoParsed <= 90 ? viDoParsed : null;
+    const kinhDoCuaHang =
+      Number.isFinite(kinhDoParsed) && kinhDoParsed >= -180 && kinhDoParsed <= 180
+        ? kinhDoParsed
+        : null;
+
+    const phiShipCoBan = lamTronNuaLen(
+      this.docSoCauHinh(
+        mapCh.get('phi_ship_co_ban') ?? mapCh.get('online.phi_giao_hang'),
+        CAU_HINH_PHI_SHIP_MAC_DINH.phiShipCoBan,
+      ),
+    );
+    const kmCoBan = this.docSoCauHinh(
+      mapCh.get('km_co_ban'),
+      CAU_HINH_PHI_SHIP_MAC_DINH.kmCoBan,
+    );
+    const donGiaMoiKm = lamTronNuaLen(
+      this.docSoCauHinh(
+        mapCh.get('don_gia_moi_km'),
+        CAU_HINH_PHI_SHIP_MAC_DINH.donGiaMoiKm,
+      ),
+    );
+    const banKinhToiDaKm = this.docSoCauHinh(
+      mapCh.get('ban_kinh_toi_da_km'),
+      CAU_HINH_PHI_SHIP_MAC_DINH.banKinhToiDaKm,
+      0.1,
+    );
+    const nguongMienPhiShip = lamTronNuaLen(
+      this.docSoCauHinh(
+        mapCh.get('nguong_mien_phi_ship') ?? mapCh.get('online.mien_phi_giao_tu'),
+        CAU_HINH_PHI_SHIP_MAC_DINH.nguongMienPhiShip,
+      ),
+    );
+
+    return {
+      diaChiCuaHang,
+      viDoCuaHang,
+      kinhDoCuaHang,
+      phiShip: {
+        phiShipCoBan,
+        kmCoBan,
+        donGiaMoiKm,
+        banKinhToiDaKm,
+        nguongMienPhiShip,
+      },
+    };
+  }
+
+  private async xacDinhKhoangCachVaToaDo(
+    cauHinhVc: ReturnType<BanHangOnlineService['docCauHinhVanChuyen']>,
+    hinhThucNhan: HinhThucNhanHangOnline,
+    diaChi?: string | null,
+    viDo?: number | null,
+    kinhDo?: number | null,
+  ): Promise<{
+    khoangCachKm: number | null;
+    viDoGiao: number | null;
+    kinhDoGiao: number | null;
+    nguonKhoangCach: 'OSRM' | 'HAVERSINE' | null;
+  }> {
+    if (hinhThucNhan === HinhThucNhanHangOnline.NHAN_TAI_QUAY) {
+      return {
+        khoangCachKm: null,
+        viDoGiao: null,
+        kinhDoGiao: null,
+        nguonKhoangCach: null,
+      };
+    }
+
+    let toaDoKhach: ToaDoDiaLy | null = null;
+    if (
+      typeof viDo === 'number' &&
+      typeof kinhDo === 'number' &&
+      Number.isFinite(viDo) &&
+      Number.isFinite(kinhDo) &&
+      viDo >= -90 &&
+      viDo <= 90 &&
+      kinhDo >= -180 &&
+      kinhDo <= 180
+    ) {
+      toaDoKhach = {
+        viDo: Math.round(viDo * 1e7) / 1e7,
+        kinhDo: Math.round(kinhDo * 1e7) / 1e7,
+      };
+    } else if (diaChi && diaChi.trim().length >= 5) {
+      const kqTim = await this.dinhViBanDo.timToaDoTuDiaChi(diaChi.trim());
+      if (kqTim) {
+        toaDoKhach = { viDo: kqTim.viDo, kinhDo: kqTim.kinhDo };
+      }
+    }
+
+    if (
+      !toaDoKhach ||
+      cauHinhVc.viDoCuaHang === null ||
+      cauHinhVc.kinhDoCuaHang === null
+    ) {
+      return {
+        khoangCachKm: null,
+        viDoGiao: toaDoKhach?.viDo ?? null,
+        kinhDoGiao: toaDoKhach?.kinhDo ?? null,
+        nguonKhoangCach: null,
+      };
+    }
+
+    const kqDuong = await this.dinhViBanDo.tinhQuangDuongKm(
+      { viDo: cauHinhVc.viDoCuaHang, kinhDo: cauHinhVc.kinhDoCuaHang },
+      toaDoKhach,
+    );
+
+    return {
+      khoangCachKm: kqDuong.khoangCachKm,
+      viDoGiao: toaDoKhach.viDo,
+      kinhDoGiao: toaDoKhach.kinhDo,
+      nguonKhoangCach: kqDuong.nguon,
+    };
+  }
 
   private tinhNgayHomNayVn(): Date {
     const vnMs = Date.now() + 7 * 3600 * 1000;
@@ -238,21 +397,64 @@ export class BanHangOnlineService {
   async layThongTinCuaHang(maChiNhanh?: string): Promise<ThongTinCuaHangStorefront> {
     const cn = await this.layChiNhanhStorefront(maChiNhanh);
     const mapCh = await this.docMapCauHinh(this.prisma, cn.id);
+    const chVc = this.docCauHinhVanChuyen(mapCh);
 
     return {
       chiNhanhId: cn.id,
       maChiNhanh: cn.ma,
       tenCuaHang: mapCh.get('cua_hang.ten') || cn.ten || 'KeyMart — Siêu thị tươi sạch mỗi ngày',
-      diaChi:
-        mapCh.get('cua_hang.dia_chi') ||
-        '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh',
+      diaChi: chVc.diaChiCuaHang,
+      viDoCuaHang: chVc.viDoCuaHang,
+      kinhDoCuaHang: chVc.kinhDoCuaHang,
       hotline: mapCh.get('cua_hang.hotline') || '1900 8899',
       email: mapCh.get('cua_hang.email') || 'hotro@keymart.vn',
       gioMoCua: mapCh.get('cua_hang.gio_mo_cua') || '07:00 - 22:00 (Thứ 2 - Chủ nhật)',
-      phiGiaoHangCoBan: Math.max(0, Number(mapCh.get('online.phi_giao_hang') ?? 15000)),
-      mienPhiGiaoTu: Math.max(0, Number(mapCh.get('online.mien_phi_giao_tu') ?? 200000)),
+      phiGiaoHangCoBan: chVc.phiShip.phiShipCoBan,
+      kmCoBan: chVc.phiShip.kmCoBan,
+      donGiaMoiKm: chVc.phiShip.donGiaMoiKm,
+      banKinhToiDaKm: chVc.phiShip.banKinhToiDaKm,
+      mienPhiGiaoTu: chVc.phiShip.nguongMienPhiShip,
       soTienMoiDiem: Math.max(1000, Number(mapCh.get('diem.so_tien_moi_diem') ?? 10000)),
     };
+  }
+
+  async tinhPhiShipOnline(dto: TinhPhiShipOnlineDto, maChiNhanh?: string) {
+    const cn = await this.layChiNhanhStorefront(maChiNhanh);
+    const mapCh = await this.docMapCauHinh(this.prisma, cn.id);
+    const chVc = this.docCauHinhVanChuyen(mapCh);
+    const hinhThucNhan = dto.hinhThucNhan ?? HinhThucNhanHangOnline.GIAO_TAN_NOI;
+
+    const viTri = await this.xacDinhKhoangCachVaToaDo(
+      chVc,
+      hinhThucNhan,
+      dto.diaChi,
+      dto.viDo,
+      dto.kinhDo,
+    );
+
+    const kqPhi = tinhPhiShipTheoKhoangCach({
+      khoangCachKm: viTri.khoangCachKm,
+      tongTienHang: dto.tongTienHang,
+      hinhThucNhan,
+      cauHinh: chVc.phiShip,
+    });
+
+    return {
+      khoangCachKm: kqPhi.khoangCachKm,
+      phiShip: kqPhi.phiShip,
+      duocMienPhiShip: kqPhi.duocMienPhiShip,
+      lyDo: kqPhi.lyDo,
+      vuotBanKinh: kqPhi.vuotBanKinh,
+      conThieuDeMienPhi: kqPhi.conThieuDeMienPhi,
+      viDoGiao: viTri.viDoGiao,
+      kinhDoGiao: viTri.kinhDoGiao,
+      nguonKhoangCach: viTri.nguonKhoangCach,
+    };
+  }
+
+  async dinhViNguocOnline(dto: DinhViNguocDto) {
+    const diaChiGoiY = await this.dinhViBanDo.layDiaChiTuToaDo(dto.viDo, dto.kinhDo);
+    return { diaChiGoiY };
   }
 
   async layDanhMucStorefront(maChiNhanh?: string): Promise<DanhMucStorefront[]> {
@@ -489,8 +691,49 @@ export class BanHangOnlineService {
       coKhuyenMai,
       nhanKhuyenMai,
       giaHienThiThapNhat,
+      diemTrungBinh: null,
+      soLuotDanhGia: 0,
       donViList,
     };
+  }
+
+  private async layMapThongKeDanhGia(
+    chiNhanhId: string,
+    hangHoaIds: string[],
+  ): Promise<Map<string, { diemTrungBinh: number | null; soLuotDanhGia: number }>> {
+    const ketQua = new Map<
+      string,
+      { diemTrungBinh: number | null; soLuotDanhGia: number }
+    >();
+    if (
+      hangHoaIds.length === 0 ||
+      typeof this.prisma.danhGiaSanPham?.groupBy !== 'function'
+    ) {
+      return ketQua;
+    }
+
+    const rows = await this.prisma.danhGiaSanPham.groupBy({
+      by: ['hang_hoa_id'],
+      where: {
+        chi_nhanh_id: chiNhanhId,
+        hang_hoa_id: { in: hangHoaIds },
+        trang_thai: 'HIEN_THI',
+      },
+      _avg: { so_sao: true },
+      _count: { _all: true },
+    });
+
+    for (const r of rows) {
+      const avg = r._avg?.so_sao;
+      ketQua.set(r.hang_hoa_id, {
+        diemTrungBinh:
+          typeof avg === 'number' && Number.isFinite(avg)
+            ? Math.round(avg * 10) / 10
+            : null,
+        soLuotDanhGia: Number(r._count?._all || 0),
+      });
+    }
+    return ketQua;
   }
 
   private async tinhMapTonThucTeStorefront(
@@ -699,6 +942,18 @@ export class BanHangOnlineService {
     const total = ketQua.length;
     const items = ketQua.slice((page - 1) * limit, page * limit).map((x) => x.sp);
 
+    const mapDanhGia = await this.layMapThongKeDanhGia(
+      cn.id,
+      items.map((x) => x.id),
+    );
+    for (const sp of items) {
+      const tk = mapDanhGia.get(sp.id);
+      if (tk) {
+        sp.diemTrungBinh = tk.diemTrungBinh;
+        sp.soLuotDanhGia = tk.soLuotDanhGia;
+      }
+    }
+
     return {
       items,
       total,
@@ -794,7 +1049,14 @@ export class BanHangOnlineService {
         k.loai === LoaiKhuyenMai.HA_GIA,
     );
 
-    return this.mapHangHoaSangStorefront(h, tonThucTeMap, dsKmDong, nguongAnToan, homNayVn);
+    const sp = this.mapHangHoaSangStorefront(h, tonThucTeMap, dsKmDong, nguongAnToan, homNayVn);
+    const mapDanhGia = await this.layMapThongKeDanhGia(cn.id, [sp.id]);
+    const tk = mapDanhGia.get(sp.id);
+    if (tk) {
+      sp.diemTrungBinh = tk.diemTrungBinh;
+      sp.soLuotDanhGia = tk.soLuotDanhGia;
+    }
+    return sp;
   }
 
   /**
@@ -806,6 +1068,11 @@ export class BanHangOnlineService {
     dongInput: DongGioHangOnlineDto[],
     maKhuyenMai?: string,
     hinhThucNhan: HinhThucNhanHangOnline = HinhThucNhanHangOnline.GIAO_TAN_NOI,
+    thongTinKhoangCach?: {
+      khoangCachKm: number | null;
+      viDoGiao: number | null;
+      kinhDoGiao: number | null;
+    },
   ): Promise<KetQuaTinhThuGioHangStorefront> {
     const homNayVn = this.tinhNgayHomNayVn();
     const [mapCh, tonThucTeMap, dsKm] = await Promise.all([
@@ -814,8 +1081,9 @@ export class BanHangOnlineService {
       this.layKhuyenMaiHieuLucNoiBo(txOrPrisma, chiNhanhId),
     ]);
 
-    const phiCoBan = Math.max(0, Number(mapCh.get('online.phi_giao_hang') ?? 15000));
-    const mienPhiGiaoTu = Math.max(0, Number(mapCh.get('online.mien_phi_giao_tu') ?? 200000));
+    const chVc = this.docCauHinhVanChuyen(mapCh);
+    const phiCoBan = chVc.phiShip.phiShipCoBan;
+    const mienPhiGiaoTu = chVc.phiShip.nguongMienPhiShip;
     const soTienMoiDiem = Math.max(1000, Number(mapCh.get('diem.so_tien_moi_diem') ?? 10000));
 
     if (!dongInput || dongInput.length === 0) {
@@ -831,6 +1099,11 @@ export class BanHangOnlineService {
         tongGiamGia: 0,
         phiGiaoHang: 0,
         mienPhiGiaoHang: false,
+        khoangCachKm: null,
+        vuotBanKinh: false,
+        lyDoPhiShip: null,
+        viDoGiao: null,
+        kinhDoGiao: null,
         tongThanhToan: 0,
         diemTichDuKien: 0,
         tienDoKhuyenMai: this.tinhThanhTienDoKhuyenMai(dsKm, 0, maKhuyenMai),
@@ -1123,12 +1396,19 @@ export class BanHangOnlineService {
     const tongGiamGia = giamGiaDong + giamGiaHoaDon;
     const tienHangSauGiam = Math.max(0, tamTinhGoc - tongGiamGia);
 
-    // B4: Phí giao hàng theo cấu hình (Nhận tại quầy hoặc đạt ngưỡng miễn phí -> 0 đ)
-    const mienPhiGiaoHang =
-      hinhThucNhan === HinhThucNhanHangOnline.NHAN_TAI_QUAY ||
-      phiCoBan === 0 ||
-      (mienPhiGiaoTu > 0 && tamTinhSauGiamDong >= mienPhiGiaoTu);
-    const phiGiaoHang = mienPhiGiaoHang ? 0 : phiCoBan;
+    // B4: Phí giao hàng tự động theo khoảng cách & cấu hình (Nhận tại quầy hoặc đạt ngưỡng miễn phí -> 0 đ)
+    const kqPhiShip = tinhPhiShipTheoKhoangCach({
+      khoangCachKm: thongTinKhoangCach?.khoangCachKm ?? null,
+      tongTienHang: tienHangSauGiam,
+      hinhThucNhan,
+      cauHinh: chVc.phiShip,
+    });
+    if (kqPhiShip.vuotBanKinh) {
+      danhSachLoi.push(kqPhiShip.lyDo);
+    }
+
+    const mienPhiGiaoHang = kqPhiShip.duocMienPhiShip;
+    const phiGiaoHang = kqPhiShip.phiShip;
 
     const tongThanhToan = tienHangSauGiam + phiGiaoHang;
     const diemTichDuKien = Math.floor(tongThanhToan / soTienMoiDiem);
@@ -1153,12 +1433,17 @@ export class BanHangOnlineService {
       tongGiamGia,
       phiGiaoHang,
       mienPhiGiaoHang,
+      khoangCachKm: kqPhiShip.khoangCachKm,
+      vuotBanKinh: kqPhiShip.vuotBanKinh,
+      lyDoPhiShip: kqPhiShip.lyDo,
+      viDoGiao: thongTinKhoangCach?.viDoGiao ?? null,
+      kinhDoGiao: thongTinKhoangCach?.kinhDoGiao ?? null,
       tongThanhToan,
       diemTichDuKien,
       tienDoKhuyenMai: this.tinhThanhTienDoKhuyenMai(dsKm, tamTinhGoc, maKhuyenMai),
       tienDoMienPhiGiao:
         hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI && mienPhiGiaoTu > 0
-          ? this.tinhThanhTienDoShip(tamTinhSauGiamDong, mienPhiGiaoTu, phiCoBan)
+          ? this.tinhThanhTienDoShip(tienHangSauGiam, mienPhiGiaoTu, phiGiaoHang > 0 ? phiGiaoHang : phiCoBan)
           : null,
     };
   }
@@ -1250,12 +1535,39 @@ export class BanHangOnlineService {
     maChiNhanh?: string,
   ): Promise<KetQuaTinhThuGioHangStorefront> {
     const cn = await this.layChiNhanhStorefront(maChiNhanh);
+    const hinhThuc = dto.hinhThucNhan ?? HinhThucNhanHangOnline.GIAO_TAN_NOI;
+    let thongTinKhoangCach:
+      | { khoangCachKm: number | null; viDoGiao: number | null; kinhDoGiao: number | null }
+      | undefined;
+
+    if (
+      hinhThuc === HinhThucNhanHangOnline.GIAO_TAN_NOI &&
+      ((typeof dto.viDoGiao === 'number' && typeof dto.kinhDoGiao === 'number') ||
+        (dto.diaChiGiao && dto.diaChiGiao.trim().length >= 5))
+    ) {
+      const mapCh = await this.docMapCauHinh(this.prisma, cn.id);
+      const chVc = this.docCauHinhVanChuyen(mapCh);
+      const viTri = await this.xacDinhKhoangCachVaToaDo(
+        chVc,
+        hinhThuc,
+        dto.diaChiGiao,
+        dto.viDoGiao,
+        dto.kinhDoGiao,
+      );
+      thongTinKhoangCach = {
+        khoangCachKm: viTri.khoangCachKm,
+        viDoGiao: viTri.viDoGiao,
+        kinhDoGiao: viTri.kinhDoGiao,
+      };
+    }
+
     return this.tinhToanGioHangNoiBo(
       this.prisma,
       cn.id,
       dto.dong,
       dto.maKhuyenMai,
-      dto.hinhThucNhan ?? HinhThucNhanHangOnline.GIAO_TAN_NOI,
+      hinhThuc,
+      thongTinKhoangCach,
     );
   }
 
@@ -1337,7 +1649,29 @@ export class BanHangOnlineService {
 
     const cn = await this.layChiNhanhStorefront(maChiNhanh);
     const mapCh = await this.docMapCauHinh(this.prisma, cn.id);
+    const chVc = this.docCauHinhVanChuyen(mapCh);
     const soPhutQr = Math.max(5, Number(mapCh.get('qr.thoi_gian_hieu_luc_phut') ?? 15));
+
+    // Xác định tọa độ & khoảng cách NGOÀI transaction để không giữ lock DB khi chờ Nominatim/OSRM
+    const thongTinKhoangCach = await this.xacDinhKhoangCachVaToaDo(
+      chVc,
+      dto.hinhThucNhan,
+      diaChi,
+      dto.viDoGiao,
+      dto.kinhDoGiao,
+    );
+
+    if (
+      dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI &&
+      thongTinKhoangCach.khoangCachKm !== null &&
+      chVc.phiShip.banKinhToiDaKm > 0 &&
+      thongTinKhoangCach.khoangCachKm > chVc.phiShip.banKinhToiDaKm
+    ) {
+      throw new BadRequestException({
+        maLoi: 'VUOT_BAN_KINH_GIAO_HANG',
+        thongDiep: `Địa chỉ giao hàng cách siêu thị ${thongTinKhoangCach.khoangCachKm.toFixed(1).replace('.', ',')} km, vượt quá bán kính giao hàng tối đa ${chVc.phiShip.banKinhToiDaKm} km. Vui lòng chọn "Nhận tại siêu thị" hoặc địa chỉ gần hơn.`,
+      });
+    }
 
     // Sinh mã đơn duy nhất & nội dung CK trước khi vào transaction
     const vnDateStr = new Date(Date.now() + 7 * 3600 * 1000)
@@ -1389,13 +1723,14 @@ export class BanHangOnlineService {
         `;
       }
 
-      // 2. Tính toán & kiểm tra tồn kho khả dụng ngay bên trong Transaction
+      // 2. Tính toán & kiểm tra tồn kho khả dụng ngay bên trong Transaction (server tự tính lại phí ship!)
       const tinhThu = await this.tinhToanGioHangNoiBo(
         tx,
         cn.id,
         dto.dong,
         dto.maKhuyenMai,
         dto.hinhThucNhan,
+        thongTinKhoangCach,
       );
 
       if (!tinhThu.hopLe) {
@@ -1442,6 +1777,18 @@ export class BanHangOnlineService {
           hinh_thuc_nhan: dto.hinhThucNhan,
           dia_chi_giao:
             dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI ? diaChi : null,
+          khoang_cach_km:
+            dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI
+              ? tinhThu.khoangCachKm
+              : null,
+          vi_do_giao:
+            dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI
+              ? tinhThu.viDoGiao
+              : null,
+          kinh_do_giao:
+            dto.hinhThucNhan === HinhThucNhanHangOnline.GIAO_TAN_NOI
+              ? tinhThu.kinhDoGiao
+              : null,
           ngay_muon_nhan: ngayMuonNhanChuan,
           khung_gio_nhan: khungGioNhanChuan,
           ghi_chu: dto.ghiChu?.trim() || null,
@@ -1766,6 +2113,9 @@ export class BanHangOnlineService {
         soDienThoai: d.so_dien_thoai,
         hinhThucNhan: d.hinh_thuc_nhan,
         diaChiGiao: d.dia_chi_giao,
+        khoangCachKm: d.khoang_cach_km != null ? Number(d.khoang_cach_km) : null,
+        viDoGiao: d.vi_do_giao != null ? Number(d.vi_do_giao) : null,
+        kinhDoGiao: d.kinh_do_giao != null ? Number(d.kinh_do_giao) : null,
         ngayMuonNhan: (d as { ngay_muon_nhan?: string | null }).ngay_muon_nhan ?? null,
         khungGioNhan: d.khung_gio_nhan,
         phuongThucThanhToan: d.phuong_thuc_thanh_toan,
@@ -1847,6 +2197,17 @@ export class BanHangOnlineService {
 
     const lichSuMocThoiGian = this.taoLichSuMocThoiGianDon(don);
 
+    const mapDanhGiaDon = new Map<string, string>();
+    if (typeof this.prisma.danhGiaSanPham?.findMany === 'function') {
+      const dsDanhGia = await this.prisma.danhGiaSanPham.findMany({
+        where: { don_hang_online_id: don.id },
+        select: { id: true, hang_hoa_id: true },
+      });
+      for (const dg of dsDanhGia) {
+        mapDanhGiaDon.set(dg.hang_hoa_id, dg.id);
+      }
+    }
+
     return {
       id: don.id,
       maDon: don.ma_don,
@@ -1854,6 +2215,9 @@ export class BanHangOnlineService {
       soDienThoai: don.so_dien_thoai,
       hinhThucNhan: don.hinh_thuc_nhan,
       diaChiGiao: don.dia_chi_giao,
+      khoangCachKm: don.khoang_cach_km != null ? Number(don.khoang_cach_km) : null,
+      viDoGiao: don.vi_do_giao != null ? Number(don.vi_do_giao) : null,
+      kinhDoGiao: don.kinh_do_giao != null ? Number(don.kinh_do_giao) : null,
       ngayMuonNhan: (don as { ngay_muon_nhan?: string | null }).ngay_muon_nhan ?? null,
       khungGioNhan: don.khung_gio_nhan,
       ghiChu: don.ghi_chu,
@@ -1907,6 +2271,8 @@ export class BanHangOnlineService {
         donGiaGoc: Number(ct.don_gia_goc),
         tienGiamDong: Number(ct.tien_giam_dong),
         thanhTien: Number(ct.thanh_tien),
+        daDanhGia: mapDanhGiaDon.has(ct.hang_hoa_id),
+        danhGiaId: mapDanhGiaDon.get(ct.hang_hoa_id) ?? null,
       })),
     };
   }

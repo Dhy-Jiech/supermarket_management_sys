@@ -145,7 +145,7 @@ describe('Kênh Bán Hàng Online (Storefront, Đặt đơn, Giữ tồn, SePay 
 
     const cnMau = await prisma.chiNhanh.findFirstOrThrow();
     const vtQuanLy = await prisma.vaiTro.findUniqueOrThrow({ where: { ma: 'QUAN_LY' } });
-    const vtNhanVien = await prisma.vaiTro.findUniqueOrThrow({ where: { ma: 'NHAN_VIEN' } });
+    const vtNhanVien = await prisma.vaiTro.findUniqueOrThrow({ where: { ma: 'KIEM_KHO' } });
     const tkMau = await prisma.taiKhoan.findFirstOrThrow({ where: { chi_nhanh_id: cnMau.id } });
 
     const ts = Date.now();

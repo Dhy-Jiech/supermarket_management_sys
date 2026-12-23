@@ -82,8 +82,20 @@ export class KhuyenMaiService {
     const danhSach = await this.prisma.khuyenMai.findMany({
       where,
       include: {
-        nhom_hang: { select: { id: true, ten_nhom: true, ma_nhom: true } },
-        hang_hoa: { select: { id: true, ten_hang: true, ma_hang: true } },
+        nhom_hang: {
+          select: { id: true, ten_nhom: true, ma_nhom: true, hinh_anh_mac_dinh: true },
+        },
+        hang_hoa: {
+          select: {
+            id: true,
+            ten_hang: true,
+            ma_hang: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+          },
+        },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
       },
       orderBy: chiLayDaXoa ? { da_xoa_luc: 'desc' } : { ngay_bd: 'desc' },
@@ -186,8 +198,20 @@ export class KhuyenMaiService {
     const danhSach = await this.prisma.khuyenMai.findMany({
       where,
       include: {
-        nhom_hang: { select: { id: true, ten_nhom: true, ma_nhom: true } },
-        hang_hoa: { select: { id: true, ten_hang: true, ma_hang: true } },
+        nhom_hang: {
+          select: { id: true, ten_nhom: true, ma_nhom: true, hinh_anh_mac_dinh: true },
+        },
+        hang_hoa: {
+          select: {
+            id: true,
+            ten_hang: true,
+            ma_hang: true,
+            hinh_anh: true,
+            nhom_hang: {
+              select: { ma_nhom: true, ten_nhom: true, hinh_anh_mac_dinh: true },
+            },
+          },
+        },
         lo_hang: { select: { id: true, ma_lo: true, han_su_dung: true } },
       },
       orderBy: [{ loai: 'asc' }, { ngay_kt: 'asc' }],

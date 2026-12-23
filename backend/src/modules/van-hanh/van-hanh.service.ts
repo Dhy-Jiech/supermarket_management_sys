@@ -65,6 +65,12 @@ export class VanHanhService implements OnModuleInit, OnModuleDestroy {
       await this.boss.work('don-dep-thong-bao', async () => {
         await this.khoService.donDepCanhBaoCu();
       });
+
+      await this.boss.createQueue('reset-diem-het-han');
+      await this.boss.schedule('reset-diem-het-han', '5 0 * * *', {});
+      await this.boss.work('reset-diem-het-han', async () => {
+        await this.khachHangService.chayJobResetDiemHetHan();
+      });
     } catch (err) {
       this.logger.warn(
         `Không thể khởi chạy lịch pg-boss dọn thùng rác: ${err instanceof Error ? err.message : String(err)}`,

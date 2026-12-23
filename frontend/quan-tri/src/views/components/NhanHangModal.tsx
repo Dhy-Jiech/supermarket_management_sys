@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined, SplitCellsOutlined } from '@ant-design/icons';
 import { layNhanTrangThaiDonHang, tinhDoRongOInputSoLuong } from '@sieuthi/shared';
 import {
   Alert,
@@ -12,10 +12,12 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
 import type { DonDatHangQt, HangHoaQt, NhaCungCapQt } from '../../models/types';
+import { ProductImage } from './ProductImage';
 
 export interface DongNhanHangForm {
   key: string;
@@ -198,6 +200,76 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
     setHangThemId(undefined);
   };
 
+  const tachLoDong = (keyGoc: string) => {
+    setDongList((prev) => {
+      const idx = prev.findIndex((d) => d.key === keyGoc);
+      if (idx < 0) return prev;
+      const goc = prev[idx];
+      if (goc.laHangNgoaiDon) return prev;
+
+      const heSo = goc.heSoQuyDoi ?? 1;
+      const cacDongCungHang = prev.filter(
+        (d) => d.hangHoaId === goc.hangHoaId && !d.laHangNgoaiDon,
+      );
+      const tongDaNhapCoSo = cacDongCungHang.reduce((acc, d) => {
+        const hs = d.heSoQuyDoi ?? 1;
+        const dat = Math.max(0, Number((d.slThucNhan - d.slLoi).toFixed(3)));
+        return acc + Number((dat * hs).toFixed(3));
+      }, 0);
+
+      let slGocMoi = goc.slThucNhan;
+      let slTachMoi = 0;
+
+      if (goc.slConLai > 0 && tongDaNhapCoSo < goc.slConLai) {
+        // Dòng gốc đã được sửa nhỏ hơn SL đặt -> dòng tách tự điền phần còn lại cho khớp đơn
+        const conThieuCoSo = Math.max(0, Number((goc.slConLai - tongDaNhapCoSo).toFixed(3)));
+        slTachMoi = Number((conThieuCoSo / heSo).toFixed(3));
+      } else if (goc.slThucNhan > 1) {
+        // Đang bằng hoặc lớn hơn SL đặt -> chia đôi đều dòng gốc
+        if (Number.isInteger(goc.slThucNhan)) {
+          slGocMoi = Math.ceil(goc.slThucNhan / 2);
+          slTachMoi = goc.slThucNhan - slGocMoi;
+        } else {
+          slGocMoi = Number((goc.slThucNhan / 2).toFixed(3));
+          slTachMoi = Number((goc.slThucNhan - slGocMoi).toFixed(3));
+        }
+      } else {
+        slTachMoi = 1;
+      }
+
+      // Sinh mã lô mới không trùng trong phiếu
+      const existingLoSet = new Set(
+        cacDongCungHang.map((d) => d.maLo.trim().toUpperCase()),
+      );
+      const gocBase = (goc.maLo.trim() || `LO-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}`)
+        .replace(/-[A-Z0-9]+$/i, (m) => (m.length <= 3 ? '' : m));
+      let stt = cacDongCungHang.length + 1;
+      let maLoMoi = `${gocBase}-L${stt}`;
+      while (existingLoSet.has(maLoMoi.toUpperCase())) {
+        stt += 1;
+        maLoMoi = `${gocBase}-L${stt}`;
+      }
+
+      const dongMoi: DongNhanHangForm = {
+        ...goc,
+        key: `${goc.hangHoaId}-tach-${Date.now()}-${stt}`,
+        slThucNhan: slTachMoi,
+        slLoi: 0,
+        maLo: maLoMoi,
+        hanSuDung: '',
+      };
+
+      const capNhat = [...prev];
+      capNhat[idx] = {
+        ...goc,
+        slThucNhan: slGocMoi,
+        slLoi: Math.min(goc.slLoi, slGocMoi),
+      };
+      capNhat.splice(idx + 1, 0, dongMoi);
+      return capNhat;
+    });
+  };
+
   const duKien = useMemo(() => {
     let coThieu = false;
     let coHong = false;
@@ -205,42 +277,69 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
     let coSaiHang = false;
     let tongDatChuanCoSo = 0;
 
-    const conLaiMap = new Map<string, number>();
+    const tongDatTheoHang = new Map<string, number>();
+    const slConLaiTheoHang = new Map<string, number>();
+    const chiSoCuoiTheoHang = new Map<string, number>();
+    const canhBaoTrungHsd: string[] = [];
+
     if (donDangChon) {
       for (const c of donDangChon.chiTietList) {
-        conLaiMap.set(c.hangHoaId, c.slConLai);
+        slConLaiTheoHang.set(c.hangHoaId, c.slConLai);
       }
     }
 
-    for (const d of dongList) {
+    const hsdTheoHangMap = new Map<string, Map<string, number>>();
+
+    dongList.forEach((d, idx) => {
       if (d.laHangNgoaiDon) {
         coSaiHang = true;
-        continue;
+        return;
       }
       const heSo = d.heSoQuyDoi ?? 1;
       const slNhapKho = Math.max(0, Number((d.slThucNhan - d.slLoi).toFixed(3)));
       const slNhapKhoCoSo = Number((slNhapKho * heSo).toFixed(3));
       tongDatChuanCoSo += slNhapKhoCoSo;
-      const slThieu =
-        d.slConLai > 0 ? Math.max(0, Number((d.slConLai - slNhapKhoCoSo).toFixed(3))) : 0;
-      if (slThieu > 0) coThieu = true;
+
+      tongDatTheoHang.set(
+        d.hangHoaId,
+        Number(((tongDatTheoHang.get(d.hangHoaId) ?? 0) + slNhapKhoCoSo).toFixed(3)),
+      );
+      if (!slConLaiTheoHang.has(d.hangHoaId) && d.slConLai > 0) {
+        slConLaiTheoHang.set(d.hangHoaId, d.slConLai);
+      }
+      chiSoCuoiTheoHang.set(d.hangHoaId, idx);
+
       if (d.slLoi > 0) {
         if (d.loaiLoi === 'HONG') coHong = true;
         else coLoi = true;
       }
-      if (conLaiMap.has(d.hangHoaId)) {
-        conLaiMap.set(
-          d.hangHoaId,
-          Math.max(0, (conLaiMap.get(d.hangHoaId) || 0) - slNhapKhoCoSo),
-        );
+
+      const hsdNorm = d.hanSuDung ? dinhDangIso(d.hanSuDung) : '';
+      if (hsdNorm) {
+        const m = hsdTheoHangMap.get(d.hangHoaId) ?? new Map<string, number>();
+        m.set(hsdNorm, (m.get(hsdNorm) ?? 0) + 1);
+        hsdTheoHangMap.set(d.hangHoaId, m);
+      }
+    });
+
+    for (const [hangId, hsdMap] of hsdTheoHangMap.entries()) {
+      for (const [hsd, count] of hsdMap.entries()) {
+        if (count > 1) {
+          const ten = dongList.find((d) => d.hangHoaId === hangId)?.tenHang || hangId;
+          canhBaoTrungHsd.push(`"${ten}" có ${count} dòng tách lô cùng HSD ${hsd}`);
+        }
       }
     }
 
-    const conThieuDon = donDangChon
-      ? Array.from(conLaiMap.values()).some((v) => v > 0)
-      : false;
+    for (const [hangId, slConLai] of slConLaiTheoHang.entries()) {
+      const tongDat = tongDatTheoHang.get(hangId) ?? 0;
+      if (slConLai > 0 && tongDat < slConLai) {
+        coThieu = true;
+      }
+    }
+
     let trangThaiDonMoi = 'DU';
-    if (conThieuDon || coThieu) trangThaiDonMoi = 'THIEU';
+    if (coThieu) trangThaiDonMoi = 'THIEU';
     else if (coHong) trangThaiDonMoi = 'HONG';
     else if (coLoi) trangThaiDonMoi = 'LOI';
 
@@ -250,7 +349,15 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
     else if (coThieu) ketQuaPhieu = 'THIEU';
     else if (coHong || coLoi) ketQuaPhieu = 'LOI';
 
-    return { tongDatChuanCoSo, trangThaiDonMoi, ketQuaPhieu, coSaiHang };
+    return {
+      tongDatChuanCoSo,
+      trangThaiDonMoi,
+      ketQuaPhieu,
+      coSaiHang,
+      tongDatTheoHang,
+      chiSoCuoiTheoHang,
+      canhBaoTrungHsd,
+    };
   }, [dongList, donDangChon]);
 
   const xuLySubmit = async () => {
@@ -262,6 +369,8 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
       message.warning('Vui lòng có ít nhất 1 dòng hàng hóa nhận');
       return;
     }
+
+    const maLoTheoHang = new Map<string, Set<string>>();
     for (const d of dongList) {
       if (d.slLoi > d.slThucNhan) {
         message.error(`"${d.tenHang}": SL lỗi không được lớn hơn SL thực nhận`);
@@ -277,7 +386,25 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
           message.error(`"${d.tenHang}" thuộc nhóm bắt buộc nhập Hạn sử dụng`);
           return;
         }
+        if (d.maLo.trim()) {
+          const keyLo = d.maLo.trim().toUpperCase();
+          const setLo = maLoTheoHang.get(d.hangHoaId) ?? new Set<string>();
+          if (setLo.has(keyLo)) {
+            message.error(
+              `"${d.tenHang}" bị trùng Mã lô "${d.maLo.trim()}" giữa các dòng tách lô. Vui lòng nhập mã lô khác nhau.`,
+            );
+            return;
+          }
+          setLo.add(keyLo);
+          maLoTheoHang.set(d.hangHoaId, setLo);
+        }
       }
+    }
+
+    if (duKien.canhBaoTrungHsd.length > 0) {
+      message.warning(
+        `Lưu ý: ${duKien.canhBaoTrungHsd.join('; ')}. Nếu cùng HSD có thể gộp chung 1 lô để dễ kiểm kê.`,
+      );
     }
 
     await onXacNhan(
@@ -395,30 +522,44 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
           columns={[
             {
               title: 'Hàng hóa',
-              width: 215,
-              render: (_, r) => (
-                <div>
-                  <Typography.Text strong>{r.tenHang}</Typography.Text>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {r.maHang} · {r.donViCoSo}
-                    {r.laHangNgoaiDon && (
-                      <Tag color="purple" style={{ marginLeft: 6 }}>
-                        Ngoài đơn (Sai hàng)
-                      </Tag>
-                    )}
-                    {r.batBuocLo && (
-                      <Tag color="green" style={{ marginLeft: 4 }}>
-                        Bắt buộc lô
-                      </Tag>
-                    )}
-                    {r.batBuocHanDung && (
-                      <Tag color="orange" style={{ marginLeft: 4 }}>
-                        Bắt buộc HSD
-                      </Tag>
-                    )}
+              width: 245,
+              render: (_, r) => {
+                const hh = danhSachHangHoa.find((h) => h.id === r.hangHoaId);
+                return (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <ProductImage
+                      tenSanPham={r.tenHang}
+                      hinhAnh={hh?.hinhAnh}
+                      hinhAnhMacDinhNhom={hh?.hinhAnhMacDinhNhom}
+                      maNhom={hh?.maNhom}
+                      tenNhom={hh?.tenNhom}
+                      kichThuoc={34}
+                      boGoc={8}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <Typography.Text strong>{r.tenHang}</Typography.Text>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        {r.maHang} · {r.donViCoSo}
+                        {r.laHangNgoaiDon && (
+                          <Tag color="purple" style={{ marginLeft: 6 }}>
+                            Ngoài đơn (Sai hàng)
+                          </Tag>
+                        )}
+                        {r.batBuocLo && (
+                          <Tag color="green" style={{ marginLeft: 4 }}>
+                            Bắt buộc lô
+                          </Tag>
+                        )}
+                        {r.batBuocHanDung && (
+                          <Tag color="orange" style={{ marginLeft: 4 }}>
+                            Bắt buộc HSD
+                          </Tag>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ),
+                );
+              },
             },
             {
               title: 'ĐVT nhận',
@@ -522,13 +663,17 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
               title: 'SL đạt chuẩn nhập kho',
               width: 125,
               align: 'right',
-              render: (_, r) => {
+              render: (_, r, idx) => {
                 if (r.laHangNgoaiDon) return <Tag color="purple">0 (Sai hàng)</Tag>;
                 const heSo = r.heSoQuyDoi ?? 1;
                 const dat = Math.max(0, Number((r.slThucNhan - r.slLoi).toFixed(3)));
                 const datCoSo = Number((dat * heSo).toFixed(3));
+                const laDongCuoi = duKien.chiSoCuoiTheoHang.get(r.hangHoaId) === idx;
+                const tongDatHang = duKien.tongDatTheoHang.get(r.hangHoaId) ?? datCoSo;
                 const thieu =
-                  r.slConLai > 0 ? Math.max(0, Number((r.slConLai - datCoSo).toFixed(3))) : 0;
+                  laDongCuoi && r.slConLai > 0
+                    ? Math.max(0, Number((r.slConLai - tongDatHang).toFixed(3)))
+                    : 0;
                 return (
                   <div>
                     <Typography.Text type="success" strong className="so-tien">
@@ -573,19 +718,41 @@ export const NhanHangModal: React.FC<NhanHangModalProps> = ({
               ),
             },
             {
-              title: '',
-              width: 45,
+              title: 'Thao tác',
+              width: 112,
               render: (_, r) => (
-                <Button
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => setDongList((prev) => prev.filter((x) => x.key !== r.key))}
-                />
+                <Space size={4}>
+                  {!r.laHangNgoaiDon && (
+                    <Tooltip title="Tách thêm lô khác HSD cho sản phẩm này">
+                      <Button
+                        size="small"
+                        icon={<SplitCellsOutlined />}
+                        onClick={() => tachLoDong(r.key)}
+                      >
+                        Tách lô
+                      </Button>
+                    </Tooltip>
+                  )}
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => setDongList((prev) => prev.filter((x) => x.key !== r.key))}
+                  />
+                </Space>
               ),
             },
           ]}
         />
+
+        {duKien.canhBaoTrungHsd.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message="Cảnh báo trùng Hạn sử dụng khi tách lô"
+            description={`${duKien.canhBaoTrungHsd.join('; ')}. Nếu 2 thùng có cùng HSD, bạn nên gộp vào 1 lô để thuận tiện kiểm kê FEFO.`}
+          />
+        )}
 
         <Descriptions bordered size="small" column={3}>
           <Descriptions.Item label="Kết quả kiểm hàng dự kiến">

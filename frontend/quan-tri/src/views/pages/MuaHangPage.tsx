@@ -28,24 +28,27 @@ import {
   Select,
   Space,
   Table,
-  Tabs,
   Tag,
   Tooltip,
   Typography,
   message,
 } from 'antd';
+import { Sparkles } from 'lucide-react';
+import type { TomTatBoiCanhAi } from '@sieuthi/shared';
 import type {
-  CongNoNccQt,
+  DeXuatMuaHangQt,
   DonDatHangQt,
   NhaCungCapQt,
   PhieuNhanHangQt,
   PhieuTraHangQt,
 } from '../../models/types';
-import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
+import { dinhDangNgayGioVn, dinhDangNgayVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
+import { useChuDeQuanTri } from '../../viewmodels/useChuDeQuanTri';
 import { useDanhMucQueries, useMuaHangQueries } from '../../viewmodels/useQuanTriQueries';
 import { DonDatHangModal, type DongDatHangForm } from '../components/DonDatHangModal';
 import { ChipTrangThai, OAnhSanPham, ONguoiPhuTrach } from '../components/BentoTableCells';
+import { ProductImage } from '../components/ProductImage';
 import { NhanHangModal } from '../components/NhanHangModal';
 import { NhapGiaNccModal } from '../components/NhapGiaNccModal';
 import { TaoPhieuTraHangModal } from '../components/TaoPhieuTraHangModal';
@@ -55,6 +58,8 @@ const TRANG_THAI_CAN_BO_SUNG = new Set(['THIEU', 'HONG', 'LOI']);
 
 export const MuaHangPage: React.FC = () => {
   const { coQuyen } = useAuthQuanTri();
+  const { laToi } = useChuDeQuanTri();
+  const mauTabActive = laToi ? '#7ED957' : '#084824';
   const coMuaHang = coQuyen('mua_hang.ghi');
   const coNhanHang = coQuyen('nhan_hang.ghi');
   const coNhapGia = coQuyen('nhap_hang.nhap_gia');
@@ -64,8 +69,8 @@ export const MuaHangPage: React.FC = () => {
   const {
     nhaCungCap,
     deXuat,
+    phanTichDeXuatAi,
     lichSu,
-    congNo,
     donDatHang,
     phieuNhanHang,
     phieuTraHang,
@@ -75,7 +80,6 @@ export const MuaHangPage: React.FC = () => {
     khoiPhucNcc,
     xoaVinhVienNcc,
     ganHangHoaNcc,
-    thanhToanNo,
     taoDonDatHang,
     capNhatDonDatHang,
     guiDonDatHang,
@@ -87,22 +91,29 @@ export const MuaHangPage: React.FC = () => {
     xacNhanPhieuTraHang,
   } = useMuaHangQueries(xemThungRacNcc, {
     coQuyenMuaHang: coMuaHang,
-    coQuyenCongNo: coCongNo,
+    coQuyenCongNo: false,
     coQuyenNhanHang: coNhanHang,
   });
   const { hangHoa } = useDanhMucQueries();
 
   const [tuKhoa, setTuKhoa] = useState('');
+  const [tabDangChon, setTabDangChon] = useState<string>('');
   const [locTrangThaiDon, setLocTrangThaiDon] = useState<string>('TAT_CA');
   const [locTrangThaiPhieuNhan, setLocTrangThaiPhieuNhan] = useState<string>('TAT_CA');
   const [phieuNhapGia, setPhieuNhapGia] = useState<PhieuNhanHangQt | null>(null);
+  // Tùy chỉnh trực tiếp UOM & số lượng trên từng dòng Đề xuất trước khi tạo PO
+  const [tuyChinhDeXuat, setTuyChinhDeXuat] = useState<
+    Record<string, { uomId?: string; soLuongUom?: number }>
+  >({});
+  const [moTaNguonAi, setMoTaNguonAi] = useState<string | null>(null);
+  const [tomTatBoiCanhAi, setTomTatBoiCanhAi] = useState<TomTatBoiCanhAi | null>(null);
+  const [ghiChuBoiCanhAi, setGhiChuBoiCanhAi] = useState('');
+  const [khuVucThoiTiet, setKhuVucThoiTiet] = useState('HA_NOI');
 
-  // Modals NCC & Công nợ
+  // Modals NCC
   const [moNccModal, setMoNccModal] = useState(false);
   const [nccDangSua, setNccDangSua] = useState<NhaCungCapQt | null>(null);
-  const [nccThanhToan, setNccThanhToan] = useState<{ id: string; tenNcc: string } | null>(null);
   const [formNcc] = Form.useForm();
-  const [formTraNo] = Form.useForm();
 
   // Modals Mua hàng (Đơn đặt hàng)
   const [moDonModal, setMoDonModal] = useState(false);
@@ -192,14 +203,6 @@ export const MuaHangPage: React.FC = () => {
     );
   }, [nhaCungCap.data, q]);
 
-  const dsCongNo = useMemo(() => {
-    const list = congNo.data?.danhSach || [];
-    if (!q) return list;
-    return list.filter(
-      (x) => x.maNcc.toLowerCase().includes(q) || x.tenNcc.toLowerCase().includes(q),
-    );
-  }, [congNo.data, q]);
-
   const xuLyLuuNcc = async () => {
     const vals = await formNcc.validateFields();
     if (nccDangSua) {
@@ -218,18 +221,6 @@ export const MuaHangPage: React.FC = () => {
     formNcc.resetFields();
     setNccDangSua(null);
     setMoNccModal(false);
-  };
-
-  const xuLyThanhToanNo = async () => {
-    if (!nccThanhToan) return;
-    const vals = await formTraNo.validateFields();
-    await thanhToanNo.mutateAsync({
-      nhaCungCapId: nccThanhToan.id,
-      soTien: Number(vals.soTien),
-      ghiChu: vals.ghiChu,
-    });
-    formTraNo.resetFields();
-    setNccThanhToan(null);
   };
 
   const xuLyLuuDonDat = async (payload: {
@@ -297,25 +288,7 @@ export const MuaHangPage: React.FC = () => {
       key: 'don-dat-hang',
       label: `Đơn đặt hàng (${dsDon.length})`,
       children: (
-        <div>
-          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <Select
-              style={{ width: 220 }}
-              value={locTrangThaiDon}
-              onChange={(v) => setLocTrangThaiDon(v)}
-              options={[
-                { value: 'TAT_CA', label: 'Tất cả trạng thái' },
-                { value: 'NHAP', label: 'Bản nháp' },
-                { value: 'DA_GUI', label: 'Đã gửi NCC' },
-                { value: 'THIEU', label: 'Nhận thiếu' },
-                { value: 'HONG', label: 'Có hàng hỏng' },
-                { value: 'LOI', label: 'Có hàng lỗi' },
-                { value: 'DU', label: 'Nhận đủ' },
-                { value: 'DA_HUY', label: 'Đã hủy' },
-              ]}
-            />
-          </div>
-          <Table<DonDatHangQt>
+        <Table<DonDatHangQt>
             size="small"
             loading={donDatHang.isLoading}
             rowKey="id"
@@ -464,7 +437,6 @@ export const MuaHangPage: React.FC = () => {
               },
             ]}
           />
-        </div>
       ),
     },
     ...(coNhanHang
@@ -472,32 +444,17 @@ export const MuaHangPage: React.FC = () => {
           {
             key: 'phieu-nhan',
             label: (
-              <Space size={6}>
+              <Space size={5}>
                 <span>Phiếu nhận hàng ({dsPhieuNhan.length})</span>
                 {soPhieuChoNhapGia > 0 && (
-                  <Tag color="gold" style={{ marginInlineEnd: 0 }}>
-                    {soPhieuChoNhapGia} chờ nhập giá
+                  <Tag color="gold" style={{ marginInlineEnd: 0, lineHeight: '18px' }}>
+                    {soPhieuChoNhapGia} chờ giá
                   </Tag>
                 )}
               </Space>
             ),
             children: (
-              <div>
-                <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <Segmented
-                    value={locTrangThaiPhieuNhan}
-                    onChange={(v) => setLocTrangThaiPhieuNhan(String(v))}
-                    options={[
-                      { label: `Tất cả (${(phieuNhanHang.data || []).length})`, value: 'TAT_CA' },
-                      {
-                        label: `Chờ nhập giá NCC (${soPhieuChoNhapGia})`,
-                        value: 'CHO_NHAP_GIA_NCC',
-                      },
-                      { label: 'Hoàn tất', value: 'HOAN_TAT' },
-                    ]}
-                  />
-                </div>
-                <Table<PhieuNhanHangQt>
+              <Table<PhieuNhanHangQt>
                   size="small"
                   loading={phieuNhanHang.isLoading}
                   rowKey="id"
@@ -540,20 +497,24 @@ export const MuaHangPage: React.FC = () => {
                         return <ChipTrangThai ma={maHienThi} />;
                       },
                     },
-                    {
-                      title: 'Tiền hàng đạt',
-                      dataIndex: 'tongTienNhap',
-                      align: 'right',
-                      width: 135,
-                      render: (v, r) =>
-                        r.trangThai === 'HOAN_TAT' ? (
-                          <strong className="so-tien" style={{ color: 'var(--ds-accent)' }}>
-                            {dinhDangTienVnd(v)}
-                          </strong>
-                        ) : (
-                          <Typography.Text type="secondary">Chưa chốt giá</Typography.Text>
-                        ),
-                    },
+                    ...(coNhapGia || coCongNo
+                      ? [
+                          {
+                            title: 'Tiền hàng đạt',
+                            dataIndex: 'tongTienNhap',
+                            align: 'right' as const,
+                            width: 135,
+                            render: (v: number, r: PhieuNhanHangQt) =>
+                              r.trangThai === 'HOAN_TAT' ? (
+                                <strong className="so-tien" style={{ color: 'var(--ds-accent)' }}>
+                                  {dinhDangTienVnd(v)}
+                                </strong>
+                              ) : (
+                                <Typography.Text type="secondary">Chưa chốt giá</Typography.Text>
+                              ),
+                          },
+                        ]
+                      : []),
                     {
                       title: 'Thao tác',
                       width: 140,
@@ -594,37 +555,17 @@ export const MuaHangPage: React.FC = () => {
                     },
                   ]}
                 />
-              </div>
             ),
           },
+        ]
+      : []),
+    ...(coMuaHang
+      ? [
           {
             key: 'phieu-tra',
             label: `Phiếu trả hàng NCC (${dsPhieuTra.length})`,
             children: (
-              <div>
-                <div
-                  style={{
-                    marginBottom: 12,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: 8,
-                  }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Chọn phiếu nhận hàng trước đó để lập phiếu trả hàng và trừ tồn kho lô tương ứng.
-                  </Typography.Text>
-                  <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    onClick={() => setMoTaoPhieuTra(true)}
-                    disabled={(phieuNhanHang.data || []).length === 0}
-                  >
-                    Tạo phiếu trả hàng
-                  </Button>
-                </div>
-                <Table<PhieuTraHangQt>
+              <Table<PhieuTraHangQt>
                   size="small"
                   loading={phieuTraHang.isLoading}
                   rowKey="id"
@@ -689,78 +630,420 @@ export const MuaHangPage: React.FC = () => {
                     },
                   ]}
                 />
-              </div>
             ),
           },
-        ]
-      : []),
-    ...(coMuaHang
-      ? [
           {
             key: 'de-xuat',
             label: `Đề xuất đặt hàng (${dsDeXuat.length})`,
             children: (
               <div>
-                {dsDeXuat.length > 0 && (
-                  <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button
-                      type="primary"
-                      icon={<ShoppingCartOutlined />}
-                      onClick={() => {
-                        setDonDangSua(null);
-                        setDongKhoiTaoDon(
-                          dsDeXuat.map((x, idx) => ({
-                            key: `${x.hangHoaId}-${idx}`,
-                            hangHoaId: x.hangHoaId,
-                            maHang: x.maHang,
-                            tenHang: x.tenHang,
-                            donViCoSo: x.donViCoSo,
-                            slDeXuat: x.slDeXuat,
-                            slDat: x.slDeXuat > 0 ? x.slDeXuat : 10,
-                            daXemXet: true,
-                          })),
-                        );
-                        setMoDonModal(true);
+                {/* Thanh bối cảnh bên ngoài cho AI Agent (Thời tiết thực tế + Tin tức thị trường + Ghi chú tình huống) */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    marginBottom: 12,
+                    borderRadius: 12,
+                    background: 'var(--ds-surface-subtle, #F8FAFC)',
+                    border: '1px solid var(--ds-border, #E5E7EB)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <Select
+                      size="small"
+                      style={{ width: 145 }}
+                      value={khuVucThoiTiet}
+                      onChange={setKhuVucThoiTiet}
+                      options={[
+                        { value: 'HA_NOI', label: 'KV: Hà Nội' },
+                        { value: 'TP_HCM', label: 'KV: TP.HCM' },
+                        { value: 'DA_NANG', label: 'KV: Đà Nẵng' },
+                        { value: 'HAI_PHONG', label: 'KV: Hải Phòng' },
+                        { value: 'CAN_THO', label: 'KV: Cần Thơ' },
+                      ]}
+                    />
+                    <Input
+                      size="small"
+                      allowClear
+                      style={{ flex: 1, minWidth: 260 }}
+                      placeholder="Nhập tình huống bên ngoài cho AI (vd: 'Mì Hảo Hảo bị phốt chất lượng', '3 ngày tới bão lớn', 'Cuối tuần lễ đông khách')..."
+                      value={ghiChuBoiCanhAi}
+                      onChange={(e) => setGhiChuBoiCanhAi(e.target.value)}
+                    />
+                    <Space size={4} wrap>
+                      {[
+                        'Bão / mưa lớn 3 ngày tới',
+                        'Nắng nóng cao điểm',
+                        'Cuối tuần / Lễ đông khách',
+                      ].map((mau) => (
+                        <Tag
+                          key={mau}
+                          style={{ cursor: 'pointer', marginInlineEnd: 0, fontSize: 11.5 }}
+                          onClick={() =>
+                            setGhiChuBoiCanhAi((prev) => {
+                              const cur = prev.trim();
+                              if (!cur) return mau;
+                              if (cur.toLowerCase().includes(mau.toLowerCase())) return cur;
+                              return `${cur}; ${mau}`;
+                            })
+                          }
+                        >
+                          + {mau}
+                        </Tag>
+                      ))}
+                    </Space>
+                  </div>
+
+                  {tomTatBoiCanhAi && (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.5,
+                        color: 'var(--ds-text-secondary)',
+                        borderTop: '1px dashed var(--ds-border, #E5E7EB)',
+                        paddingTop: 6,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 3,
                       }}
                     >
-                      Tạo đơn mua từ tất cả đề xuất
-                    </Button>
-                  </div>
-                )}
-                <Table
-                  size="small"
-                  loading={deXuat.isLoading}
-                  rowKey="hangHoaId"
-                  dataSource={dsDeXuat}
-                  pagination={{ pageSize: 10 }}
-                  columns={[
-                    {
-                      title: 'Sản phẩm',
-                      dataIndex: 'tenHang',
-                      render: (_, r) => (
-                        <OAnhSanPham
-                          ten={r.tenHang}
-                          ma={r.maHang}
-                          phuDe={`${r.maHang} · ĐVT: ${r.donViCoSo}`}
-                        />
-                      ),
+                      {tomTatBoiCanhAi.nhanDinhTongQuan && (
+                        <div style={{ color: 'var(--ds-text-primary)', fontWeight: 600 }}>
+                          Nhận định AI: {tomTatBoiCanhAi.nhanDinhTongQuan}
+                        </div>
+                      )}
+                      {tomTatBoiCanhAi.thoiTiet && (
+                        <div>
+                          Thời tiết ({tomTatBoiCanhAi.khuVuc}): {tomTatBoiCanhAi.thoiTiet}
+                          {tomTatBoiCanhAi.nguonThoiTiet ? (
+                            <>
+                              {' '}
+                              <a
+                                href={tomTatBoiCanhAi.nguonThoiTiet}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: '#0D6E4F', textDecoration: 'underline' }}
+                              >
+                                (Nguồn Open-Meteo ↗)
+                              </a>
+                            </>
+                          ) : null}
+                        </div>
+                      )}
+                      {tomTatBoiCanhAi.tinTucChiTiet && tomTatBoiCanhAi.tinTucChiTiet.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div style={{ fontWeight: 500 }}>
+                            Tin tức nhãn hàng &amp; ngành hàng đã quét trong 30 ngày gần nhất ({tomTatBoiCanhAi.tinTucChiTiet.length} bài — bấm để mở bài gốc):
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3,
+                              maxHeight: 155,
+                              overflowY: 'auto',
+                              paddingRight: 4,
+                            }}
+                          >
+                            {tomTatBoiCanhAi.tinTucChiTiet.slice(0, 12).map((tin, idx) => {
+                              const laTinNganh = tin.thuongHieu?.startsWith('Ngành:');
+                              return (
+                                <div
+                                  key={`${tin.lienKet}-${idx}`}
+                                  style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}
+                                >
+                                  {tin.thuongHieu ? (
+                                    <Tag
+                                      color={laTinNganh ? 'green' : 'orange'}
+                                      style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}
+                                    >
+                                      {tin.thuongHieu}
+                                    </Tag>
+                                  ) : null}
+                                  <a
+                                    href={tin.lienKet}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: '#0D6E4F', textDecoration: 'underline' }}
+                                  >
+                                    {tin.tieuDe} ↗
+                                  </a>
+                                  {tin.ngayDang ? (
+                                    <span style={{ fontSize: 11, opacity: 0.8 }}>
+                                      ({dinhDangNgayVn(tin.ngayDang)})
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : tomTatBoiCanhAi.tinTucNoiBat && tomTatBoiCanhAi.tinTucNoiBat.length > 0 ? (
+                        <div>
+                          Tin tức thị trường đã quét: {tomTatBoiCanhAi.tinTucNoiBat.slice(0, 3).join(' · ')}
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+
+                <Table<DeXuatMuaHangQt>
+                size="small"
+                loading={deXuat.isLoading || phanTichDeXuatAi.isPending}
+                rowKey="hangHoaId"
+                dataSource={dsDeXuat}
+                pagination={{ pageSize: 10 }}
+                scroll={{ x: 980 }}
+                columns={[
+                  {
+                    title: 'Sản phẩm',
+                    dataIndex: 'tenHang',
+                    width: 240,
+                    render: (_, r) => {
+                      const tagUuTien =
+                        r.mucDoUuTien === 'KHAN_CAP'
+                          ? { mau: 'red', nhan: 'Khẩn cấp' }
+                          : r.mucDoUuTien === 'THEO_DOI'
+                            ? { mau: 'blue', nhan: 'Theo dõi' }
+                            : { mau: 'orange', nhan: 'Nên nhập' };
+                      return (
+                        <div>
+                          <OAnhSanPham
+                            ten={r.tenHang}
+                            ma={r.maHang}
+                            anhUrl={r.hinhAnh}
+                            hinhAnhMacDinhNhom={r.hinhAnhMacDinhNhom}
+                            maNhom={r.maNhom}
+                            tenNhom={r.tenNhom}
+                            phuDe={`${r.maHang} · ĐVT cơ sở: ${r.donViCoSo}`}
+                          />
+                          <div style={{ marginTop: 4 }}>
+                            <Tag color={tagUuTien.mau} style={{ fontSize: 11, lineHeight: '18px' }}>
+                              {tagUuTien.nhan}
+                            </Tag>
+                            {r.soLuongCanDate > 0 && (
+                              <Tag color="volcano" style={{ fontSize: 11, lineHeight: '18px' }}>
+                                {r.soLuongCanDate} cận hạn
+                              </Tag>
+                            )}
+                            {r.soNgayDuTruHieuLuc != null &&
+                              r.soNgayDuTruHieuLuc < r.soNgayDuTru &&
+                              r.vongDoiHsdNgay != null && (
+                                <Tag color="gold" style={{ fontSize: 11, lineHeight: '18px' }}>
+                                  Hạn ngắn ~{r.vongDoiHsdNgay}N
+                                </Tag>
+                              )}
+                          </div>
+                        </div>
+                      );
                     },
-                    { title: 'Tồn hiện tại', dataIndex: 'tonHienTai', align: 'right' },
-                    { title: 'Tồn tối thiểu', dataIndex: 'tonToiThieu', align: 'right' },
-                    {
-                      title: 'Đề xuất nhập',
-                      dataIndex: 'slDeXuat',
-                      align: 'right',
-                      render: (v) => <strong>{Number(v ?? 0)}</strong>,
+                  },
+                  {
+                    title: 'Tồn / Tối thiểu',
+                    width: 145,
+                    render: (_, r) => (
+                      <div>
+                        <div>
+                          <strong
+                            className="so-tien"
+                            style={{ color: r.tonHienTai <= 0 ? '#DC2626' : undefined }}
+                          >
+                            {Number(r.tonHienTai).toLocaleString('vi-VN')}
+                          </strong>
+                          <Typography.Text type="secondary">
+                            {' '}
+                            / {Number(r.tonToiThieu).toLocaleString('vi-VN')} {r.donViCoSo}
+                          </Typography.Text>
+                        </div>
+                        {r.soLuongRuiRoHetHan != null && r.soLuongRuiRoHetHan > 0 && (
+                          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>
+                            Bán kịp: {Number(r.tonKhaDungBanKip ?? 0).toLocaleString('vi-VN')} · Rủi ro HSD:{' '}
+                            {Number(r.soLuongRuiRoHetHan).toLocaleString('vi-VN')}
+                          </div>
+                        )}
+                        {r.dangDatChuaNhan > 0 && (
+                          <Tag color="cyan" style={{ marginTop: 4, fontSize: 11 }}>
+                            +{r.dangDatChuaNhan} đang về (PO)
+                          </Tag>
+                        )}
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Sức bán TB/ngày',
+                    width: 145,
+                    render: (_, r) => {
+                      const ngayCon =
+                        r.soNgayTonConLai !== null
+                          ? r.soNgayTonConLai < 1
+                            ? 'Còn < 1 ngày'
+                            : `Còn ~${r.soNgayTonConLai} ngày`
+                          : 'Chưa có bán 14N';
+                      return (
+                        <div>
+                          <div style={{ fontWeight: 600 }}>
+                            {Number(r.tocDoBanNgay).toLocaleString('vi-VN', {
+                              maximumFractionDigits: 1,
+                            })}{' '}
+                            {r.donViCoSo}/ngày
+                          </div>
+                          <Typography.Text
+                            type={
+                              r.soNgayTonConLai !== null && r.soNgayTonConLai <= 2
+                                ? 'danger'
+                                : 'secondary'
+                            }
+                            style={{ fontSize: 11.5 }}
+                          >
+                            {ngayCon}
+                            {r.xuHuongBan === 'TANG' ? ' · Đang tăng' : ''}
+                          </Typography.Text>
+                        </div>
+                      );
                     },
-                    {
-                      title: 'Đơn giá ước tính',
-                      dataIndex: 'donGiaUocTinh',
-                      align: 'right',
-                      render: (v) => <span className="so-tien">{dinhDangTienVnd(Number(v ?? 0))}</span>,
+                  },
+                  {
+                    title: 'Đề xuất nhập (Theo UOM)',
+                    width: 225,
+                    render: (_, r) => {
+                      const tc = tuyChinhDeXuat[r.hangHoaId];
+                      const uomIdChon = tc?.uomId ?? r.uomDeXuatId;
+                      const uomObj =
+                        r.danhSachUom.find((u) => u.id === uomIdChon) ??
+                        r.danhSachUom[0];
+                      const heSo = uomObj?.heSoQuyDoi ?? r.heSoQuyDoiUom ?? 1;
+                      const tenUom = uomObj?.tenDv ?? r.uomDeXuat ?? r.donViCoSo;
+                      const slUom = tc?.soLuongUom ?? r.soLuongUomDeXuat ?? 1;
+                      const slCoSo = Number((slUom * heSo).toFixed(3));
+
+                      return (
+                        <div>
+                          <Space size={6}>
+                            <InputNumber
+                              size="small"
+                              min={0}
+                              step={1}
+                              precision={0}
+                              style={{ width: 64 }}
+                              value={slUom}
+                              onChange={(val) => {
+                                const soMoi = Math.max(0, Math.round(Number(val ?? 0)));
+                                setTuyChinhDeXuat((prev) => ({
+                                  ...prev,
+                                  [r.hangHoaId]: { ...prev[r.hangHoaId], soLuongUom: soMoi },
+                                }));
+                              }}
+                            />
+                            {r.danhSachUom.length > 1 ? (
+                              <Select
+                                size="small"
+                                style={{ width: 126 }}
+                                value={uomIdChon}
+                                onChange={(val) =>
+                                  setTuyChinhDeXuat((prev) => ({
+                                    ...prev,
+                                    [r.hangHoaId]: { ...prev[r.hangHoaId], uomId: val },
+                                  }))
+                                }
+                                options={r.danhSachUom.map((u) => ({
+                                  value: u.id,
+                                  label:
+                                    u.heSoQuyDoi > 1
+                                      ? `${u.tenDv} (${u.heSoQuyDoi})`
+                                      : u.tenDv,
+                                }))}
+                              />
+                            ) : (
+                              <strong style={{ color: mauTabActive }}>{tenUom}</strong>
+                            )}
+                          </Space>
+                          <div style={{ fontSize: 11.5, color: 'var(--ds-text-secondary)', marginTop: 3 }}>
+                            = <strong className="so-tien">{slCoSo.toLocaleString('vi-VN')}</strong>{' '}
+                            {r.donViCoSo}
+                          </div>
+                        </div>
+                      );
                     },
-                  ]}
-                />
+                  },
+                  {
+                    title: 'Gợi ý từ AI Agent',
+                    dataIndex: 'lyDoDeXuat',
+                    render: (lyDo: string, r) => {
+                      const tagHanhDong =
+                        r.hanhDongDeXuat === 'TAM_NGUNG'
+                          ? { mau: 'red', nhan: 'Tạm ngưng nhập' }
+                          : r.hanhDongDeXuat === 'GIAM_NHAP'
+                            ? { mau: 'orange', nhan: 'Giảm nhập' }
+                            : r.hanhDongDeXuat === 'TANG_DU_TRU'
+                              ? { mau: 'blue', nhan: 'Tăng dự trữ' }
+                              : r.hanhDongDeXuat === 'GIU_NGUYEN'
+                                ? { mau: 'default', nhan: 'Nhập chuẩn FEFO' }
+                                : null;
+                      return (
+                        <Tooltip title={lyDo} placement="topLeft">
+                          <div style={{ fontSize: 12, lineHeight: 1.45, maxWidth: 270 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 3 }}>
+                              {r.nguonDeXuat === 'AI_AGENT' && (
+                                <Tag color="green" style={{ fontSize: 10.5, lineHeight: '16px', marginInlineEnd: 0 }}>
+                                  AI Agent
+                                </Tag>
+                              )}
+                              {tagHanhDong && (
+                                <Tag color={tagHanhDong.mau} style={{ fontSize: 10.5, lineHeight: '16px', marginInlineEnd: 0 }}>
+                                  {tagHanhDong.nhan}
+                                </Tag>
+                              )}
+                            </div>
+                            {r.yeuToBenNgoai && (
+                              <div style={{ fontSize: 11, color: '#B45309', fontWeight: 500, marginBottom: 2 }}>
+                                Yếu tố ngoài: {r.yeuToBenNgoai}
+                              </div>
+                            )}
+                            <div
+                              style={{
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              {lyDo || 'Đề xuất theo tốc độ bán & định mức tồn kho.'}
+                            </div>
+                          </div>
+                        </Tooltip>
+                      );
+                    },
+                  },
+                  {
+                    title: 'Thao tác',
+                    width: 104,
+                    render: (_, r) => {
+                      const slChon = tuyChinhDeXuat[r.hangHoaId]?.soLuongUom ?? r.soLuongUomDeXuat;
+                      return (
+                        <Button
+                          size="small"
+                          type="primary"
+                          ghost
+                          disabled={slChon <= 0}
+                          icon={<ShoppingCartOutlined />}
+                          onClick={() => moTaoDonTuMotDeXuat(r)}
+                        >
+                          Tạo PO
+                        </Button>
+                      );
+                    },
+                  },
+                ]}
+              />
               </div>
             ),
           },
@@ -770,18 +1053,7 @@ export const MuaHangPage: React.FC = () => {
       key: 'ncc',
       label: `Nhà cung cấp (${dsNcc.length})`,
       children: (
-        <div>
-          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
-            <Segmented
-              value={xemThungRacNcc ? 'thung-rac' : 'dang-dung'}
-              onChange={(val) => setXemThungRacNcc(val === 'thung-rac')}
-              options={[
-                { label: 'Đang sử dụng', value: 'dang-dung' },
-                { label: 'Thùng rác', value: 'thung-rac' },
-              ]}
-            />
-          </div>
-          <Table<NhaCungCapQt>
+        <Table<NhaCungCapQt>
             size="small"
             rowKey="id"
             loading={nhaCungCap.isLoading}
@@ -805,7 +1077,24 @@ export const MuaHangPage: React.FC = () => {
                     dataSource={dsSp}
                     columns={[
                       { title: 'Mã hàng', dataIndex: 'maHang', width: 140 },
-                      { title: 'Tên mặt hàng', dataIndex: 'tenHang' },
+                      {
+                        title: 'Tên mặt hàng',
+                        dataIndex: 'tenHang',
+                        render: (v: string, sp: { hinhAnh?: string | null; hinhAnhMacDinhNhom?: string | null; maNhom?: string | null; tenNhom?: string | null }) => (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <ProductImage
+                              tenSanPham={v}
+                              hinhAnh={sp.hinhAnh}
+                              hinhAnhMacDinhNhom={sp.hinhAnhMacDinhNhom}
+                              maNhom={sp.maNhom}
+                              tenNhom={sp.tenNhom}
+                              kichThuoc={32}
+                              boGoc={8}
+                            />
+                            <span>{v}</span>
+                          </div>
+                        ),
+                      },
                       { title: 'ĐVT cơ sở', dataIndex: 'donViCoSo', width: 120 },
                     ]}
                   />
@@ -900,7 +1189,6 @@ export const MuaHangPage: React.FC = () => {
                 : []),
             ]}
           />
-        </div>
       ),
     },
     ...(coMuaHang
@@ -931,7 +1219,25 @@ export const MuaHangPage: React.FC = () => {
                     key: 'hh',
                     render: (_, r) => {
                       const h = (r.hangHoa || {}) as Record<string, unknown>;
-                      return String(h.tenHang || h.ten_hang || '—');
+                      const ten = String(h.tenHang || h.ten_hang || '—');
+                      const ma = String(h.maHang || h.ma_hang || '');
+                      return (
+                        <OAnhSanPham
+                          ten={ten}
+                          ma={ma}
+                          anhUrl={
+                            (h.hinhAnh ?? h.hinh_anh) != null
+                              ? String(h.hinhAnh ?? h.hinh_anh)
+                              : null
+                          }
+                          hinhAnhMacDinhNhom={
+                            h.hinhAnhMacDinhNhom != null ? String(h.hinhAnhMacDinhNhom) : null
+                          }
+                          maNhom={h.maNhom != null ? String(h.maNhom) : null}
+                          tenNhom={h.tenNhom != null ? String(h.tenNhom) : null}
+                          phuDe={ma || undefined}
+                        />
+                      );
                     },
                   },
                   {
@@ -961,80 +1267,228 @@ export const MuaHangPage: React.FC = () => {
           },
         ]
       : []),
-    ...(coCongNo
-      ? [
-          {
-            key: 'cong-no',
-            label: `Tổng hợp công nợ (${dinhDangTienVnd(congNo.data?.tongDuNo ?? 0)})`,
-            children: (
-              <Table<CongNoNccQt>
-                size="small"
-                loading={congNo.isLoading}
-                rowKey="nccId"
-                dataSource={dsCongNo}
-                pagination={{ pageSize: 10 }}
-                columns={[
-                  { title: 'Mã NCC', dataIndex: 'maNcc', width: 110 },
-                  { title: 'Nhà cung cấp', dataIndex: 'tenNcc' },
-                  {
-                    title: 'Tổng phát sinh nợ',
-                    dataIndex: 'tongGhiNo',
-                    align: 'right',
-                    render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                  },
-                  {
-                    title: 'Đã thanh toán',
-                    dataIndex: 'tongGhiGiam',
-                    align: 'right',
-                    render: (v) => <span className="so-tien">{dinhDangTienVnd(v)}</span>,
-                  },
-                  {
-                    title: 'Dư nợ hiện tại',
-                    dataIndex: 'duNoHienTai',
-                    align: 'right',
-                    render: (v) => (
-                      <strong className="so-tien">{dinhDangTienVnd(v)}</strong>
-                    ),
-                  },
-                  {
-                    title: 'Thao tác',
-                    width: 120,
-                    render: (_, r) => (
-                      <Button
-                        size="small"
-                        type="primary"
-                        disabled={r.duNoHienTai <= 0}
-                        onClick={() => {
-                          setNccThanhToan({ id: r.nccId, tenNcc: r.tenNcc });
-                          formTraNo.setFieldsValue({ soTien: r.duNoHienTai });
-                        }}
-                      >
-                        Thanh toán
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
-            ),
-          },
-        ]
-      : []),
   ];
+
+  // Sắp xếp đúng dòng chảy quy trình nhập hàng (6 tab chuẩn, bỏ tab Công nợ NCC thừa):
+  // 1. Đề xuất đặt hàng -> 2. Đơn đặt hàng -> 3. Phiếu nhận hàng -> 4. Phiếu trả hàng NCC -> 5. Lịch sử nhập hàng -> 6. Nhà cung cấp
+  const THU_TU_TAB: Record<string, number> = {
+    'de-xuat': 1,
+    'don-dat-hang': 2,
+    'phieu-nhan': 3,
+    'phieu-tra': 4,
+    'lich-su-nhap': 5,
+    ncc: 6,
+  };
+  const tabItemsSapXep = [...tabItems].sort(
+    (a, b) => (THU_TU_TAB[a.key] ?? 99) - (THU_TU_TAB[b.key] ?? 99),
+  );
+  const keyTabHienTai =
+    tabItemsSapXep.find((t) => t.key === tabDangChon)?.key ??
+    tabItemsSapXep[0]?.key ??
+    'de-xuat';
+  const noiDungTabHienTai =
+    tabItemsSapXep.find((t) => t.key === keyTabHienTai)?.children ?? null;
+
+  const chuyenDeXuatSangDongForm = (x: DeXuatMuaHangQt, idx: number): DongDatHangForm => {
+    const tc = tuyChinhDeXuat[x.hangHoaId];
+    const uomIdChon = tc?.uomId ?? x.uomDeXuatId;
+    const uomObj = x.danhSachUom.find((u) => u.id === uomIdChon);
+    const heSoQuyDoi = uomObj?.heSoQuyDoi ?? x.heSoQuyDoiUom ?? 1;
+    const slUom = tc?.soLuongUom ?? x.soLuongUomDeXuat ?? 1;
+    const slCoSo = Number((slUom * heSoQuyDoi).toFixed(3));
+    return {
+      key: `${x.hangHoaId}-${idx}`,
+      hangHoaId: x.hangHoaId,
+      donViId: uomIdChon,
+      heSoQuyDoi,
+      maHang: x.maHang,
+      tenHang: x.tenHang,
+      donViCoSo: x.donViCoSo,
+      slDeXuat: slCoSo,
+      slDat: slUom,
+      daXemXet: true,
+    };
+  };
+
+  const moTaoDonTuMotDeXuat = (item: DeXuatMuaHangQt) => {
+    setDonDangSua(null);
+    setDongKhoiTaoDon([chuyenDeXuatSangDongForm(item, 0)]);
+    setMoDonModal(true);
+  };
+
+  const moTaoDonTuDeXuat = () => {
+    const dsCanDat = dsDeXuat.filter((x) => {
+      const tc = tuyChinhDeXuat[x.hangHoaId];
+      const slUom = tc?.soLuongUom ?? x.soLuongUomDeXuat;
+      return slUom > 0;
+    });
+    if (dsCanDat.length === 0) {
+      message.info('Không có sản phẩm nào có số lượng đề xuất > 0 để tạo đơn.');
+      return;
+    }
+    setDonDangSua(null);
+    setDongKhoiTaoDon(dsCanDat.map((x, idx) => chuyenDeXuatSangDongForm(x, idx)));
+    setMoDonModal(true);
+  };
 
   return (
     <div>
       <Card className="qt-bento-table-card" bordered={false}>
-        <div className="qt-filter-bar">
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm mã đơn, phiếu, hàng hóa, NCC..."
-            style={{ width: 280 }}
-            value={tuKhoa}
-            onChange={(e) => setTuKhoa(e.target.value)}
-          />
-          <Space wrap>
-            {coMuaHang && (
+        {/* Thanh Underline Tab chuẩn hệ thống (giống Danh mục & Ca & Hóa đơn) — hiển thị trọn 6 tab trên 1 hàng */}
+        <div
+          role="tablist"
+          aria-label="Quy trình mua hàng và nhập kho"
+          style={{
+            display: 'flex',
+            flexWrap: 'nowrap',
+            alignItems: 'center',
+            gap: 4,
+            overflowX: 'auto',
+            borderBottom: '1px solid var(--ds-border, #E5E7EB)',
+            marginBottom: 14,
+            scrollbarWidth: 'none',
+          }}
+        >
+          {tabItemsSapXep.map((item) => {
+            const active = item.key === keyTabHienTai;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTabDangChon(item.key)}
+                style={{
+                  border: 'none',
+                  borderBottom: active ? `2.5px solid ${mauTabActive}` : '2.5px solid transparent',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  padding: '9px 11px',
+                  marginBottom: -1,
+                  fontSize: 13,
+                  fontWeight: active ? 700 : 500,
+                  lineHeight: 1.35,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  transition: 'color 150ms ease, border-color 150ms ease',
+                  color: active ? mauTabActive : 'var(--ds-text-secondary, #64748B)',
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 1 thanh công cụ cố định chiều cao (chống nhảy giật mép trên bảng khi chuyển tab) */}
+        <div
+          className="qt-filter-bar"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'nowrap',
+            gap: 10,
+            minHeight: 42,
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm mã đơn, phiếu, hàng hóa, NCC..."
+              style={{ width: 255, maxWidth: '100%', flexShrink: 0 }}
+              value={tuKhoa}
+              onChange={(e) => setTuKhoa(e.target.value)}
+            />
+
+            {keyTabHienTai === 'don-dat-hang' && (
+              <Select
+                style={{ width: 185 }}
+                value={locTrangThaiDon}
+                onChange={(v) => setLocTrangThaiDon(v)}
+                options={[
+                  { value: 'TAT_CA', label: 'Tất cả trạng thái' },
+                  { value: 'NHAP', label: 'Bản nháp' },
+                  { value: 'DA_GUI', label: 'Đã gửi NCC' },
+                  { value: 'THIEU', label: 'Nhận thiếu' },
+                  { value: 'HONG', label: 'Có hàng hỏng' },
+                  { value: 'LOI', label: 'Có hàng lỗi' },
+                  { value: 'DU', label: 'Nhận đủ' },
+                  { value: 'DA_HUY', label: 'Đã hủy' },
+                ]}
+              />
+            )}
+
+            {keyTabHienTai === 'phieu-nhan' && (
+              <Segmented
+                value={locTrangThaiPhieuNhan}
+                onChange={(v) => setLocTrangThaiPhieuNhan(String(v))}
+                options={[
+                  { label: `Tất cả (${(phieuNhanHang.data || []).length})`, value: 'TAT_CA' },
+                  { label: `Chờ nhập giá (${soPhieuChoNhapGia})`, value: 'CHO_NHAP_GIA_NCC' },
+                  { label: 'Hoàn tất', value: 'HOAN_TAT' },
+                ]}
+              />
+            )}
+
+            {keyTabHienTai === 'ncc' && (
+              <Segmented
+                value={xemThungRacNcc ? 'thung-rac' : 'dang-dung'}
+                onChange={(val) => setXemThungRacNcc(val === 'thung-rac')}
+                options={[
+                  { label: 'Đang sử dụng', value: 'dang-dung' },
+                  { label: 'Thùng rác', value: 'thung-rac' },
+                ]}
+              />
+            )}
+
+            {keyTabHienTai === 'de-xuat' && (
+              <Typography.Text type="secondary" ellipsis style={{ fontSize: 12.5 }}>
+                {moTaNguonAi || 'Đề xuất theo tốc độ bán 14 ngày, hàng đang về từ PO & quy đổi UOM nhập.'}
+              </Typography.Text>
+            )}
+
+            {keyTabHienTai === 'phieu-tra' && (
+              <Typography.Text type="secondary" ellipsis style={{ fontSize: 12.5 }}>
+                Lập phiếu trả hàng từ phiếu nhận trước đó và trừ tồn kho lô tương ứng.
+              </Typography.Text>
+            )}
+          </div>
+
+          <Space size={8} style={{ flexShrink: 0 }}>
+            {keyTabHienTai === 'de-xuat' && coMuaHang && (
+              <>
+                <Button
+                  icon={<Sparkles size={14} style={{ verticalAlign: 'middle' }} />}
+                  loading={phanTichDeXuatAi.isPending}
+                  onClick={async () => {
+                    const res = await phanTichDeXuatAi.mutateAsync({
+                      soNgayDuTru: 7,
+                      ghiChuQuanLy: ghiChuBoiCanhAi,
+                      khuVuc: khuVucThoiTiet,
+                      batTraCuuBenNgoai: true,
+                    });
+                    setMoTaNguonAi(res.moTaNguon);
+                    setTomTatBoiCanhAi(res.tomTatBoiCanh ?? null);
+                    setTuyChinhDeXuat({});
+                  }}
+                >
+                  Phân tích đề xuất bằng AI
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<ShoppingCartOutlined />}
+                  disabled={dsDeXuat.length === 0}
+                  onClick={moTaoDonTuDeXuat}
+                >
+                  Tạo đơn từ đề xuất
+                </Button>
+              </>
+            )}
+
+            {keyTabHienTai === 'don-dat-hang' && coMuaHang && (
               <Button
                 type="primary"
                 icon={<ShoppingCartOutlined />}
@@ -1044,11 +1498,13 @@ export const MuaHangPage: React.FC = () => {
                   setMoDonModal(true);
                 }}
               >
-                Mua hàng
+                + Mua hàng
               </Button>
             )}
-            {coNhanHang && (
+
+            {(keyTabHienTai === 'phieu-nhan' || keyTabHienTai === 'lich-su-nhap') && coNhanHang && (
               <Button
+                type={keyTabHienTai === 'phieu-nhan' ? 'primary' : 'default'}
                 icon={<InboxOutlined />}
                 onClick={() => {
                   setDonNhanMacDinh(null);
@@ -1058,22 +1514,35 @@ export const MuaHangPage: React.FC = () => {
                 Nhận hàng
               </Button>
             )}
-          {coMuaHang && (
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setNccDangSua(null);
-                formNcc.resetFields();
-                setMoNccModal(true);
-              }}
-            >
-              Thêm NCC
-            </Button>
-          )}
-        </Space>
-      </div>
 
-        <Tabs items={tabItems} />
+            {keyTabHienTai === 'phieu-tra' && coMuaHang && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setMoTaoPhieuTra(true)}
+                disabled={(phieuNhanHang.data || []).length === 0}
+              >
+                Tạo phiếu trả hàng
+              </Button>
+            )}
+
+            {keyTabHienTai === 'ncc' && coMuaHang && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setNccDangSua(null);
+                  formNcc.resetFields();
+                  setMoNccModal(true);
+                }}
+              >
+                + Thêm NCC
+              </Button>
+            )}
+          </Space>
+        </div>
+
+        <div>{noiDungTabHienTai}</div>
       </Card>
 
       <DonDatHangModal
@@ -1137,7 +1606,24 @@ export const MuaHangPage: React.FC = () => {
               dataSource={donChiTiet.chiTietList}
               columns={[
                 { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
-                { title: 'Tên hàng', dataIndex: 'tenHang' },
+                {
+                  title: 'Tên hàng',
+                  dataIndex: 'tenHang',
+                  render: (v: string, ct: { hinhAnh?: string | null; hinhAnhMacDinhNhom?: string | null; maNhom?: string | null; tenNhom?: string | null }) => (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <ProductImage
+                        tenSanPham={v}
+                        hinhAnh={ct.hinhAnh}
+                        hinhAnhMacDinhNhom={ct.hinhAnhMacDinhNhom}
+                        maNhom={ct.maNhom}
+                        tenNhom={ct.tenNhom}
+                        kichThuoc={32}
+                        boGoc={8}
+                      />
+                      <span>{v}</span>
+                    </div>
+                  ),
+                },
                 { title: 'ĐV cơ sở', dataIndex: 'donViCoSo', width: 90 },
                 { title: 'SL đặt', dataIndex: 'slDat', align: 'right' },
                 { title: 'Đã nhận', dataIndex: 'slDaNhan', align: 'right' },
@@ -1246,7 +1732,24 @@ export const MuaHangPage: React.FC = () => {
               dataSource={phieuTraChiTiet.chiTietList || []}
               columns={[
                 { title: 'Mã hàng', dataIndex: 'maHang', width: 110 },
-                { title: 'Tên sản phẩm', dataIndex: 'tenHang' },
+                {
+                  title: 'Tên sản phẩm',
+                  dataIndex: 'tenHang',
+                  render: (v: string, ct: { hinhAnh?: string | null; hinhAnhMacDinhNhom?: string | null; maNhom?: string | null; tenNhom?: string | null }) => (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <ProductImage
+                        tenSanPham={v}
+                        hinhAnh={ct.hinhAnh}
+                        hinhAnhMacDinhNhom={ct.hinhAnhMacDinhNhom}
+                        maNhom={ct.maNhom}
+                        tenNhom={ct.tenNhom}
+                        kichThuoc={32}
+                        boGoc={8}
+                      />
+                      <span>{v}</span>
+                    </div>
+                  ),
+                },
                 { title: 'Mã lô', dataIndex: 'maLo', width: 120, render: (v) => v || '—' },
                 {
                   title: 'SL trả',
@@ -1396,23 +1899,6 @@ export const MuaHangPage: React.FC = () => {
           </Form.Item>
           <Form.Item name="dieuKhoanTt" label="Điều khoản thanh toán">
             <Input placeholder="Ví dụ: Công nợ 30 ngày" />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title={`Thanh toán công nợ: ${nccThanhToan?.tenNcc || ''}`}
-        open={Boolean(nccThanhToan)}
-        onCancel={() => setNccThanhToan(null)}
-        onOk={() => void xuLyThanhToanNo()}
-        confirmLoading={thanhToanNo.isPending}
-      >
-        <Form form={formTraNo} layout="vertical">
-          <Form.Item name="soTien" label="Số tiền thanh toán (đồng)" rules={[{ required: true }]}>
-            <InputNumber min={1} step={10000} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="ghiChu" label="Ghi chú">
-            <Input placeholder="Chuyển khoản / Tiền mặt..." />
           </Form.Item>
         </Form>
       </Modal>

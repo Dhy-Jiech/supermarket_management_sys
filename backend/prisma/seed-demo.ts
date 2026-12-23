@@ -119,26 +119,33 @@ async function damBaoDuLieuNenTang() {
 
   const vaiTroQuanLy = await prisma.vaiTro.upsert({
     where: { ma: 'QUAN_LY' },
-    update: {},
+    update: { ten: 'Quản lý / Chủ cửa hàng' },
     create: { ma: 'QUAN_LY', ten: 'Quản lý / Chủ cửa hàng' },
   });
 
-  const vaiTroNhanVien = await prisma.vaiTro.upsert({
-    where: { ma: 'NHAN_VIEN' },
-    update: {},
-    create: { ma: 'NHAN_VIEN', ten: 'Nhân viên thu ngân / Kho' },
+  const vaiTroThuNgan = await prisma.vaiTro.upsert({
+    where: { ma: 'THU_NGAN' },
+    update: { ten: 'Thu ngân' },
+    create: { ma: 'THU_NGAN', ten: 'Thu ngân' },
+  });
+
+  const vaiTroKiemKho = await prisma.vaiTro.upsert({
+    where: { ma: 'KIEM_KHO' },
+    update: { ten: 'Kiểm kho' },
+    create: { ma: 'KIEM_KHO', ten: 'Kiểm kho' },
   });
 
   const danhSachQuyen = [
     { ma: 'danh_muc.ghi', mo_ta: 'Tạo, sửa danh mục, nhóm hàng, loại hàng' },
     { ma: 'gia.sua', mo_ta: 'Sửa giá bán, xem lịch sử đổi giá' },
     { ma: 'gia.giam_tay', mo_ta: 'Giảm giá tay cho đơn hàng/dòng hàng' },
-    { ma: 'mua_hang.ghi', mo_ta: 'Lập, sửa, gửi đơn đặt hàng' },
-    { ma: 'nhan_hang.ghi', mo_ta: 'Tạo phiếu nhận hàng, đối soát' },
+    { ma: 'mua_hang.ghi', mo_ta: 'Lập, sửa, gửi đơn đặt hàng và trả hàng NCC' },
+    { ma: 'nhan_hang.ghi', mo_ta: 'Tạo phiếu nhận hàng, đối soát số lượng (ẩn giá nhập)' },
     { ma: 'nhap_hang.nhap_gia', mo_ta: 'Nhập và cập nhật giá nhập nhà cung cấp sau đối soát phiếu nhận' },
     { ma: 'can_date.xu_ly', mo_ta: 'Xử lý hàng cận date (hạ giá, combo)' },
     { ma: 'kiem_ke.ke_hoach', mo_ta: 'Lên kế hoạch kiểm kê' },
-    { ma: 'kiem_ke.thuc_hien', mo_ta: 'Kiểm kê, lập phiếu điều chỉnh, soát hạn' },
+    { ma: 'kiem_ke.thuc_hien', mo_ta: 'Kiểm kê, lập phiếu điều chỉnh, soát hạn, lập phiếu hủy chờ duyệt' },
+    { ma: 'kho.xem', mo_ta: 'Xem tồn kho, danh sách lô hàng FEFO và cảnh báo cận date (ẩn giá nhập/giá vốn)' },
     { ma: 'kho.duyet', mo_ta: 'Duyệt điều chỉnh, xác nhận hủy hàng' },
     { ma: 'hoa_don.huy_doi_tra_duyet', mo_ta: 'Hủy hóa đơn, duyệt đổi trả' },
     { ma: 'ca.xac_nhan_chenh_lech', mo_ta: 'Xác nhận chênh lệch ca' },
@@ -149,8 +156,10 @@ async function damBaoDuLieuNenTang() {
     { ma: 'cau_hinh.diem_voucher', mo_ta: 'Cấu hình tích điểm, voucher' },
     { ma: 'khach_hang.quan_ly', mo_ta: 'Xem hồ sơ, lịch sử mua và điểm' },
     { ma: 'khach_hang.dieu_chinh_diem', mo_ta: 'Điều chỉnh điểm thủ công' },
+    { ma: 'ban_hang.ban', mo_ta: 'Mở/kết ca, tạo hóa đơn bán hàng, thanh toán QR và in lại hóa đơn tại POS' },
     { ma: 'ban_hang.tich_diem', mo_ta: 'Đăng ký khách, tích điểm, đổi điểm tại quầy' },
-    { ma: 'don_online.xu_ly', mo_ta: 'Tiếp nhận, chuẩn bị, giao hàng, hoàn thành và hủy đơn hàng online' },
+    { ma: 'don_online.xu_ly', mo_ta: 'Xem và chuẩn bị hàng (soạn hàng FEFO) cho đơn hàng online' },
+    { ma: 'don_online.hoan_thanh', mo_ta: 'Hoàn thành xuất hóa đơn, xác nhận thanh toán tay và hủy đơn hàng online' },
   ];
 
   for (const q of danhSachQuyen) {
@@ -166,17 +175,27 @@ async function damBaoDuLieuNenTang() {
     });
   }
 
-  for (const qMa of [
-    'nhan_hang.ghi',
-    'kiem_ke.thuc_hien',
-    'ban_hang.tich_diem',
-    'gia.giam_tay',
-    'don_online.xu_ly',
-  ]) {
+  const quyenThuNgan = ['ban_hang.ban', 'ban_hang.tich_diem', 'gia.giam_tay'];
+  await prisma.vaiTroQuyen.deleteMany({
+    where: { vai_tro_id: vaiTroThuNgan.id, quyen_ma: { notIn: quyenThuNgan } },
+  });
+  for (const qMa of quyenThuNgan) {
     await prisma.vaiTroQuyen.upsert({
-      where: { vai_tro_id_quyen_ma: { vai_tro_id: vaiTroNhanVien.id, quyen_ma: qMa } },
+      where: { vai_tro_id_quyen_ma: { vai_tro_id: vaiTroThuNgan.id, quyen_ma: qMa } },
       update: {},
-      create: { vai_tro_id: vaiTroNhanVien.id, quyen_ma: qMa },
+      create: { vai_tro_id: vaiTroThuNgan.id, quyen_ma: qMa },
+    });
+  }
+
+  const quyenKiemKho = ['kiem_ke.thuc_hien', 'kho.xem', 'nhan_hang.ghi', 'don_online.xu_ly'];
+  await prisma.vaiTroQuyen.deleteMany({
+    where: { vai_tro_id: vaiTroKiemKho.id, quyen_ma: { notIn: quyenKiemKho } },
+  });
+  for (const qMa of quyenKiemKho) {
+    await prisma.vaiTroQuyen.upsert({
+      where: { vai_tro_id_quyen_ma: { vai_tro_id: vaiTroKiemKho.id, quyen_ma: qMa } },
+      update: {},
+      create: { vai_tro_id: vaiTroKiemKho.id, quyen_ma: qMa },
     });
   }
 
@@ -202,14 +221,14 @@ async function damBaoDuLieuNenTang() {
 
   const thuNgan01 = await prisma.taiKhoan.upsert({
     where: { ten_dang_nhap: 'thungan01' },
-    update: {},
+    update: { vai_tro_id: vaiTroThuNgan.id },
     create: {
       chi_nhanh_id: chiNhanh.id,
       ma_tk: 'TK-NV01',
       ho_ten: 'Nguyễn Thị Lan (Thu ngân)',
       ten_dang_nhap: 'thungan01',
       mat_khau_bam: nvPass,
-      vai_tro_id: vaiTroNhanVien.id,
+      vai_tro_id: vaiTroThuNgan.id,
       so_dien_thoai: '0909111222',
       bat_buoc_doi_mk: false,
       tao_boi: 'SEED_DEMO',
@@ -218,14 +237,14 @@ async function damBaoDuLieuNenTang() {
 
   const kho01 = await prisma.taiKhoan.upsert({
     where: { ten_dang_nhap: 'kho01' },
-    update: {},
+    update: { vai_tro_id: vaiTroKiemKho.id, ho_ten: 'Trần Văn Minh (Kiểm kho)' },
     create: {
       chi_nhanh_id: chiNhanh.id,
       ma_tk: 'TK-NV02',
-      ho_ten: 'Trần Văn Minh (Kho)',
+      ho_ten: 'Trần Văn Minh (Kiểm kho)',
       ten_dang_nhap: 'kho01',
       mat_khau_bam: nvPass,
-      vai_tro_id: vaiTroNhanVien.id,
+      vai_tro_id: vaiTroKiemKho.id,
       so_dien_thoai: '0909333444',
       bat_buoc_doi_mk: false,
       tao_boi: 'SEED_DEMO',
@@ -234,14 +253,14 @@ async function damBaoDuLieuNenTang() {
 
   const thuNgan02 = await prisma.taiKhoan.upsert({
     where: { ten_dang_nhap: 'thungan02' },
-    update: {},
+    update: { vai_tro_id: vaiTroThuNgan.id },
     create: {
       chi_nhanh_id: chiNhanh.id,
       ma_tk: 'TK-NV03',
       ho_ten: 'Phạm Thị Hoa (Thu ngân)',
       ten_dang_nhap: 'thungan02',
       mat_khau_bam: nvPass,
-      vai_tro_id: vaiTroNhanVien.id,
+      vai_tro_id: vaiTroThuNgan.id,
       so_dien_thoai: '0909555666',
       bat_buoc_doi_mk: false,
       tao_boi: 'SEED_DEMO',
@@ -250,15 +269,31 @@ async function damBaoDuLieuNenTang() {
 
   const kho02 = await prisma.taiKhoan.upsert({
     where: { ten_dang_nhap: 'kho02' },
-    update: {},
+    update: { vai_tro_id: vaiTroKiemKho.id, ho_ten: 'Lê Đức Anh (Kiểm kho & Online)' },
     create: {
       chi_nhanh_id: chiNhanh.id,
       ma_tk: 'TK-NV04',
-      ho_ten: 'Lê Đức Anh (Kho & Online)',
+      ho_ten: 'Lê Đức Anh (Kiểm kho & Online)',
       ten_dang_nhap: 'kho02',
       mat_khau_bam: nvPass,
-      vai_tro_id: vaiTroNhanVien.id,
+      vai_tro_id: vaiTroKiemKho.id,
       so_dien_thoai: '0909777888',
+      bat_buoc_doi_mk: false,
+      tao_boi: 'SEED_DEMO',
+    },
+  });
+
+  await prisma.taiKhoan.upsert({
+    where: { ten_dang_nhap: 'kiemkho01' },
+    update: { vai_tro_id: vaiTroKiemKho.id },
+    create: {
+      chi_nhanh_id: chiNhanh.id,
+      ma_tk: 'TK-KK01',
+      ho_ten: 'Nguyễn Văn Hùng (Kiểm kho)',
+      ten_dang_nhap: 'kiemkho01',
+      mat_khau_bam: nvPass,
+      vai_tro_id: vaiTroKiemKho.id,
+      so_dien_thoai: '0909888999',
       bat_buoc_doi_mk: false,
       tao_boi: 'SEED_DEMO',
     },

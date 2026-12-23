@@ -39,12 +39,27 @@ export interface DoanhThuThuTrongTuanItem {
 export interface HangBanXepHangItem {
   hangHoaId: string;
   maHang: string;
+  maVach?: string | null;
   tenHang: string;
+  hinhAnh?: string | null;
+  hinhAnhMacDinhNhom?: string | null;
+  maNhom?: string | null;
+  tenNhom?: string | null;
   donViCoSo: string;
   soLuongBan: number;
   doanhThu: number;
   giaVon: number;
   loiNhuanGop: number;
+}
+
+export interface TopKhuyenMaiItem {
+  khuyenMaiId: string;
+  maKm: string;
+  tenKm: string;
+  loai: string;
+  soLuotDung: number;
+  soHoaDon: number;
+  tongTienGiam: number;
 }
 
 export interface BaoCaoBanHangHieuSuat {
@@ -65,6 +80,7 @@ export interface BaoCaoBanHangHieuSuat {
   tieuChiTop: 'soLuong' | 'doanhThu';
   topBanChay: HangBanXepHangItem[];
   topBanCham: HangBanXepHangItem[];
+  topKhuyenMai?: TopKhuyenMaiItem[];
 }
 
 // ============================================================================
@@ -296,4 +312,25 @@ export interface BaoCaoTaiChinhLaiLo {
   xuHuongTheoNgay: DiemXuHuongLaiLo[];
   danhSachKhoanThatThoat: KhoanThatThoatTaiChinhItem[];
 }
+
+// ============================================================================
+// TỔNG QUAN NHANH: PHÂN BỔ SẢN PHẨM & TỒN KHO THEO DANH MỤC
+// ============================================================================
+
+export interface PhanBoSanPhamDanhMucItem {
+  nhomHangId: string;
+  tenDanhMuc: string;
+  soLuongSanPham: number;
+  tyLePhanTram: number;
+}
+
+export interface PhanBoTonKhoDanhMucItem {
+  nhomHangId: string;
+  tenDanhMuc: string;
+  soLuongTon: number;
+  giaTriTon: number;
+  soLoCanDate: number;
+  soLoHetHan: number;
+}
+
 
