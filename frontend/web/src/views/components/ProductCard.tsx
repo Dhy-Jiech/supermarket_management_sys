@@ -7,6 +7,7 @@ import {
   useGioHangWebStore,
 } from '../../viewmodels/useGioHangWebStore';
 import { ProductImageWeb } from './ProductImageWeb';
+import { StarRatingDisplay } from './StarRatingInput';
 
 interface ProductCardProps {
   sanPham: SanPhamStorefront;
@@ -170,8 +171,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
             })}
           </div>
 
-          {/* Trạng thái hàng hóa gọn nhẹ (không lộ số lượng tồn nội bộ) */}
-          <div className="mt-2 flex items-center">
+          {/* Trạng thái hàng hóa & điểm đánh giá */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
             {hetHangToanBo || !donViDangChon.conHang ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#DC2626]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
@@ -187,6 +188,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ sanPham }) => {
                 <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" aria-hidden="true" />
                 Còn hàng
               </span>
+            )}
+            {sanPham.soLuotDanhGia > 0 && sanPham.diemTrungBinh != null && (
+              <StarRatingDisplay
+                diem={sanPham.diemTrungBinh}
+                soLuot={sanPham.soLuotDanhGia}
+              />
             )}
           </div>
         </div>

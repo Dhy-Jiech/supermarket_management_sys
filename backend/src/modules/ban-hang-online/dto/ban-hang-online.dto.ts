@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -100,6 +101,26 @@ export class TinhThuGioHangStorefrontDto {
   @IsOptional()
   @IsEnum(HinhThucNhanHangOnline)
   hinhThucNhan?: HinhThucNhanHangOnline;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  diaChiGiao?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  viDoGiao?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  kinhDoGiao?: number;
 }
 
 export class TaoDonHangOnlineDto {
@@ -124,6 +145,20 @@ export class TaoDonHangOnlineDto {
   @IsString()
   @MaxLength(500)
   diaChiGiao?: string;
+
+  @ApiPropertyOptional({ description: 'Vĩ độ giao hàng (GPS từ trình duyệt khách hàng)' })
+  @IsOptional()
+  @IsNumber({}, { message: 'viDoGiao phải là số' })
+  @Min(-90, { message: 'viDoGiao phải từ -90 đến 90' })
+  @Max(90, { message: 'viDoGiao phải từ -90 đến 90' })
+  viDoGiao?: number;
+
+  @ApiPropertyOptional({ description: 'Kinh độ giao hàng (GPS từ trình duyệt khách hàng)' })
+  @IsOptional()
+  @IsNumber({}, { message: 'kinhDoGiao phải là số' })
+  @Min(-180, { message: 'kinhDoGiao phải từ -180 đến 180' })
+  @Max(180, { message: 'kinhDoGiao phải từ -180 đến 180' })
+  kinhDoGiao?: number;
 
   @ApiPropertyOptional({ description: 'Ngày muốn nhận hàng (YYYY-MM-DD theo múi giờ Việt Nam UTC+7)' })
   @IsOptional()
@@ -212,4 +247,50 @@ export class XacNhanThanhToanTayDonOnlineDto {
   @IsString()
   @MaxLength(100)
   maThamChieuNganHang?: string;
+}
+
+export class TinhPhiShipOnlineDto {
+  @ApiPropertyOptional({ description: 'Địa chỉ giao hàng khách nhập (dùng Nominatim khi không có tọa độ)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  diaChi?: string;
+
+  @ApiPropertyOptional({ description: 'Vĩ độ khách hàng (lat GPS)' })
+  @IsOptional()
+  @IsNumber({}, { message: 'Vĩ độ phải là số' })
+  @Min(-90)
+  @Max(90)
+  viDo?: number;
+
+  @ApiPropertyOptional({ description: 'Kinh độ khách hàng (lng GPS)' })
+  @IsOptional()
+  @IsNumber({}, { message: 'Kinh độ phải là số' })
+  @Min(-180)
+  @Max(180)
+  kinhDo?: number;
+
+  @ApiProperty({ description: 'Tổng tiền hàng sau giảm giá (VNĐ)' })
+  @IsNumber({}, { message: 'Tổng tiền hàng phải là số' })
+  @Min(0, { message: 'Tổng tiền hàng không được âm' })
+  tongTienHang: number;
+
+  @ApiPropertyOptional({ enum: HinhThucNhanHangOnline })
+  @IsOptional()
+  @IsEnum(HinhThucNhanHangOnline)
+  hinhThucNhan?: HinhThucNhanHangOnline;
+}
+
+export class DinhViNguocDto {
+  @ApiProperty({ description: 'Vĩ độ (latitude)' })
+  @IsNumber({}, { message: 'Vĩ độ phải là số' })
+  @Min(-90)
+  @Max(90)
+  viDo: number;
+
+  @ApiProperty({ description: 'Kinh độ (longitude)' })
+  @IsNumber({}, { message: 'Kinh độ phải là số' })
+  @Min(-180)
+  @Max(180)
+  kinhDo: number;
 }

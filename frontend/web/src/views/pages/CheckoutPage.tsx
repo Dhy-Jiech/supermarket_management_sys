@@ -12,12 +12,15 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Loader2,
+  LocateFixed,
   MapPin,
   PackageCheck,
   QrCode,
   ShieldCheck,
   Store,
   Truck,
+  X,
 } from 'lucide-react';
 import {
   SO_NGAY_DAT_TRUOC_TOI_DA,
@@ -32,7 +35,10 @@ import {
   type PhuongThucThanhToanOnlineType,
 } from '@sieuthi/shared';
 import { dinhDangSoLuong, dinhDangTienVnd, taoUuidV7 } from '../../models/dinhDang';
-import { storefrontApi } from '../../models/storefrontApi';
+import {
+  storefrontApi,
+  type KetQuaTinhPhiShipOnline,
+} from '../../models/storefrontApi';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
 import { useGioHangWebStore } from '../../viewmodels/useGioHangWebStore';
 import {
@@ -72,6 +78,13 @@ export const CheckoutPage: React.FC = () => {
   const [hoTen, setHoTen] = useState(nguoiNhanLuu.hoTenNguoiNhan || '');
   const [soDienThoai, setSoDienThoai] = useState(nguoiNhanLuu.soDienThoai || '');
   const [diaChiGiao, setDiaChiGiao] = useState(nguoiNhanLuu.diaChiGiao || '');
+  const [viDoGiao, setViDoGiao] = useState<number | null>(null);
+  const [kinhDoGiao, setKinhDoGiao] = useState<number | null>(null);
+  const [dangLayGps, setDangLayGps] = useState(false);
+  const [loiGps, setLoiGps] = useState<string | null>(null);
+  const [phiShipTinh, setPhiShipTinh] = useState<KetQuaTinhPhiShipOnline | null>(null);
+  const [dangTinhPhiShip, setDangTinhPhiShip] = useState(false);
+  const reqPhiShipRef = useRef(0);
   const [ngayMuonNhan, setNgayMuonNhan] = useState(ngayMacDinh);
   const dsKhungGioHopLe = useMemo(
     () => layDanhSachKhungGioHopLe(ngayMuonNhan, hinhThucNhan),
@@ -99,10 +112,117 @@ export const CheckoutPage: React.FC = () => {
 
   const khoaChongTrungRef = useRef<string>(taoUuidV7());
 
-  // Khi thay đổi nội dung giỏ hoặc thông tin, tạo Idempotency-Key mới cho lần bấm mới
+  // Khi thay đổi nội dung giỏ hoặc thông tin giao hàng, tạo Idempotency-Key mới cho lần bấm mới
   useEffect(() => {
     khoaChongTrungRef.current = taoUuidV7();
-  }, [dongGioHang, hinhThucNhan, phuongThucThanhToan, maKhuyenMai]);
+  }, [dongGioHang, hinhThucNhan, phuongThucThanhToan, maKhuyenMai, diaChiGiao, viDoGiao, kinhDoGiao]);
+
+  // Tổng tiền hàng sau giảm (chưa gồm phí vận chuyển) dùng để tính phí ship & freeship
+  const tienHangSauGiam = useMemo(() => {
+    if (!tinhThu) return 0;
+    return Math.max(0, tinhThu.tamTinhGoc - tinhThu.tongGiamGia);
+  }, [tinhThu]);
+
+  // Tự động gọi API tính phí ship theo khoảng cách (debounce 600ms khi gõ địa chỉ)
+  useEffect(() => {
+    if (hinhThucNhan !== 'GIAO_TAN_NOI') {
+      setPhiShipTinh(null);
+      setDangTinhPhiShip(false);
+      return;
+    }
+
+    const coGps = typeof viDoGiao === 'number' && typeof kinhDoGiao === 'number';
+    const diaChiSach = diaChiGiao.trim();
+    if (!coGps && diaChiSach.length < 5) {
+      setPhiShipTinh(null);
+      setDangTinhPhiShip(false);
+      return;
+    }
+
+    const reqId = ++reqPhiShipRef.current;
+    const goiApi = async () => {
+      setDangTinhPhiShip(true);
+      try {
+        const kq = await storefrontApi.tinhPhiShipOnline({
+          diaChi: coGps ? undefined : diaChiSach,
+          viDo: coGps ? viDoGiao : undefined,
+          kinhDo: coGps ? kinhDoGiao : undefined,
+          tongTienHang: tienHangSauGiam,
+          hinhThucNhan: 'GIAO_TAN_NOI',
+        });
+        if (reqPhiShipRef.current === reqId) {
+          setPhiShipTinh(kq);
+        }
+      } catch {
+        // Giữ fallback giá trị cũ / mặc định từ tinhThu nếu mạng tạm lỗi
+      } finally {
+        if (reqPhiShipRef.current === reqId) {
+          setDangTinhPhiShip(false);
+        }
+      }
+    };
+
+    if (coGps) {
+      void goiApi();
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void goiApi();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [hinhThucNhan, diaChiGiao, viDoGiao, kinhDoGiao, tienHangSauGiam]);
+
+  const xuLyLayViTriHienTai = () => {
+    setLoiGps(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLoiGps('Trình duyệt của bạn không hỗ trợ định vị GPS. Vui lòng nhập địa chỉ thủ công.');
+      return;
+    }
+
+    setDangLayGps(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Math.round(pos.coords.latitude * 1e7) / 1e7;
+        const lng = Math.round(pos.coords.longitude * 1e7) / 1e7;
+        setViDoGiao(lat);
+        setKinhDoGiao(lng);
+
+        if (!diaChiGiao.trim()) {
+          try {
+            const kq = await storefrontApi.dinhViNguocOnline(lat, lng);
+            if (kq?.diaChiGoiY) {
+              setDiaChiGiao(kq.diaChiGoiY);
+            }
+          } catch {
+            // Không chặn luồng nếu reverse geocoding lỗi
+          }
+        }
+        setDangLayGps(false);
+      },
+      (err) => {
+        setDangLayGps(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLoiGps('Bạn đã từ chối quyền vị trí. Vui lòng cấp quyền hoặc nhập địa chỉ chi tiết.');
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setLoiGps('Không thể xác định vị trí GPS lúc này. Vui lòng nhập địa chỉ chi tiết.');
+        } else if (err.code === err.TIMEOUT) {
+          setLoiGps('Hết thời gian chờ GPS. Vui lòng thử lại hoặc nhập địa chỉ thủ công.');
+        } else {
+          setLoiGps('Không thể lấy vị trí hiện tại. Vui lòng nhập địa chỉ thủ công.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  };
+
+  const phiShipHienThi =
+    hinhThucNhan === 'NHAN_TAI_QUAY'
+      ? 0
+      : (phiShipTinh?.phiShip ?? tinhThu?.phiGiaoHang ?? 0);
+  const tongThanhToanHienThi = Math.max(0, tienHangSauGiam + phiShipHienThi);
+  const biVuotBanKinh =
+    hinhThucNhan === 'GIAO_TAN_NOI' && Boolean(phiShipTinh?.vuotBanKinh);
 
   // Lắng nghe Socket.IO + Polling tự động cập nhật khi khách quét mã SePay QR thành công
   useEffect(() => {
@@ -176,6 +296,13 @@ export const CheckoutPage: React.FC = () => {
       setLoiDatDon('Vui lòng nhập địa chỉ nhận hàng chi tiết để nhân viên giao đúng nơi.');
       return;
     }
+    if (hinhThucNhan === 'GIAO_TAN_NOI' && biVuotBanKinh) {
+      setLoiDatDon(
+        phiShipTinh?.lyDo ||
+          'Địa chỉ giao hàng vượt quá phạm vi giao hàng tối đa của siêu thị.',
+      );
+      return;
+    }
     const kqNgay = kiemTraNgayMuonNhanHopLe(ngayMuonNhan);
     if (!kqNgay.hopLe) {
       setLoiDatDon(kqNgay.thongDiep || 'Ngày muốn nhận không hợp lệ.');
@@ -196,6 +323,8 @@ export const CheckoutPage: React.FC = () => {
           soDienThoai: soDienThoai.trim(),
           hinhThucNhan,
           diaChiGiao: hinhThucNhan === 'GIAO_TAN_NOI' ? diaChiGiao.trim() : undefined,
+          viDoGiao: hinhThucNhan === 'GIAO_TAN_NOI' ? viDoGiao : undefined,
+          kinhDoGiao: hinhThucNhan === 'GIAO_TAN_NOI' ? kinhDoGiao : undefined,
           ngayMuonNhan,
           khungGioNhan,
           ghiChu: ghiChu.trim() || undefined,
@@ -433,7 +562,8 @@ export const CheckoutPage: React.FC = () => {
                 <div>
                   <div className="text-sm font-bold text-[#111827]">Giao hàng tận nơi</div>
                   <p className="mt-0.5 text-xs text-[#6B7280]">
-                    Phí {dinhDangTienVnd(cuaHang?.phiGiaoHangCoBan ?? 15000)} • Miễn phí từ{' '}
+                    Từ {dinhDangTienVnd(cuaHang?.phiGiaoHangCoBan ?? 15000)} ({cuaHang?.kmCoBan ?? 2} km đầu) •
+                    Tối đa {cuaHang?.banKinhToiDaKm ?? 15} km • Freeship từ{' '}
                     {dinhDangTienVnd(cuaHang?.mienPhiGiaoTu ?? 200000)}
                   </p>
                 </div>
@@ -470,7 +600,9 @@ export const CheckoutPage: React.FC = () => {
                 </label>
                 <input
                   id="ho-ten-nhan"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={hoTen}
                   onChange={(e) => setHoTen(e.target.value)}
@@ -488,7 +620,9 @@ export const CheckoutPage: React.FC = () => {
                 </label>
                 <input
                   id="sdt-nhan"
+                  name="tel"
                   type="tel"
+                  autoComplete="tel"
                   required
                   value={soDienThoai}
                   onChange={(e) => setSoDienThoai(e.target.value)}
@@ -499,22 +633,139 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {hinhThucNhan === 'GIAO_TAN_NOI' ? (
-              <div className="mt-4">
-                <label
-                  htmlFor="dia-chi-giao"
-                  className="block text-xs font-bold text-[#374151]"
-                >
-                  Địa chỉ giao hàng chi tiết <span className="text-[#DC2626]">*</span>
-                </label>
+              <div className="mt-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="dia-chi-giao"
+                    className="block text-xs font-bold text-[#374151]"
+                  >
+                    Địa chỉ giao hàng chi tiết <span className="text-[#DC2626]">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={xuLyLayViTriHienTai}
+                    disabled={dangLayGps}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#084824]/25 bg-[#F0FDF4] px-3.5 py-1.5 text-xs font-bold text-[#084824] transition hover:border-[#084824] hover:bg-[#DCFCE7] disabled:opacity-60"
+                  >
+                    {dangLayGps ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{dangLayGps ? 'Đang lấy vị trí...' : 'Lấy vị trí hiện tại'}</span>
+                  </button>
+                </div>
+
                 <input
                   id="dia-chi-giao"
+                  name="street-address"
                   type="text"
+                  autoComplete="street-address"
                   required
                   value={diaChiGiao}
-                  onChange={(e) => setDiaChiGiao(e.target.value)}
+                  onChange={(e) => {
+                    setDiaChiGiao(e.target.value);
+                    // Nếu khách tự gõ địa chỉ mới khi chưa khóa GPS thì tính lại theo địa chỉ
+                    if (viDoGiao !== null || kinhDoGiao !== null) {
+                      setViDoGiao(null);
+                      setKinhDoGiao(null);
+                    }
+                  }}
                   placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
-                  className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 text-sm text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 text-sm text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
                 />
+
+                {viDoGiao !== null && kinhDoGiao !== null && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-1 font-semibold text-[#084824]">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Đã định vị GPS ({viDoGiao.toFixed(4)}, {kinhDoGiao.toFixed(4)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViDoGiao(null);
+                        setKinhDoGiao(null);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#4B5563] underline hover:text-[#111827]"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                      Dùng địa chỉ nhập tay
+                    </button>
+                  </div>
+                )}
+
+                {loiGps && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                    <span>{loiGps}</span>
+                  </div>
+                )}
+
+                {/* Khối thông báo khoảng cách & phí ship thời gian thực */}
+                <div aria-live="polite">
+                  {dangTinhPhiShip && (
+                    <div className="flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2.5 text-xs text-[#4B5563]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#084824]" aria-hidden="true" />
+                      <span>Đang tính khoảng cách và phí giao hàng...</span>
+                    </div>
+                  )}
+
+                  {!dangTinhPhiShip && phiShipTinh && phiShipTinh.vuotBanKinh && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-[#991B1B]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                      <div>
+                        <div className="font-bold">Ngoài phạm vi giao hàng tận nơi</div>
+                        <p className="mt-0.5">{phiShipTinh.lyDo}</p>
+                        <button
+                          type="button"
+                          onClick={() => datHinhThucNhan('NHAN_TAI_QUAY')}
+                          className="mt-1.5 font-bold text-[#084824] underline"
+                        >
+                          Chuyển sang Nhận tại quầy siêu thị (Miễn phí)
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!dangTinhPhiShip && phiShipTinh && !phiShipTinh.vuotBanKinh && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D1E7D8] bg-[#F6FBF8] px-3.5 py-2.5 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {phiShipTinh.khoangCachKm !== null && (
+                            <span className="tabular-nums font-extrabold text-[#084824]">
+                              Khoảng cách ước tính: {phiShipTinh.khoangCachKm.toFixed(1).replace('.', ',')} km
+                            </span>
+                          )}
+                          {phiShipTinh.duocMienPhiShip && (
+                            <span className="rounded-full bg-[#16A34A] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                              Miễn phí giao hàng
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#4B5563]">{phiShipTinh.lyDo}</p>
+                        {!phiShipTinh.duocMienPhiShip && phiShipTinh.conThieuDeMienPhi > 0 && (
+                          <p className="mt-0.5 text-[11px] font-semibold text-[#084824]">
+                            Mua thêm{' '}
+                            <span className="tabular-nums">
+                              {dinhDangTienVnd(phiShipTinh.conThieuDeMienPhi)}
+                            </span>{' '}
+                            để được miễn phí giao hàng!
+                          </p>
+                        )}
+                      </div>
+                      <span className="tabular-nums shrink-0 text-sm font-extrabold text-[#084824]">
+                        {phiShipTinh.duocMienPhiShip ? '0 đ' : dinhDangTienVnd(phiShipTinh.phiShip)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-xs text-[#084824]">
@@ -766,12 +1017,24 @@ export const CheckoutPage: React.FC = () => {
               )}
 
               <div className="flex justify-between">
-                <span>Phí vận chuyển ({hinhThucNhan === 'NHAN_TAI_QUAY' ? 'Tại quầy' : 'Giao tận nơi'})</span>
+                <span>
+                  Phí vận chuyển (
+                  {hinhThucNhan === 'NHAN_TAI_QUAY'
+                    ? 'Tại quầy'
+                    : phiShipTinh?.khoangCachKm != null
+                      ? `~${phiShipTinh.khoangCachKm.toFixed(1).replace('.', ',')} km`
+                      : 'Giao tận nơi'}
+                  )
+                </span>
                 <span className="tabular-nums font-semibold text-[#111827]">
-                  {(tinhThu?.phiGiaoHang ?? 0) === 0 ? (
+                  {dangTinhPhiShip ? (
+                    <span className="text-[#6B7280]">Đang tính...</span>
+                  ) : biVuotBanKinh ? (
+                    <span className="font-bold text-[#DC2626]">Ngoài phạm vi</span>
+                  ) : phiShipHienThi === 0 ? (
                     <span className="font-bold text-[#16A34A]">0 đ (Miễn phí)</span>
                   ) : (
-                    dinhDangTienVnd(tinhThu?.phiGiaoHang ?? 0)
+                    dinhDangTienVnd(phiShipHienThi)
                   )}
                 </span>
               </div>
@@ -780,7 +1043,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="mt-4 flex items-baseline justify-between border-t border-[#E5E7EB] pt-4">
               <span className="text-sm font-extrabold text-[#111827]">Tổng thanh toán</span>
               <span className="tabular-nums text-2xl font-extrabold text-[#084824]">
-                {dangTinhThu && !tinhThu ? '...' : dinhDangTienVnd(tinhThu?.tongThanhToan ?? 0)}
+                {dangTinhThu && !tinhThu ? '...' : dinhDangTienVnd(tongThanhToanHienThi)}
               </span>
             </div>
 
@@ -806,16 +1069,20 @@ export const CheckoutPage: React.FC = () => {
               type="submit"
               disabled={
                 dangGuiDon ||
+                dangTinhPhiShip ||
+                biVuotBanKinh ||
                 Boolean(tinhThu && !tinhThu.hopLe && tinhThu.dong.some((d) => !d.duTon))
               }
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#084824] py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#06361B] disabled:cursor-not-allowed disabled:bg-gray-300"
+              className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#084824] py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#06361B] disabled:cursor-not-allowed disabled:bg-gray-300"
             >
               <span>
-                {dangGuiDon
-                  ? 'Đang xử lý đơn hàng...'
-                  : phuongThucThanhToan === 'SEPAY_QR'
-                    ? 'Đặt hàng & Lấy mã VietQR'
-                    : 'Xác nhận Đặt hàng (COD)'}
+                {biVuotBanKinh
+                  ? 'Ngoài phạm vi giao hàng'
+                  : dangGuiDon
+                    ? 'Đang xử lý đơn hàng...'
+                    : phuongThucThanhToan === 'SEPAY_QR'
+                      ? 'Đặt hàng & Lấy mã VietQR'
+                      : 'Xác nhận Đặt hàng (COD)'}
               </span>
             </button>
 

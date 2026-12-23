@@ -1170,6 +1170,29 @@ export function useHeThongVanHanhQueries() {
     onError: (err: Error) => message.error(err.message),
   });
 
+  const capNhatCauHinhVanChuyen = useMutation({
+    mutationFn: (p: {
+      diaChiCuaHang: string;
+      viDoCuaHang: number;
+      kinhDoCuaHang: number;
+      phiShipCoBan: number;
+      kmCoBan: number;
+      donGiaMoiKm: number;
+      banKinhToiDaKm: number;
+      nguongMienPhiShip: number;
+    }) => quanTriApi.capNhatCauHinhVanChuyen(p),
+    onSuccess: () => {
+      message.success('Đã lưu cấu hình cửa hàng & phí vận chuyển theo khoảng cách');
+      void qc.invalidateQueries({ queryKey: ['he-thong', 'cau-hinh'] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const dinhViDiaChi = useMutation({
+    mutationFn: (diaChi: string) => quanTriApi.dinhViDiaChi(diaChi),
+    onError: (err: Error) => message.error(err.message),
+  });
+
   const chayBuJob = useMutation({
     mutationFn: () => quanTriApi.chayBuJobHomNay(),
     onSuccess: () => {
@@ -1217,6 +1240,8 @@ export function useHeThongVanHanhQueries() {
     datLaiMatKhau,
     khoaMoTaiKhoan,
     capNhatCauHinh,
+    capNhatCauHinhVanChuyen,
+    dinhViDiaChi,
     chayBuJob,
     dongBoOutbox,
     donDepThungRac,

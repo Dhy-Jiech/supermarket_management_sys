@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Star,
   Truck,
 } from 'lucide-react';
 import {
@@ -26,6 +27,10 @@ import { storefrontApi } from '../../models/storefrontApi';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
 import { useGioHangWebStore } from '../../viewmodels/useGioHangWebStore';
 import { ProductImageWeb } from '../components/ProductImageWeb';
+import {
+  DanhGiaSanPhamModal,
+  type ThongTinSanPhamCanDanhGia,
+} from '../components/DanhGiaSanPhamModal';
 
 const CAC_BUOC_TIEN_TRINH = [
   { ma: 'CHO_XAC_NHAN', nhan: 'Đã đặt hàng', icon: Clock },
@@ -57,6 +62,8 @@ export const OrderTrackingPage: React.FC = () => {
   const [dangHuyDon, setDangHuyDon] = useState(false);
   const [lyDoHuyNhap, setLyDoHuyNhap] = useState('');
   const [hienHopThoaiHuy, setHienHopThoaiHuy] = useState(false);
+  const [sanPhamCanDanhGia, setSanPhamCanDanhGia] =
+    useState<ThongTinSanPhamCanDanhGia | null>(null);
 
   const thucHienTraCuu = useCallback(async (maDon: string, sdt: string) => {
     if (!maDon.trim() || !sdt.trim()) return;
@@ -509,9 +516,39 @@ export const OrderTrackingPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <span className="tabular-nums shrink-0 text-sm font-extrabold text-[#084824]">
-                      {dinhDangTienVnd(ct.thanhTien)}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      <span className="tabular-nums text-sm font-extrabold text-[#084824]">
+                        {dinhDangTienVnd(ct.thanhTien)}
+                      </span>
+                      {donHang.trangThai === 'HOAN_THANH' &&
+                        (ct.daDanhGia ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-bold text-[#16A34A] ring-1 ring-[#BBF7D0]">
+                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                            Đã đánh giá
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSanPhamCanDanhGia({
+                                donHangOnlineId: donHang.id,
+                                maDon: donHang.maDon,
+                                soDienThoai: donHang.soDienThoai,
+                                hangHoaId: ct.hangHoaId,
+                                tenHang: ct.tenHang,
+                                hinhAnh: ct.hinhAnh,
+                                hinhAnhMacDinhNhom: ct.hinhAnhMacDinhNhom,
+                                maNhom: ct.maNhom,
+                                tenNhom: ct.tenNhom,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-[#084824] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#084824] transition hover:bg-[#F0FDF4]"
+                          >
+                            <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
+                            Đánh giá
+                          </button>
+                        ))}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -533,9 +570,18 @@ export const OrderTrackingPage: React.FC = () => {
                   <div className="flex items-start gap-1.5">
                     <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#649C1C]" strokeWidth={1.75} />
                     <span>
-                      {donHang.hinhThucNhan === 'NHAN_TAI_QUAY'
-                        ? 'Nhận trực tiếp tại quầy siêu thị KeyMart'
-                        : donHang.diaChiGiao}
+                      {donHang.hinhThucNhan === 'NHAN_TAI_QUAY' ? (
+                        'Nhận trực tiếp tại quầy siêu thị KeyMart'
+                      ) : (
+                        <>
+                          {donHang.diaChiGiao}
+                          {donHang.khoangCachKm != null && (
+                            <span className="ml-1.5 inline-flex items-center rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[10px] font-bold text-[#084824] ring-1 ring-[#BBF7D0]">
+                              ~{donHang.khoangCachKm.toFixed(1).replace('.', ',')} km
+                            </span>
+                          )}
+                        </>
+                      )}
                     </span>
                   </div>
                   {(donHang.ngayMuonNhan || donHang.khungGioNhan) && (
@@ -645,6 +691,17 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DanhGiaSanPhamModal
+        sanPham={sanPhamCanDanhGia}
+        onClose={() => setSanPhamCanDanhGia(null)}
+        onThanhCong={() => {
+          hienThongBao('thanh_cong', 'Cảm ơn bạn đã gửi đánh giá sản phẩm!');
+          if (donHang) {
+            void thucHienTraCuu(donHang.maDon, donHang.soDienThoai);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -1,34 +1,90 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Award,
   CalendarClock,
   CheckCircle2,
+  MessageSquareText,
   Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Tag,
   X,
 } from 'lucide-react';
 import { tinhDoRongOInputSoLuong, type DonViSanPhamStorefront } from '@sieuthi/shared';
-import { dinhDangNgayVn, dinhDangSoLuong, dinhDangTienVnd } from '../../models/dinhDang';
+import {
+  dinhDangNgayGioVn,
+  dinhDangNgayVn,
+  dinhDangSoLuong,
+  dinhDangTienVnd,
+} from '../../models/dinhDang';
 import { useDieuHuongWeb } from '../../viewmodels/useDieuHuongWeb';
 import {
   tinhSoLuongToiDaChoDonVi,
   useGioHangWebStore,
 } from '../../viewmodels/useGioHangWebStore';
-import { useChiTietSanPhamQuery, useThongTinCuaHangQuery } from '../../viewmodels/useStorefrontQueries';
+import {
+  useChiTietSanPhamQuery,
+  useDanhGiaSanPhamQuery,
+  useDuDieuKienDanhGiaQuery,
+  useGuiDanhGiaMutation,
+  useThongTinCuaHangQuery,
+} from '../../viewmodels/useStorefrontQueries';
 import { ProductImageWeb } from './ProductImageWeb';
+import { StarRatingDisplay, StarRatingInput } from './StarRatingInput';
 
 export const ProductDetailModal: React.FC = () => {
   const sanPhamId = useGioHangWebStore((s) => s.sanPhamDangXemId);
   const moChiTietSanPham = useGioHangWebStore((s) => s.moChiTietSanPham);
   const dongGioHang = useGioHangWebStore((s) => s.dongGioHang);
   const themVaoGio = useGioHangWebStore((s) => s.themVaoGio);
+  const nguoiNhanLuu = useGioHangWebStore((s) => s.nguoiNhanLuu);
+  const donGanDay = useGioHangWebStore((s) => s.donGanDay);
+  const hienThongBao = useGioHangWebStore((s) => s.hienThongBao);
   const { dieuHuong } = useDieuHuongWeb();
 
   const { data: sanPham, isLoading, isError } = useChiTietSanPhamQuery(sanPhamId);
   const { data: cuaHang } = useThongTinCuaHangQuery();
+
+  const [locSao, setLocSao] = useState<number | undefined>(undefined);
+  const [sdtKiemTra, setSdtKiemTra] = useState<string>('');
+  const [sdtDaXacNhan, setSdtDaXacNhan] = useState<string>('');
+  const [donChonId, setDonChonId] = useState<string>('');
+  const [soSaoGui, setSoSaoGui] = useState<number>(5);
+  const [noiDungGui, setNoiDungGui] = useState<string>('');
+  const [loiGuiDanhGia, setLoiGuiDanhGia] = useState<string | null>(null);
+
+  const sdtMacDinh = nguoiNhanLuu.soDienThoai || donGanDay[0]?.soDienThoai || '';
+
+  useEffect(() => {
+    if (sanPhamId) {
+      setLocSao(undefined);
+      setSdtKiemTra(sdtMacDinh);
+      setSdtDaXacNhan(sdtMacDinh);
+      setSoSaoGui(5);
+      setNoiDungGui('');
+      setLoiGuiDanhGia(null);
+      setDonChonId('');
+    }
+  }, [sanPhamId, sdtMacDinh]);
+
+  const { data: duLieuDanhGia, isLoading: dangTaiDanhGia } = useDanhGiaSanPhamQuery(
+    sanPhamId,
+    { soSao: locSao, page: 1, limit: 10 },
+  );
+  const { data: duDieuKienData, isFetching: dangKiemTraDieuKien } = useDuDieuKienDanhGiaQuery(
+    sanPhamId,
+    sdtDaXacNhan,
+  );
+  const guiDanhGiaMut = useGuiDanhGiaMutation();
+
+  useEffect(() => {
+    if (duDieuKienData?.danhSachDon?.length && !donChonId) {
+      setDonChonId(duDieuKienData.danhSachDon[0].donHangOnlineId);
+    }
+  }, [duDieuKienData, donChonId]);
 
   const donViMacDinh = useMemo<DonViSanPhamStorefront | undefined>(() => {
     if (!sanPham) return undefined;
@@ -92,6 +148,34 @@ export const ProductDetailModal: React.FC = () => {
       if (muaNgay) {
         dieuHuong('thanh-toan');
       }
+    }
+  };
+
+  const xuLyGuiDanhGiaTrongModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sanPham || !donChonId) return;
+    setLoiGuiDanhGia(null);
+    const noiDungSach = noiDungGui.trim();
+    if (noiDungSach.length > 0 && noiDungSach.length < 5) {
+      setLoiGuiDanhGia('Nội dung nhận xét cần tối thiểu 5 ký tự (hoặc để trống nếu chỉ chọn số sao).');
+      return;
+    }
+    try {
+      await guiDanhGiaMut.mutateAsync({
+        donHangOnlineId: donChonId,
+        hangHoaId: sanPham.id,
+        soDienThoai: sdtDaXacNhan,
+        soSao: soSaoGui,
+        noiDung: noiDungSach || undefined,
+      });
+      setNoiDungGui('');
+      setSoSaoGui(5);
+      setDonChonId('');
+      hienThongBao('thanh_cong', 'Cảm ơn bạn đã gửi đánh giá sản phẩm!');
+    } catch (err) {
+      setLoiGuiDanhGia(
+        err instanceof Error ? err.message : 'Không thể gửi đánh giá. Vui lòng thử lại.',
+      );
     }
   };
 
@@ -197,6 +281,17 @@ export const ProductDetailModal: React.FC = () => {
                 <h2 className="mt-3 pr-8 text-xl font-extrabold leading-snug text-[#111827] sm:text-2xl">
                   {sanPham.tenHang}
                 </h2>
+                <div className="mt-2 flex items-center gap-2 text-xs text-[#6B7280]">
+                  {sanPham.soLuotDanhGia > 0 && sanPham.diemTrungBinh != null ? (
+                    <StarRatingDisplay
+                      diem={sanPham.diemTrungBinh}
+                      soLuot={sanPham.soLuotDanhGia}
+                      size="sm"
+                    />
+                  ) : (
+                    <span>Chưa có đánh giá nào</span>
+                  )}
+                </div>
 
                 {/* Khối giá bán theo đơn vị đang chọn */}
                 <div className="mt-4 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
@@ -384,6 +479,272 @@ export const ProductDetailModal: React.FC = () => {
                     <span>Mua ngay</span>
                   </button>
                 </div>
+              </div>
+            </div>
+
+            {/* Khu vực Đánh giá từ khách hàng đã mua */}
+            <div className="border-t border-[#E5E7EB] pt-6 md:col-span-12">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-[#111827] sm:text-lg">
+                  <MessageSquareText className="h-5 w-5 text-[#084824]" strokeWidth={1.75} />
+                  <span>Đánh giá từ khách hàng đã mua</span>
+                </h3>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-bold text-[#084824] ring-1 ring-[#BBF7D0]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#16A34A]" strokeWidth={1.75} />
+                  <span>Chỉ khách hoàn thành đơn Online mới được đánh giá</span>
+                </span>
+              </div>
+
+              {/* Tổng quan điểm sao & phân bổ 1-5 sao */}
+              <div className="mt-4 grid grid-cols-1 gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4 sm:grid-cols-12 sm:p-5">
+                <div className="flex flex-col items-center justify-center sm:col-span-4 sm:border-r sm:border-[#E5E7EB] sm:pr-4">
+                  <div className="tabular-nums text-4xl font-extrabold text-[#084824]">
+                    {duLieuDanhGia?.diemTrungBinh != null
+                      ? duLieuDanhGia.diemTrungBinh.toFixed(1)
+                      : '—'}
+                  </div>
+                  <div className="mt-1 flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        className={`h-4 w-4 ${
+                          duLieuDanhGia?.diemTrungBinh != null &&
+                          s <= Math.round(duLieuDanhGia.diemTrungBinh)
+                            ? 'fill-[#F59E0B] text-[#F59E0B]'
+                            : 'text-[#D1D5DB]'
+                        }`}
+                        strokeWidth={1.75}
+                      />
+                    ))}
+                  </div>
+                  <div className="tabular-nums mt-1 text-xs font-medium text-[#6B7280]">
+                    {duLieuDanhGia?.tongLuot ?? 0} lượt đánh giá
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-8">
+                  {[5, 4, 3, 2, 1].map((sao) => {
+                    const count = duLieuDanhGia?.phanBoSao?.[sao as 1 | 2 | 3 | 4 | 5] ?? 0;
+                    const tong = duLieuDanhGia?.tongLuot ?? 0;
+                    const phanTram = tong > 0 ? Math.round((count * 100) / tong) : 0;
+                    return (
+                      <button
+                        key={sao}
+                        type="button"
+                        onClick={() => setLocSao(locSao === sao ? undefined : sao)}
+                        className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-0.5 text-xs transition ${
+                          locSao === sao ? 'bg-[#F0FDF4] ring-1 ring-[#084824]/30' : 'hover:bg-white'
+                        }`}
+                      >
+                        <span className="tabular-nums flex w-10 shrink-0 items-center gap-0.5 font-bold text-[#374151]">
+                          {sao}
+                          <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
+                        </span>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E5E7EB]">
+                          <div
+                            className="h-full rounded-full bg-[#F59E0B] transition-all"
+                            style={{ width: `${phanTram}%` }}
+                          />
+                        </div>
+                        <span className="tabular-nums w-8 text-right font-semibold text-[#6B7280]">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Kiểm tra quyền đánh giá & Form (chỉ hiển thị khi đủ điều kiện) */}
+              <div className="mt-4 rounded-2xl border border-[#E5E7EB] bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#111827]">
+                    Bạn đã mua sản phẩm này trên KeyMart Online?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="tel"
+                      value={sdtKiemTra}
+                      onChange={(e) => setSdtKiemTra(e.target.value)}
+                      placeholder="Nhập SĐT đặt hàng..."
+                      aria-label="Số điện thoại kiểm tra quyền đánh giá"
+                      className="tabular-nums h-9 w-44 rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDonChonId('');
+                        setSdtDaXacNhan(sdtKiemTra.trim());
+                      }}
+                      className="h-9 rounded-xl bg-[#084824] px-3.5 text-xs font-bold text-white transition hover:bg-[#06361B]"
+                    >
+                      {dangKiemTraDieuKien ? '...' : 'Kiểm tra'}
+                    </button>
+                  </div>
+                </div>
+
+                {duDieuKienData?.duDieuKien ? (
+                  <form
+                    onSubmit={(e) => void xuLyGuiDanhGiaTrongModal(e)}
+                    className="mt-4 space-y-3 border-t border-[#F3F4F6] pt-4"
+                  >
+                    {duDieuKienData.danhSachDon.length > 1 && (
+                      <div>
+                        <label
+                          htmlFor="chon-don-danh-gia"
+                          className="mb-1 block text-xs font-semibold text-[#4B5563]"
+                        >
+                          Chọn đơn hàng đã hoàn thành
+                        </label>
+                        <select
+                          id="chon-don-danh-gia"
+                          value={donChonId}
+                          onChange={(e) => setDonChonId(e.target.value)}
+                          className="h-9 w-full max-w-xs rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-semibold text-[#111827]"
+                        >
+                          {duDieuKienData.danhSachDon.map((d) => (
+                            <option key={d.donHangOnlineId} value={d.donHangOnlineId}>
+                              Đơn #{d.maDon}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <StarRatingInput
+                      value={soSaoGui}
+                      onChange={setSoSaoGui}
+                      disabled={guiDanhGiaMut.isPending}
+                    />
+
+                    <textarea
+                      rows={3}
+                      maxLength={1000}
+                      value={noiDungGui}
+                      onChange={(e) => setNoiDungGui(e.target.value)}
+                      placeholder="Chia sẻ cảm nhận về chất lượng sản phẩm (tùy chọn, tối thiểu 5 ký tự nếu nhập)..."
+                      className="w-full resize-none rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] p-3 text-xs text-[#111827] focus:border-[#084824] focus:bg-white focus:outline-none"
+                    />
+
+                    {loiGuiDanhGia && (
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#DC2626]">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span>{loiGuiDanhGia}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={guiDanhGiaMut.isPending || !donChonId}
+                        className="rounded-full bg-[#084824] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#06361B] disabled:opacity-60"
+                      >
+                        {guiDanhGiaMut.isPending ? 'Đang gửi...' : 'Gửi đánh giá'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="mt-2.5 text-xs text-[#6B7280]">
+                    {sdtDaXacNhan
+                      ? 'Số điện thoại này hiện chưa có đơn hàng Online hoàn thành nào chứa sản phẩm này (hoặc bạn đã đánh giá rồi).'
+                      : 'Chỉ khách hàng đã mua và hoàn thành đơn hàng Online mới có thể gửi đánh giá. Bạn cũng có thể đánh giá nhanh trong trang Theo dõi đơn hàng.'}
+                  </p>
+                )}
+              </div>
+
+              {/* Bộ lọc số sao */}
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLocSao(undefined)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    locSao === undefined
+                      ? 'bg-[#084824] text-white'
+                      : 'bg-[#F6F7F8] text-[#4B5563] hover:bg-[#F0FDF4]'
+                  }`}
+                >
+                  Tất cả ({duLieuDanhGia?.tongLuot ?? 0})
+                </button>
+                {[5, 4, 3, 2, 1].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setLocSao(s)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      locSao === s
+                        ? 'bg-[#084824] text-white'
+                        : 'bg-[#F6F7F8] text-[#4B5563] hover:bg-[#F0FDF4]'
+                    }`}
+                  >
+                    {s} ★
+                  </button>
+                ))}
+              </div>
+
+              {/* Danh sách đánh giá */}
+              <div className="mt-4 space-y-3">
+                {dangTaiDanhGia ? (
+                  <div className="h-20 animate-pulse rounded-2xl bg-gray-100" />
+                ) : !duLieuDanhGia?.items?.length ? (
+                  <div className="rounded-2xl border border-dashed border-[#E5E7EB] py-8 text-center text-xs text-[#6B7280]">
+                    {locSao
+                      ? `Chưa có đánh giá ${locSao} sao nào cho sản phẩm này.`
+                      : 'Chưa có đánh giá nào. Hãy là người đầu tiên chia sẻ trải nghiệm sau khi nhận hàng!'}
+                  </div>
+                ) : (
+                  duLieuDanhGia.items.map((dg) => (
+                    <div
+                      key={dg.id}
+                      className="rounded-2xl border border-[#E5E7EB] bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-[#111827]">
+                            {dg.tenKhachHang}
+                          </span>
+                          <span className="tabular-nums text-[11px] text-[#6B7280]">
+                            ({dg.soDienThoaiAn})
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[10px] font-bold text-[#16A34A]">
+                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                            Đã mua hàng
+                          </span>
+                        </div>
+                        <span className="tabular-nums text-[11px] text-[#6B7280]">
+                          {dinhDangNgayGioVn(dg.taoLuc)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`h-3.5 w-3.5 ${
+                              s <= dg.soSao
+                                ? 'fill-[#F59E0B] text-[#F59E0B]'
+                                : 'text-[#D1D5DB]'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {dg.noiDung && (
+                        <p className="mt-2 text-xs leading-relaxed text-[#374151]">
+                          {dg.noiDung}
+                        </p>
+                      )}
+
+                      {dg.phanHoiCuaHang && (
+                        <div className="mt-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs">
+                          <div className="font-bold text-[#084824]">
+                            Phản hồi từ KeyMart
+                          </div>
+                          <p className="mt-1 text-[#374151]">{dg.phanHoiCuaHang}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

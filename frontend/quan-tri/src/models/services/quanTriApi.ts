@@ -1640,6 +1640,31 @@ export const quanTriApi = {
     const res = await httpClient.put(`/cau-hinh/${tenThamSo}`, { giaTri });
     return res.data;
   },
+  async capNhatCauHinhVanChuyen(body: {
+    diaChiCuaHang: string;
+    viDoCuaHang: number;
+    kinhDoCuaHang: number;
+    phiShipCoBan: number;
+    kmCoBan: number;
+    donGiaMoiKm: number;
+    banKinhToiDaKm: number;
+    nguongMienPhiShip: number;
+  }) {
+    const res = await httpClient.put('/cau-hinh/van-chuyen', body);
+    return res.data;
+  },
+  async dinhViDiaChi(diaChi: string): Promise<{
+    viDo: number;
+    kinhDo: number;
+    diaChiDayDu: string;
+  }> {
+    const res = await httpClient.post<{
+      viDo: number;
+      kinhDo: number;
+      diaChiDayDu: string;
+    }>('/cau-hinh/dinh-vi-dia-chi', { diaChi });
+    return res.data;
+  },
   async laySucKhoe() {
     const res = await httpClient.get<RawObj>('/suc-khoe');
     return res.data;
@@ -1809,6 +1834,49 @@ export const quanTriApi = {
       `/don-hang-online/${id}/xac-nhan-thanh-toan`,
       body,
     );
+    return res.data;
+  },
+
+  async layDanhSachDanhGiaSanPham(thamSo?: {
+    trangThai?: string;
+    soSao?: number;
+    chuaPhanHoi?: boolean;
+    tuKhoa?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<import('@sieuthi/shared').KetQuaDanhSachDanhGiaQuanTri> {
+    const res = await httpClient.get<
+      import('@sieuthi/shared').KetQuaDanhSachDanhGiaQuanTri
+    >('/danh-gia-san-pham', {
+      params: {
+        ...(thamSo?.trangThai ? { trangThai: thamSo.trangThai } : {}),
+        ...(thamSo?.soSao ? { soSao: thamSo.soSao } : {}),
+        ...(thamSo?.chuaPhanHoi ? { chuaPhanHoi: 'true' } : {}),
+        ...(thamSo?.tuKhoa ? { tuKhoa: thamSo.tuKhoa } : {}),
+        page: thamSo?.page ?? 1,
+        limit: thamSo?.limit ?? 15,
+      },
+    });
+    return res.data;
+  },
+
+  async capNhatTrangThaiDanhGia(
+    id: string,
+    trangThai: 'HIEN_THI' | 'DA_AN',
+  ): Promise<import('@sieuthi/shared').DanhGiaSanPhamQuanTriView> {
+    const res = await httpClient.patch<
+      import('@sieuthi/shared').DanhGiaSanPhamQuanTriView
+    >(`/danh-gia-san-pham/${id}/trang-thai`, { trangThai });
+    return res.data;
+  },
+
+  async phanHoiDanhGiaSanPham(
+    id: string,
+    phanHoiCuaHang: string,
+  ): Promise<import('@sieuthi/shared').DanhGiaSanPhamQuanTriView> {
+    const res = await httpClient.patch<
+      import('@sieuthi/shared').DanhGiaSanPhamQuanTriView
+    >(`/danh-gia-san-pham/${id}/phan-hoi`, { phanHoiCuaHang });
     return res.data;
   },
 

@@ -1,10 +1,13 @@
 import axios, { AxiosError } from 'axios';
 import type {
+  DanhGiaSanPhamView,
   DanhMucStorefront,
   DonHangOnlineView,
   DongGioHangStorefrontInput,
   HinhThucNhanOnlineType,
+  KetQuaDanhGiaSanPhamStorefront,
   KetQuaDanhSachSanPhamStorefront,
+  KetQuaKiemTraDuDieuKienDanhGia,
   KetQuaTinhThuGioHangStorefront,
   KhuyenMaiStorefront,
   PhuongThucThanhToanOnlineType,
@@ -24,9 +27,13 @@ export class LoiStorefrontApi extends Error {
   }
 }
 
-export function layBaseUrlStorefront(): string {
+export function layBaseUrlApiV1(): string {
   const envUrl = import.meta.env?.VITE_API_URL as string | undefined;
-  return `${(envUrl || '/api/v1').replace(/\/$/, '')}/storefront`;
+  return (envUrl || '/api/v1').replace(/\/$/, '');
+}
+
+export function layBaseUrlStorefront(): string {
+  return `${layBaseUrlApiV1()}/storefront`;
 }
 
 const storefrontHttp = axios.create({
@@ -34,37 +41,44 @@ const storefrontHttp = axios.create({
   timeout: 15000,
 });
 
-storefrontHttp.interceptors.response.use(
-  (res) => {
-    if (
-      res.data &&
-      typeof res.data === 'object' &&
-      'duLieu' in res.data &&
-      'thanhCong' in res.data
-    ) {
-      res.data = (res.data as { duLieu: unknown }).duLieu;
-    }
-    return res;
-  },
-  (
-    err: AxiosError<{
-      thongDiep?: string | string[];
-      message?: string | string[];
-      maLoi?: string;
-      code?: string;
-    }>,
-  ) => {
-    const status = err.response?.status ?? 0;
-    const rawMsg =
-      err.response?.data?.thongDiep ??
-      err.response?.data?.message ??
-      err.message ??
-      'Không thể kết nối đến hệ thống KeyMart';
-    const thongDiep = Array.isArray(rawMsg) ? rawMsg.join('; ') : String(rawMsg);
-    const maLoi = err.response?.data?.maLoi ?? err.response?.data?.code ?? 'LOI_HE_THONG';
-    return Promise.reject(new LoiStorefrontApi(status, maLoi, thongDiep));
-  },
-);
+const onlineHttp = axios.create({
+  baseURL: `${layBaseUrlApiV1()}/online`,
+  timeout: 15000,
+});
+
+for (const client of [storefrontHttp, onlineHttp]) {
+  client.interceptors.response.use(
+    (res) => {
+      if (
+        res.data &&
+        typeof res.data === 'object' &&
+        'duLieu' in res.data &&
+        'thanhCong' in res.data
+      ) {
+        res.data = (res.data as { duLieu: unknown }).duLieu;
+      }
+      return res;
+    },
+    (
+      err: AxiosError<{
+        thongDiep?: string | string[];
+        message?: string | string[];
+        maLoi?: string;
+        code?: string;
+      }>,
+    ) => {
+      const status = err.response?.status ?? 0;
+      const rawMsg =
+        err.response?.data?.thongDiep ??
+        err.response?.data?.message ??
+        err.message ??
+        'Không thể kết nối đến hệ thống KeyMart';
+      const thongDiep = Array.isArray(rawMsg) ? rawMsg.join('; ') : String(rawMsg);
+      const maLoi = err.response?.data?.maLoi ?? err.response?.data?.code ?? 'LOI_HE_THONG';
+      return Promise.reject(new LoiStorefrontApi(status, maLoi, thongDiep));
+    },
+  );
+}
 
 export interface ThamSoLocSanPhamStorefront {
   tuKhoa?: string;
@@ -83,12 +97,26 @@ export interface DuLieuDatHangOnlineInput {
   soDienThoai: string;
   hinhThucNhan: HinhThucNhanOnlineType;
   diaChiGiao?: string;
+  viDoGiao?: number | null;
+  kinhDoGiao?: number | null;
   ngayMuonNhan?: string;
   khungGioNhan?: string;
   ghiChu?: string;
   phuongThucThanhToan: PhuongThucThanhToanOnlineType;
   maKhuyenMai?: string;
   dong: DongGioHangStorefrontInput[];
+}
+
+export interface KetQuaTinhPhiShipOnline {
+  khoangCachKm: number | null;
+  phiShip: number;
+  duocMienPhiShip: boolean;
+  lyDo: string;
+  vuotBanKinh: boolean;
+  conThieuDeMienPhi: number;
+  viDoGiao: number | null;
+  kinhDoGiao: number | null;
+  nguonKhoangCach: 'OSRM' | 'HAVERSINE' | null;
 }
 
 export const storefrontApi = {
@@ -179,6 +207,84 @@ export const storefrontApi = {
       maDon: maDon.trim().toUpperCase(),
       soDienThoai: soDienThoai.trim(),
       lyDo: lyDo?.trim() || undefined,
+    });
+    return data;
+  },
+
+  async tinhPhiShipOnline(payload: {
+    diaChi?: string;
+    viDo?: number | null;
+    kinhDo?: number | null;
+    tongTienHang: number;
+    hinhThucNhan?: HinhThucNhanOnlineType;
+  }): Promise<KetQuaTinhPhiShipOnline> {
+    const { data } = await onlineHttp.post<KetQuaTinhPhiShipOnline>('/tinh-phi-ship', {
+      diaChi: payload.diaChi?.trim() || undefined,
+      viDo: typeof payload.viDo === 'number' ? payload.viDo : undefined,
+      kinhDo: typeof payload.kinhDo === 'number' ? payload.kinhDo : undefined,
+      tongTienHang: Math.max(0, Math.round(payload.tongTienHang)),
+      hinhThucNhan: payload.hinhThucNhan ?? 'GIAO_TAN_NOI',
+    });
+    return data;
+  },
+
+  async dinhViNguocOnline(
+    viDo: number,
+    kinhDo: number,
+  ): Promise<{ diaChiGoiY: string | null }> {
+    const { data } = await onlineHttp.post<{ diaChiGoiY: string | null }>('/dinh-vi-nguoc', {
+      viDo,
+      kinhDo,
+    });
+    return data;
+  },
+
+  async layDanhGiaSanPham(
+    hangHoaId: string,
+    thamSo: { soSao?: number; page?: number; limit?: number } = {},
+  ): Promise<KetQuaDanhGiaSanPhamStorefront> {
+    const { data } = await onlineHttp.get<KetQuaDanhGiaSanPhamStorefront>(
+      `/san-pham/${hangHoaId}/danh-gia`,
+      {
+        params: {
+          soSao: thamSo.soSao || undefined,
+          page: thamSo.page ?? 1,
+          limit: thamSo.limit ?? 10,
+        },
+      },
+    );
+    return data;
+  },
+
+  async kiemTraDuDieuKienDanhGia(
+    hangHoaId: string,
+    soDienThoai: string,
+  ): Promise<KetQuaKiemTraDuDieuKienDanhGia> {
+    const { data } = await onlineHttp.get<KetQuaKiemTraDuDieuKienDanhGia>(
+      '/danh-gia/du-dieu-kien',
+      {
+        params: {
+          hangHoaId,
+          soDienThoai: soDienThoai.trim(),
+        },
+      },
+    );
+    return data;
+  },
+
+  async guiDanhGiaSanPham(payload: {
+    donHangOnlineId: string;
+    hangHoaId: string;
+    soDienThoai: string;
+    soSao: number;
+    noiDung?: string;
+  }): Promise<DanhGiaSanPhamView> {
+    const { data } = await onlineHttp.post<DanhGiaSanPhamView>('/danh-gia', {
+      donHangOnlineId: payload.donHangOnlineId,
+      hangHoaId: payload.hangHoaId,
+      soDienThoai: payload.soDienThoai.trim(),
+      soSao: payload.soSao,
+      noiDung: payload.noiDung?.trim() || undefined,
     });
     return data;
   },

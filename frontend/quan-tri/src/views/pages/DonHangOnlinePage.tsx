@@ -32,16 +32,19 @@ import {
   Space,
   Steps,
   Table,
+  Tabs,
   Tag,
   Timeline,
   Typography,
   message,
 } from 'antd';
+import { Badge } from 'antd';
 import { quanTriApi } from '../../models/services/quanTriApi';
 import type { DonHangOnlineTomTatQt } from '../../models/types';
 import { dinhDangNgayGioVn, dinhDangTienVnd } from '../../models/utils/dinhDang';
 import { useAuthQuanTri } from '../../viewmodels/useAuthQuanTri';
 import { ProductImage } from '../components/ProductImage';
+import { DanhGiaSanPhamTab } from '../components/DanhGiaSanPhamTab';
 
 function buocStepperDonOnline(trangThai: string): number {
   switch (trangThai) {
@@ -63,6 +66,7 @@ export const DonHangOnlinePage: React.FC = () => {
   const { coQuyen } = useAuthQuanTri();
   const coQuyenHoanThanh = coQuyen('don_online.hoan_thanh');
 
+  const [tabHienTai, setTabHienTai] = useState<string>('DON_HANG');
   const [locTrangThai, setLocTrangThai] = useState<string>('TAT_CA');
   const [locThanhToan, setLocThanhToan] = useState<string>('TAT_CA');
   const [tuKhoa, setTuKhoa] = useState<string>('');
@@ -97,6 +101,13 @@ export const DonHangOnlinePage: React.FC = () => {
     queryFn: () => quanTriApi.layChiTietDonOnline(donDangXemId!),
     enabled: Boolean(donDangXemId),
   });
+
+  const thongKeDanhGiaQuery = useQuery({
+    queryKey: ['danh-gia-san-pham', 'badge'],
+    queryFn: () => quanTriApi.layDanhSachDanhGiaSanPham({ page: 1, limit: 1 }),
+    staleTime: 30_000,
+  });
+  const soChuaPhanHoi = thongKeDanhGiaQuery.data?.thongKe?.chuaPhanHoi ?? 0;
 
   const lamMoiTatCa = () => {
     void queryClient.invalidateQueries({ queryKey: ['don-hang-online'] });
@@ -159,6 +170,46 @@ export const DonHangOnlinePage: React.FC = () => {
 
   return (
     <div>
+      <Tabs
+        activeKey={tabHienTai}
+        onChange={setTabHienTai}
+        style={{ marginBottom: 12 }}
+        items={[
+          {
+            key: 'DON_HANG',
+            label: (
+              <span style={{ fontWeight: 700 }}>
+                Đơn hàng Online{' '}
+                {tk.canXuLy > 0 && (
+                  <Badge
+                    count={tk.canXuLy}
+                    style={{ backgroundColor: '#0D3B2E', marginLeft: 4 }}
+                  />
+                )}
+              </span>
+            ),
+          },
+          {
+            key: 'DANH_GIA',
+            label: (
+              <span style={{ fontWeight: 700 }}>
+                Đánh giá sản phẩm{' '}
+                {soChuaPhanHoi > 0 && (
+                  <Badge
+                    count={soChuaPhanHoi}
+                    style={{ backgroundColor: '#D97706', marginLeft: 4 }}
+                  />
+                )}
+              </span>
+            ),
+          },
+        ]}
+      />
+
+      {tabHienTai === 'DANH_GIA' ? (
+        <DanhGiaSanPhamTab />
+      ) : (
+      <>
       {/* 4 Thẻ KPI Tóm tắt Đơn Online */}
       <div
         style={{
@@ -387,7 +438,20 @@ export const DonHangOnlinePage: React.FC = () => {
                         marginTop: 3,
                       }}
                     >
-                      {r.diaChiGiao}
+                      <span>{r.diaChiGiao}</span>
+                      {r.khoangCachKm != null && (
+                        <Tag
+                          color="green"
+                          style={{
+                            marginLeft: 6,
+                            marginRight: 0,
+                            fontSize: 11,
+                            lineHeight: '16px',
+                          }}
+                        >
+                          {r.khoangCachKm.toFixed(1).replace('.', ',')} km
+                        </Tag>
+                      )}
                     </div>
                   )}
                 </div>
@@ -656,9 +720,18 @@ export const DonHangOnlinePage: React.FC = () => {
                 </strong>
               </Descriptions.Item>
               <Descriptions.Item label="Địa chỉ giao" span={2}>
-                {donChiTiet.hinhThucNhan === 'NHAN_TAI_QUAY'
-                  ? 'Khách ghé nhận trực tiếp tại quầy siêu thị'
-                  : donChiTiet.diaChiGiao || '—'}
+                {donChiTiet.hinhThucNhan === 'NHAN_TAI_QUAY' ? (
+                  'Khách ghé nhận trực tiếp tại quầy siêu thị'
+                ) : (
+                  <Space size={8} wrap>
+                    <span>{donChiTiet.diaChiGiao || '—'}</span>
+                    {donChiTiet.khoangCachKm != null && (
+                      <Tag color="green">
+                        Ước tính {donChiTiet.khoangCachKm.toFixed(1).replace('.', ',')} km
+                      </Tag>
+                    )}
+                  </Space>
+                )}
               </Descriptions.Item>
               <Descriptions.Item label="Phương thức TT">
                 <Tag color={layNhanTrangThai(donChiTiet.phuongThucThanhToan).mau}>
@@ -860,6 +933,8 @@ export const DonHangOnlinePage: React.FC = () => {
           </Form.Item>
         </Form>
       </Modal>
+      </>
+      )}
     </div>
   );
 };

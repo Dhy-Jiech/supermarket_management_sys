@@ -145,6 +145,11 @@ export enum TrangThaiThanhToanOnline {
   HOAN_TIEN = 'HOAN_TIEN'
 }
 
+export enum TrangThaiDanhGia {
+  HIEN_THI = 'HIEN_THI',
+  DA_AN = 'DA_AN'
+}
+
 export enum LoaiBienDongTon {
   NHAP = 'NHAP',
   BAN = 'BAN',

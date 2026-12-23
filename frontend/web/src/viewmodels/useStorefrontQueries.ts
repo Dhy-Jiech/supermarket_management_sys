@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { storefrontApi, type ThamSoLocSanPhamStorefront } from '../models/storefrontApi';
 import { useGioHangWebStore } from './useGioHangWebStore';
 
@@ -80,5 +80,53 @@ export function useTinhThuGioHangQuery() {
   }, [query.data, dongBoTonMoiTuServer]);
 
   return query;
+}
+
+export function useDanhGiaSanPhamQuery(
+  hangHoaId: string | null,
+  thamSo: { soSao?: number; page?: number; limit?: number } = {},
+) {
+  return useQuery({
+    queryKey: ['storefront', 'danh-gia', hangHoaId, thamSo.soSao ?? 'ALL', thamSo.page ?? 1],
+    queryFn: () => storefrontApi.layDanhGiaSanPham(hangHoaId!, thamSo),
+    enabled: Boolean(hangHoaId),
+    staleTime: 10_000,
+  });
+}
+
+export function useDuDieuKienDanhGiaQuery(
+  hangHoaId: string | null,
+  soDienThoai: string,
+) {
+  const sdt = soDienThoai.trim();
+  return useQuery({
+    queryKey: ['storefront', 'danh-gia-du-dieu-kien', hangHoaId, sdt],
+    queryFn: () => storefrontApi.kiemTraDuDieuKienDanhGia(hangHoaId!, sdt),
+    enabled: Boolean(hangHoaId && sdt.length >= 9),
+    staleTime: 10_000,
+  });
+}
+
+export function useGuiDanhGiaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      donHangOnlineId: string;
+      hangHoaId: string;
+      soDienThoai: string;
+      soSao: number;
+      noiDung?: string;
+    }) => storefrontApi.guiDanhGiaSanPham(payload),
+    onSuccess: (_data, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['storefront', 'danh-gia', vars.hangHoaId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['storefront', 'danh-gia-du-dieu-kien', vars.hangHoaId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['storefront', 'chi-tiet-san-pham', vars.hangHoaId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['storefront', 'san-pham'] });
+    },
+  });
 }
 

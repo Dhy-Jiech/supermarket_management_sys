@@ -238,11 +238,19 @@ async function main() {
     { nhom: 'HE_THONG', ten: 'he_thong.so_ngay_luu_thong_bao', giaTri: '30', kieu: 'NUMBER', moTa: 'Số ngày tự động giữ thông báo/cảnh báo trước khi dọn (15-30 ngày, mặc định: 30 ngày)' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.ten', giaTri: 'KeyMart — Siêu thị tươi sạch mỗi ngày', kieu: 'STRING', moTa: 'Tên hiển thị chính thức của cửa hàng trên Website & Hóa đơn' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.dia_chi', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ cửa hàng hiển thị trên Website' },
+    { nhom: 'CUA_HANG', ten: 'dia_chi_cua_hang', giaTri: '128 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh', kieu: 'STRING', moTa: 'Địa chỉ cửa hàng dùng tính phí vận chuyển theo khoảng cách' },
+    { nhom: 'CUA_HANG', ten: 'vi_do_cua_hang', giaTri: '10.7867', kieu: 'NUMBER', moTa: 'Vĩ độ (lat) vị trí cửa hàng' },
+    { nhom: 'CUA_HANG', ten: 'kinh_do_cua_hang', giaTri: '106.6968', kieu: 'NUMBER', moTa: 'Kinh độ (lng) vị trí cửa hàng' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.hotline', giaTri: '1900 8899', kieu: 'STRING', moTa: 'Số điện thoại Hotline CSKH trên Website' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.email', giaTri: 'hotro@keymart.vn', kieu: 'STRING', moTa: 'Email liên hệ CSKH trên Website' },
     { nhom: 'CUA_HANG', ten: 'cua_hang.gio_mo_cua', giaTri: '07:00 - 22:00 (Thứ 2 - Chủ nhật)', kieu: 'STRING', moTa: 'Khung giờ hoạt động cửa hàng trên Website' },
     { nhom: 'ONLINE', ten: 'online.phi_giao_hang', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí giao hàng tận nơi mặc định cho đơn online (VND)' },
-    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Mức tạm tính tối thiểu được miễn phí giao hàng tận nơi (VND)' }
+    { nhom: 'ONLINE', ten: 'online.mien_phi_giao_tu', giaTri: '200000', kieu: 'NUMBER', moTa: 'Mức tạm tính tối thiểu được miễn phí giao hàng tận nơi (VND)' },
+    { nhom: 'ONLINE', ten: 'phi_ship_co_ban', giaTri: '15000', kieu: 'NUMBER', moTa: 'Phí vận chuyển cơ bản cho quãng đường mở đầu (VND)' },
+    { nhom: 'ONLINE', ten: 'km_co_ban', giaTri: '2', kieu: 'NUMBER', moTa: 'Số km mở đầu đã bao gồm trong phí cơ bản (km)' },
+    { nhom: 'ONLINE', ten: 'don_gia_moi_km', giaTri: '5000', kieu: 'NUMBER', moTa: 'Đơn giá phụ phí cho mỗi km tiếp theo (VND/km)' },
+    { nhom: 'ONLINE', ten: 'ban_kinh_toi_da_km', giaTri: '15', kieu: 'NUMBER', moTa: 'Bán kính giao hàng tối đa tính từ cửa hàng (km)' },
+    { nhom: 'ONLINE', ten: 'nguong_mien_phi_ship', giaTri: '200000', kieu: 'NUMBER', moTa: 'Giá trị đơn tối thiểu được miễn phí vận chuyển (VND, 0 = tắt)' }
   ];
 
   for (const ch of cauHinhMau) {

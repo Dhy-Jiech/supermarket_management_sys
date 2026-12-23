@@ -121,6 +121,8 @@ export const NHAN_TRANG_THAI: Record<string, ThongTinNhanTrangThai> = {
   GIAO_TAN_NOI: { nhan: 'Giao tận nơi', mau: 'green' },
   NHAN_TAI_QUAY: { nhan: 'Nhận tại siêu thị', mau: 'cyan' },
   DON_ONLINE_MOI: { nhan: 'Đơn online mới', mau: 'green' },
+  HIEN_THI: { nhan: 'Đang hiển thị', mau: 'green' },
+  DA_AN: { nhan: 'Đã ẩn', mau: 'default' },
 
   // Lệnh kiểm kê giao ca & trạng thái kiểm đếm
   CHO_KIEM_DEM: { nhan: 'Chờ kiểm đếm', mau: 'orange' },
